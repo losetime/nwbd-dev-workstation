@@ -80,6 +80,10 @@ const typeSkillNames = computed(
 const subtaskDone = computed(() => subtasks.value.filter((s) => s.done).length);
 const subtaskPending = computed(() => subtasks.value.length - subtaskDone.value);
 const isRunning = computed(() => task.value?.status === "进行中");
+/** 本次执行上传的产出（完成任务时只归档这些）。 */
+const currentArtifacts = computed(() =>
+    artifacts.value.filter((a) => a.attempt === (task.value?.attempt_count ?? 0)),
+);
 
 /** 时间显示成 11-20 14:30。 */
 function fmtTime(value?: string | null): string {
@@ -287,7 +291,7 @@ async function submitComplete(): Promise<void> {
     saving.value = true;
     modalError.value = "";
     try {
-        await completeMyTask(taskId.value, completeForm.value.summary.trim(), []);
+        await completeMyTask(taskId.value, completeForm.value.summary.trim());
         modal.value = "";
         toast.success("结果已提交，任务完成");
         await load();
@@ -583,6 +587,14 @@ onUnmounted(() => {
                                 <dd class="text-ink">{{ task.attempt_count > 0 ? `第 ${task.attempt_count} 次` : "—" }}</dd>
                             </div>
                             <div class="flex justify-between py-1.5">
+                                <dt class="text-ink-faint">推荐平台</dt>
+                                <dd class="text-ink">{{ task.recommended_platform || "不限制" }}</dd>
+                            </div>
+                            <div class="flex justify-between py-1.5">
+                                <dt class="text-ink-faint">推荐模型</dt>
+                                <dd class="max-w-[180px] truncate text-ink">{{ task.recommended_model || "不限制" }}</dd>
+                            </div>
+                            <div class="flex justify-between py-1.5">
                                 <dt class="text-ink-faint">所属项目</dt>
                                 <dd class="max-w-[180px] truncate text-ink">{{ task.project_name }}</dd>
                             </div>
@@ -693,6 +705,7 @@ onUnmounted(() => {
                                 <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-ink-faint">
                                     <span>归档到：{{ a.folder || "未归档" }}</span>
                                     <span v-if="a.uploader_name">· {{ a.uploader_name }}</span>
+                                    <span>· {{ a.attempt > 0 ? `第 ${a.attempt} 次执行` : "任务建立" }}</span>
                                     <span>· {{ fmtTime(a.created_at) }}</span>
                                 </div>
                             </li>
@@ -739,8 +752,15 @@ onUnmounted(() => {
                 <textarea v-model="completeForm.summary" class="field h-32 resize-none" placeholder="做了什么、结果如何"></textarea>
             </label>
             <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
-                产出文件请在详情页「产出」区上传，上传后会一并归档到任务下。
+                执行结果只归档<strong class="text-ink-soft">本次执行</strong>的产出，历史产出不并入。
             </p>
+            <div v-if="currentArtifacts.length" class="mt-2 border border-line bg-white px-3 py-2">
+                <p class="text-[10.5px] text-ink-faint">本次执行的产出（{{ currentArtifacts.length }}）</p>
+                <ul class="mt-1 space-y-0.5">
+                    <li v-for="a in currentArtifacts" :key="a.id" class="truncate font-mono text-[11px] text-ink-soft">{{ a.name }}</li>
+                </ul>
+            </div>
+            <p v-else class="mt-2 text-[11px] text-ink-faint">本次执行还没有上传产出。</p>
             <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="modal = ''">取消</button>

@@ -510,7 +510,8 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		Stage:  payload.Stage, OwnerID: payload.OwnerID, JobType: owner.JobType,
 		PlanStart: start, PlanDue: due, EstimateHours: hours, CreatedBy: user.ID,
 		TaskType: taskType.Name, TaskTypeCode: taskType.Code, ArchiveFolder: taskType.ArchiveFolder,
-		ArchiveTarget:      taskType.ArchiveTarget,
+		ArchiveTarget:       taskType.ArchiveTarget,
+		RecommendedPlatform: taskType.RecommendedPlatform, RecommendedModel: taskType.RecommendedModel,
 		ApprovalInstanceID: instanceID, ApprovalStatus: approvalStatus,
 	})
 	if err != nil {

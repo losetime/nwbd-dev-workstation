@@ -64,6 +64,8 @@ func taskView(t *store.BoardTask) map[string]any {
 		"task_type":            t.TaskType,
 		"task_type_code":       t.TaskTypeCode,
 		"archive_folder":       t.ArchiveFolder,
+		"recommended_platform": t.RecommendedPlatform,
+		"recommended_model":    t.RecommendedModel,
 		"subtask_total":        t.SubtaskTotal,
 		"subtask_done":         t.SubtaskDone,
 		"approval_instance_id": t.ApprovalInstanceID,
@@ -280,7 +282,9 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Summary   string   `json:"summary"`
+		Summary string `json:"summary"`
+		// Artifacts 仅为兼容旧客户端保留：结果里的产出由服务端按执行轮次选取，
+		// 只收本次执行上传的文件，不再采用调用方传来的清单。
 		Artifacts []string `json:"artifacts"`
 	}
 	if err := decodeJSON(r, &payload); err != nil {
@@ -300,11 +304,9 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	artifacts := payload.Artifacts
-	if artifacts == nil {
-		artifacts = []string{}
-	}
-	if err := a.store.CompleteTask(r.Context(), task.ID, "已完成", payload.Summary, artifacts, user.Name); err != nil {
+	// 结果里的产出由服务端按本次执行轮次选取（见 store.CompleteTask），
+	// 不采用 payload.Artifacts，避免历史产出串进本次结果。
+	if err := a.store.CompleteTask(r.Context(), task.ID, "已完成", payload.Summary, user.Name); err != nil {
 		a.fail(w, "提交结果失败", err)
 		return
 	}

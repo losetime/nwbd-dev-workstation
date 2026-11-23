@@ -43,11 +43,74 @@ const items = ref<TaskTypeOption[]>([]);
 const skills = ref<SkillItem[]>([]);
 const query = ref("");
 
+/** 推荐平台：固定下拉，按使用形态分组；value 是脚本识别用的平台标识。 */
+const PLATFORM_GROUPS = [
+    {
+        label: "终端 / CLI 智能体",
+        options: [
+            { value: "opencode", label: "OpenCode" },
+            { value: "claude-code", label: "Claude Code" },
+            { value: "codex", label: "Codex CLI" },
+            { value: "gemini-cli", label: "Gemini CLI" },
+            { value: "qwen-code", label: "Qwen Code" },
+            { value: "aider", label: "Aider" },
+            { value: "cline", label: "Cline" },
+            { value: "roo-code", label: "Roo Code" },
+            { value: "continue", label: "Continue" },
+            { value: "amazon-q", label: "Amazon Q Developer" },
+        ],
+    },
+    {
+        label: "IDE 插件 / 编辑器",
+        options: [
+            { value: "cursor", label: "Cursor" },
+            { value: "windsurf", label: "Windsurf" },
+            { value: "trae", label: "Trae" },
+            { value: "kiro", label: "Kiro" },
+            { value: "zed", label: "Zed" },
+            { value: "github-copilot", label: "GitHub Copilot" },
+            { value: "jetbrains-ai", label: "JetBrains AI" },
+        ],
+    },
+    {
+        label: "云端 / 其他",
+        options: [
+            { value: "devin", label: "Devin" },
+            { value: "amp", label: "Amp" },
+            { value: "augment", label: "Augment Code" },
+            { value: "replit", label: "Replit Agent" },
+            { value: "其他", label: "其他" },
+        ],
+    },
+];
+
+/** 推荐模型：固定下拉，按厂商分组；value 直接存模型名，比较时按包含匹配。 */
+const MODEL_GROUPS = [
+    { label: "DeepSeek", options: ["deepseek-v3.2", "deepseek-v3.1", "deepseek-v3", "deepseek-r1"] },
+    { label: "OpenAI", options: ["gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-4o", "o3", "o4-mini", "codex-mini"] },
+    { label: "Anthropic", options: ["claude-opus-4.1", "claude-sonnet-4.5", "claude-haiku-4.5", "claude-sonnet-4", "claude-3.7-sonnet"] },
+    { label: "Google", options: ["gemini-3-pro", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"] },
+    { label: "阿里通义", options: ["qwen3-coder-plus", "qwen3-max", "qwen3", "qwen2.5-coder-32b"] },
+    { label: "月之暗面", options: ["kimi-k2", "kimi-k2-thinking", "kimi-latest"] },
+    { label: "智谱", options: ["glm-4.6", "glm-4.5", "glm-4.5-air"] },
+    { label: "MiniMax", options: ["minimax-m2", "minimax-m1"] },
+    { label: "xAI", options: ["grok-4", "grok-code-fast-1", "grok-3"] },
+    { label: "Meta", options: ["llama-4-maverick", "llama-4-scout", "llama-3.3-70b"] },
+    { label: "Mistral", options: ["devstral-medium", "mistral-large", "codestral"] },
+    { label: "字节豆包", options: ["doubao-seed-1.6", "doubao-1.5-pro"] },
+    { label: "百度文心", options: ["ernie-4.5"] },
+    { label: "腾讯混元", options: ["hunyuan-t1", "hunyuan-large"] },
+    { label: "其他", options: ["其他"] },
+];
+
+const platformValues = new Set(PLATFORM_GROUPS.flatMap((g) => g.options.map((o) => o.value)));
+const modelValues = new Set(MODEL_GROUPS.flatMap((g) => g.options));
+
 const filtered = computed(() => {
     const q = query.value.trim().toLowerCase();
     if (!q) return items.value;
     return items.value.filter((t) =>
-        [t.code, t.name, t.group_name, t.archive_stage, t.archive_folder].some((v) =>
+        [t.code, t.name, t.group_name, t.archive_stage, t.archive_folder, t.recommended_platform, t.recommended_model].some((v) =>
             v.toLowerCase().includes(q),
         ),
     );
@@ -71,6 +134,8 @@ function emptyForm(): TaskTypePayload {
         archive_folder: "",
         archive_target: "project",
         archive_note: "",
+        recommended_platform: "",
+        recommended_model: "",
         sort_order: 999,
         skills: [],
     };
@@ -105,6 +170,8 @@ function openEdit(t: TaskTypeOption): void {
         archive_folder: t.archive_folder,
         archive_target: t.archive_target,
         archive_note: t.archive_note,
+        recommended_platform: t.recommended_platform,
+        recommended_model: t.recommended_model,
         sort_order: t.sort_order,
         skills: t.skills.map((s) => ({ name: s.name, version: s.version })),
     };
@@ -192,7 +259,7 @@ onMounted(() => {
         <header class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <p class="text-[11.5px] text-ink-faint">
-                    维护任务类型、归档阶段/目录与默认智能体；日常任务与项目任务都从这里下发。
+                    维护任务类型、归档阶段/目录、默认技能与推荐平台/模型；日常任务与项目任务都从这里下发。
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -212,47 +279,60 @@ onMounted(() => {
             <div v-if="loading" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <div v-else-if="!filtered.length" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">没有匹配的任务类型</div>
             <div v-else class="overflow-x-auto">
-                <table class="w-full text-[12px]">
+                <table class="w-full min-w-[1040px] text-[12px]">
                     <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                         <tr>
-                            <th class="px-4 py-2 font-medium">编号</th>
-                            <th class="px-4 py-2 font-medium">组别</th>
-                            <th class="px-4 py-2 font-medium">类型名称</th>
-                            <th class="px-4 py-2 font-medium">任务说明</th>
-                            <th class="px-4 py-2 font-medium">归档阶段 / 目录</th>
-                            <th class="px-4 py-2 font-medium">默认技能</th>
-                            <th class="px-4 py-2 font-medium">状态</th>
-                            <th class="px-4 py-2 font-medium">更新时间</th>
-                            <th class="px-4 py-2 font-medium"></th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">编号</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">组别</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">类型名称</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">任务说明</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">归档阶段 / 目录</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">默认技能</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">推荐平台</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">推荐模型</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">状态</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">更新时间</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium"></th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-line">
                         <tr v-for="t in filtered" :key="t.code" class="bg-white hover:bg-paper">
-                            <td class="px-4 py-2 font-mono text-[11px] text-ink-faint">{{ t.code }}</td>
-                            <td class="px-4 py-2">
+                            <td class="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-ink-faint">{{ t.code }}</td>
+                            <td class="whitespace-nowrap px-3 py-2">
                                 <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ t.group_name }}</span>
                             </td>
-                            <td class="px-4 py-2 text-ink">{{ t.name }}</td>
-                            <td class="max-w-[240px] px-4 py-2 text-ink-soft">
+                            <td class="max-w-[145px] truncate px-3 py-2 text-ink" :title="t.name">{{ t.name }}</td>
+                            <td class="w-[122px] min-w-[122px] px-3 py-2 text-ink-soft">
                                 <span class="line-clamp-2">{{ t.description || "—" }}</span>
                             </td>
-                            <td class="px-4 py-2 text-ink-soft">
-                                <span class="block text-[11px]">{{ t.archive_stage }}</span>
-                                <span class="block text-[10.5px] text-ink-faint">
+                            <td class="px-3 py-2 text-ink-soft">
+                                <span class="block whitespace-nowrap text-[11px]">{{ t.archive_stage }}</span>
+                                <span class="block whitespace-nowrap text-[10.5px] text-ink-faint">
                                     {{ t.archive_target === "public" ? `公共空间 / ${t.archive_folder}` : t.archive_folder }}
                                 </span>
                             </td>
-                            <td class="px-4 py-2">
+                            <td class="px-3 py-2">
                                 <div class="flex flex-wrap gap-1">
                                     <span
                                         v-for="s in t.skills"
                                         :key="s.name"
-                                        class="border border-line bg-paper px-1.5 py-0.5 font-mono text-[10px] text-ink-soft"
+                                        class="whitespace-nowrap border border-line bg-paper px-1.5 py-0.5 font-mono text-[10px] text-ink-soft"
                                     >{{ s.name }}</span>
                                     <span v-if="!t.skills.length" class="text-[11px] text-ink-faint">—</span>
                                 </div>
                             </td>
-                            <td class="px-4 py-2">
+                            <td class="whitespace-nowrap px-3 py-2">
+                                <span
+                                    v-if="t.recommended_platform"
+                                    class="border border-line bg-paper px-1 py-0.5 font-mono text-[10px] text-ink-soft"
+                                >{{ t.recommended_platform }}</span>
+                                <span v-else class="text-[11px] text-ink-faint">—</span>
+                            </td>
+                            <td class="max-w-[140px] truncate px-3 py-2">
+                                <span v-if="t.recommended_model" class="font-mono text-[11px] text-ink-soft" :title="t.recommended_model">{{ t.recommended_model }}</span>
+                                <span v-else class="text-[11px] text-ink-faint">—</span>
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2">
                                 <span
                                     class="border px-1.5 py-0.5 text-[10.5px]"
                                     :class="t.enabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-line bg-paper text-ink-faint'"
@@ -260,13 +340,13 @@ onMounted(() => {
                                     {{ t.enabled ? "启用" : "停用" }}
                                 </span>
                             </td>
-                            <td class="px-4 py-2 text-[11px] text-ink-faint">{{ fmtDateTime(t.updated_at) }}</td>
-                            <td class="whitespace-nowrap px-4 py-2 text-right">
-                                <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openEdit(t)">编辑</button>
-                                <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="toggle(t)">
+                            <td class="whitespace-nowrap px-3 py-2 text-[10.5px] text-ink-faint">{{ fmtDateTime(t.updated_at) }}</td>
+                            <td class="whitespace-nowrap px-3 py-2 text-right">
+                                <button class="btn-ghost !px-1.5 !py-0.5 text-[11px]" type="button" @click="openEdit(t)">编辑</button>
+                                <button class="btn-ghost !px-1.5 !py-0.5 text-[11px]" type="button" @click="toggle(t)">
                                     {{ t.enabled ? "停用" : "启用" }}
                                 </button>
-                                <button class="btn-ghost !py-0.5 text-[11px] !text-accent" type="button" @click="askDelete(t)">删除</button>
+                                <button class="btn-ghost !px-1.5 !py-0.5 text-[11px] !text-accent" type="button" @click="askDelete(t)">删除</button>
                             </td>
                         </tr>
                     </tbody>
@@ -320,13 +400,37 @@ onMounted(() => {
                     <span class="label !mb-0">归档说明</span>
                     <input v-model="form.archive_note" class="field" placeholder="这类产出通常包含什么" />
                 </label>
+                <label class="flex flex-col gap-1">
+                    <span class="label !mb-0">推荐平台</span>
+                    <select v-model="form.recommended_platform" class="field">
+                        <option value="">不限制</option>
+                        <option v-if="form.recommended_platform && !platformValues.has(form.recommended_platform)" :value="form.recommended_platform">
+                            {{ form.recommended_platform }}（已有值）
+                        </option>
+                        <optgroup v-for="g in PLATFORM_GROUPS" :key="g.label" :label="g.label">
+                            <option v-for="o in g.options" :key="o.value" :value="o.value">{{ o.label }}</option>
+                        </optgroup>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                    <span class="label !mb-0">推荐模型</span>
+                    <select v-model="form.recommended_model" class="field">
+                        <option value="">不限制</option>
+                        <option v-if="form.recommended_model && !modelValues.has(form.recommended_model)" :value="form.recommended_model">
+                            {{ form.recommended_model }}（已有值）
+                        </option>
+                        <optgroup v-for="g in MODEL_GROUPS" :key="g.label" :label="g.label">
+                            <option v-for="m in g.options" :key="m" :value="m">{{ m }}</option>
+                        </optgroup>
+                    </select>
+                </label>
                 <div class="flex flex-col gap-1 sm:col-span-2">
                     <span class="label !mb-0">默认技能（下发时自动带上，任务里不可删除）</span>
                     <SkillMultiSelect v-model="form.skills" :options="skills" placeholder="不绑定（可多选）" />
                 </div>
             </div>
             <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
-                编号自动生成且不可修改；已下发任务的类型名称与归档目录不受后续修改影响。
+                编号自动生成且不可修改；已下发任务的类型名称、归档目录与推荐平台/模型不受后续修改影响。
             </p>
             <p v-if="formError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ formError }}</p>
             <template #footer>

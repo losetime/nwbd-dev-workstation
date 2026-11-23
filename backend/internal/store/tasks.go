@@ -19,44 +19,47 @@ type TaskSkill struct {
 
 // BoardTask 是「我的任务」看板的一条任务。
 type BoardTask struct {
-	ID                 string
-	ProjectID          string
-	ProjectName        string
-	Stage              string
-	Name               string
-	Description        string
-	Acceptance         []string
-	Priority           string
-	Tags               []string
-	Links              []TaskLink
-	OwnerID            string
-	OwnerName          string
-	JobType            string
-	PlanStart          *time.Time
-	PlanDue            *time.Time
-	ActualDone         *time.Time
-	Status             string
-	EstimateHours      float64
-	ActualHours        float64
-	ResultSummary      string
-	Artifacts          []string
-	ResultAgent        string
-	FinishedAt         *time.Time
-	SkillName          string
-	SkillVersion       *int
-	Skills             []TaskSkill
-	AttemptCount       int
-	LastEventAt        *time.Time
-	UpdatedAt          time.Time
-	CreatedAt          time.Time
-	CreatedBy          string
-	CreatorName        string
-	TaskType           string
-	TaskTypeCode       string
-	ArchiveFolder      string
-	ArchiveTarget      string
-	ApprovalInstanceID string
-	ApprovalStatus     string
+	ID            string
+	ProjectID     string
+	ProjectName   string
+	Stage         string
+	Name          string
+	Description   string
+	Acceptance    []string
+	Priority      string
+	Tags          []string
+	Links         []TaskLink
+	OwnerID       string
+	OwnerName     string
+	JobType       string
+	PlanStart     *time.Time
+	PlanDue       *time.Time
+	ActualDone    *time.Time
+	Status        string
+	EstimateHours float64
+	ActualHours   float64
+	ResultSummary string
+	Artifacts     []string
+	ResultAgent   string
+	FinishedAt    *time.Time
+	SkillName     string
+	SkillVersion  *int
+	Skills        []TaskSkill
+	AttemptCount  int
+	LastEventAt   *time.Time
+	UpdatedAt     time.Time
+	CreatedAt     time.Time
+	CreatedBy     string
+	CreatorName   string
+	TaskType      string
+	TaskTypeCode  string
+	ArchiveFolder string
+	ArchiveTarget string
+	// 下发时从任务类型快照的推荐执行环境（空 = 不限制）
+	RecommendedPlatform string
+	RecommendedModel    string
+	ApprovalInstanceID  string
+	ApprovalStatus      string
 	// SubtaskTotal / SubtaskDone 子任务进度（0/0 表示没有子任务）
 	SubtaskTotal int
 	SubtaskDone  int
@@ -78,6 +81,7 @@ const boardTaskColumns = `t.id, t.project_id, p.name, COALESCE(t.stage, ''), t.n
 	t.updated_at, t.created_at, COALESCE(t.created_by, ''), COALESCE(cu.name, ''),
 	COALESCE(t.task_type, '普通任务'), COALESCE(t.task_type_code, ''), COALESCE(t.archive_folder, ''),
 	COALESCE(t.archive_target, 'project'),
+	COALESCE(t.recommended_platform, ''), COALESCE(t.recommended_model, ''),
 	COALESCE(t.approval_instance_id, ''), COALESCE(t.approval_status, ''),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done)`
@@ -92,6 +96,7 @@ func scanBoardTask(row pgx.Row) (BoardTask, error) {
 		&t.ResultSummary, &t.Artifacts, &t.ResultAgent, &t.FinishedAt,
 		&t.SkillName, &t.SkillVersion, &t.AttemptCount, &t.LastEventAt, &t.UpdatedAt, &t.CreatedAt,
 		&t.CreatedBy, &t.CreatorName, &t.TaskType, &t.TaskTypeCode, &t.ArchiveFolder, &t.ArchiveTarget,
+		&t.RecommendedPlatform, &t.RecommendedModel,
 		&t.ApprovalInstanceID, &t.ApprovalStatus, &t.SubtaskTotal, &t.SubtaskDone)
 	if err != nil {
 		return t, err
@@ -463,17 +468,23 @@ func (s *Store) UpdateTaskContent(ctx context.Context, id string, in TaskEditInp
 }
 
 // CompleteTask 回写执行结果并结束任务。
-func (s *Store) CompleteTask(ctx context.Context, id, status, summary string, artifacts []string, actor string) error {
+// 产出由服务端按执行轮次选取：只收「本次执行」（attempt = attempt_count）上传的产出，
+// 历史轮次或任务建立时留下的文件不会串进本次结果。
+func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor string) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE task SET status = $2,
 			result_summary = NULLIF($3, ''),
-			result_artifacts = COALESCE($4, result_artifacts),
-			result_agent = NULLIF($5, ''),
+			result_artifacts = COALESCE((
+				SELECT array_agg(a.name ORDER BY a.created_at DESC)
+				FROM task_artifact a
+				WHERE a.task_id = task.id AND a.attempt = task.attempt_count
+			), '{}'),
+			result_agent = NULLIF($4, ''),
 			finished_at = now(),
 			actual_done = COALESCE(actual_done, CURRENT_DATE),
 			updated_at = now()
 		WHERE id = $1`,
-		id, status, summary, artifacts, actor)
+		id, status, summary, actor)
 	return err
 }
 
@@ -488,16 +499,17 @@ type TaskArtifact struct {
 	ContentType  string    `json:"content_type"`
 	UploadedBy   string    `json:"uploaded_by"`
 	UploaderName string    `json:"uploader_name"`
+	Attempt      int       `json:"attempt"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 
 const artifactColumns = `a.id, a.task_id, a.fm_file_id, a.name, a.folder, a.size_bytes,
-	COALESCE(a.content_type, ''), COALESCE(a.uploaded_by, ''), COALESCE(u.name, ''), a.created_at`
+	COALESCE(a.content_type, ''), COALESCE(a.uploaded_by, ''), COALESCE(u.name, ''), a.attempt, a.created_at`
 
 func scanArtifact(row pgx.Row) (*TaskArtifact, error) {
 	var a TaskArtifact
 	err := row.Scan(&a.ID, &a.TaskID, &a.FMFileID, &a.Name, &a.Folder, &a.SizeBytes,
-		&a.ContentType, &a.UploadedBy, &a.UploaderName, &a.CreatedAt)
+		&a.ContentType, &a.UploadedBy, &a.UploaderName, &a.Attempt, &a.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -508,15 +520,16 @@ func scanArtifact(row pgx.Row) (*TaskArtifact, error) {
 }
 
 // AddArtifact 保存产出物元数据（文件已在文件管理上传成功）。
-func (s *Store) AddArtifact(ctx context.Context, taskID, fmFileID, name, folder, contentType string, size int64, userID string) (*TaskArtifact, error) {
+// attempt 是上传时任务正处于第几次执行，完成任务时据此只收本次执行的产出。
+func (s *Store) AddArtifact(ctx context.Context, taskID string, attempt int, fmFileID, name, folder, contentType string, size int64, userID string) (*TaskArtifact, error) {
 	art := TaskArtifact{
 		ID: NewID(), TaskID: taskID, FMFileID: fmFileID, Name: name, Folder: folder,
-		SizeBytes: size, ContentType: contentType, CreatedAt: time.Now(),
+		SizeBytes: size, ContentType: contentType, Attempt: attempt, CreatedAt: time.Now(),
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO task_artifact (id, task_id, fm_file_id, name, folder, size_bytes, content_type, uploaded_by)
-		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''))`,
-		art.ID, taskID, fmFileID, name, folder, size, contentType, userID)
+		INSERT INTO task_artifact (id, task_id, fm_file_id, name, folder, size_bytes, content_type, uploaded_by, attempt)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''), $9)`,
+		art.ID, taskID, fmFileID, name, folder, size, contentType, userID, attempt)
 	if err != nil {
 		return nil, err
 	}

@@ -9,27 +9,31 @@ import (
 
 // taskTypePayload 新建 / 编辑任务类型的请求体。
 type taskTypePayload struct {
-	Name          string                `json:"name"`
-	GroupName     string                `json:"group_name"`
-	Description   string                `json:"description"`
-	ArchiveStage  string                `json:"archive_stage"`
-	ArchiveFolder string                `json:"archive_folder"`
-	ArchiveTarget string                `json:"archive_target"`
-	ArchiveNote   string                `json:"archive_note"`
-	SortOrder     int                   `json:"sort_order"`
-	Skills        []store.TaskTypeSkill `json:"skills"`
+	Name                string                `json:"name"`
+	GroupName           string                `json:"group_name"`
+	Description         string                `json:"description"`
+	ArchiveStage        string                `json:"archive_stage"`
+	ArchiveFolder       string                `json:"archive_folder"`
+	ArchiveTarget       string                `json:"archive_target"`
+	ArchiveNote         string                `json:"archive_note"`
+	RecommendedPlatform string                `json:"recommended_platform"`
+	RecommendedModel    string                `json:"recommended_model"`
+	SortOrder           int                   `json:"sort_order"`
+	Skills              []store.TaskTypeSkill `json:"skills"`
 }
 
 func (p taskTypePayload) input() (store.TaskTypeInput, string) {
 	in := store.TaskTypeInput{
-		Name:          strings.TrimSpace(p.Name),
-		GroupName:     strings.TrimSpace(p.GroupName),
-		Description:   strings.TrimSpace(p.Description),
-		ArchiveStage:  strings.TrimSpace(p.ArchiveStage),
-		ArchiveFolder: strings.TrimSpace(p.ArchiveFolder),
-		ArchiveTarget: strings.TrimSpace(p.ArchiveTarget),
-		ArchiveNote:   strings.TrimSpace(p.ArchiveNote),
-		SortOrder:     p.SortOrder,
+		Name:                strings.TrimSpace(p.Name),
+		GroupName:           strings.TrimSpace(p.GroupName),
+		Description:         strings.TrimSpace(p.Description),
+		ArchiveStage:        strings.TrimSpace(p.ArchiveStage),
+		ArchiveFolder:       strings.TrimSpace(p.ArchiveFolder),
+		ArchiveTarget:       strings.TrimSpace(p.ArchiveTarget),
+		ArchiveNote:         strings.TrimSpace(p.ArchiveNote),
+		RecommendedPlatform: strings.TrimSpace(p.RecommendedPlatform),
+		RecommendedModel:    strings.TrimSpace(p.RecommendedModel),
+		SortOrder:           p.SortOrder,
 	}
 	if in.GroupName != "日常任务" && in.GroupName != "项目任务" {
 		return in, "组别只能是「日常任务」或「项目任务」"
@@ -45,6 +49,12 @@ func (p taskTypePayload) input() (store.TaskTypeInput, string) {
 	}
 	if in.ArchiveTarget != "project" && in.ArchiveTarget != "public" {
 		return in, "归档目标只能是项目或公共空间"
+	}
+	if len(in.RecommendedPlatform) > 32 {
+		return in, "推荐平台名称过长"
+	}
+	if len(in.RecommendedModel) > 64 {
+		return in, "推荐模型名称过长"
 	}
 	if in.SortOrder <= 0 {
 		in.SortOrder = 999

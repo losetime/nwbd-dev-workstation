@@ -92,6 +92,30 @@ func (a *API) startMyTask(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 本地客户端可上报实际平台 / 模型；与任务推荐值不一致时不直接开始，等用户确认后带 force 重试。
+	var payload struct {
+		Platform string `json:"platform"`
+		Model    string `json:"model"`
+		Force    bool   `json:"force"`
+	}
+	_ = decodeJSON(r, &payload)
+	platform := strings.TrimSpace(payload.Platform)
+	model := strings.TrimSpace(payload.Model)
+	mismatch, unknown, runtimeLabel := compareRecommendedEnvironment(
+		task.RecommendedPlatform, task.RecommendedModel, platform, model)
+	if len(mismatch) > 0 && !payload.Force && task.Status != "进行中" {
+		writeError(w, http.StatusConflict, "MODEL_MISMATCH",
+			fmt.Sprintf("当前平台或模型与任务推荐不一致（推荐 %s，当前 %s）",
+				recommendedLabel(task.RecommendedPlatform, task.RecommendedModel), runtimeLabel),
+			[]fieldIssue{
+				{Field: "recommended_platform", Message: task.RecommendedPlatform},
+				{Field: "recommended_model", Message: task.RecommendedModel},
+				{Field: "platform", Message: platform},
+				{Field: "model", Message: model},
+			})
+		return
+	}
+
 	attempt, reopen, err := a.store.StartAttempt(r.Context(), task.ID)
 	if err != nil {
 		a.fail(w, "开始执行失败", err)
@@ -106,12 +130,79 @@ func (a *API) startMyTask(w http.ResponseWriter, r *http.Request) {
 	if reopen {
 		message = fmt.Sprintf("任务被重新打开，开始第 %d 次执行", attempt)
 	}
+	if runtimeLabel != "" {
+		message += "（" + runtimeLabel + "）"
+	}
+	warning := ""
+	if len(mismatch) > 0 {
+		message += "，按用户要求使用非推荐环境"
+		warning = "已按你选择的平台/模型继续，与任务推荐不一致"
+	} else if len(unknown) > 0 {
+		warning = "未识别到本地平台/模型，未核对推荐环境"
+	}
 	eventType := "attempt"
 	if reopen {
 		eventType = "reopen"
 	}
 	a.store.AddTaskEvent(r.Context(), task.ID, eventType, message, user.ID, user.Name, "info", attempt)
-	writeOK(w, map[string]any{"attempt": attempt, "reopen": reopen})
+	writeOK(w, map[string]any{"attempt": attempt, "reopen": reopen, "warning": warning})
+}
+
+// compareRecommendedEnvironment 比对任务推荐环境与客户端上报的实际环境。
+// 推荐值为空表示不限制；实际值缺失记为 unknown（只提示不拦截）；
+// 两边都识别到但不一致时返回 mismatch，客户端确认后可用 force 继续。
+func compareRecommendedEnvironment(recPlatform, recModel, platform, model string) (mismatch, unknown []string, label string) {
+	platform = strings.TrimSpace(platform)
+	model = strings.TrimSpace(model)
+	label = strings.Trim(strings.Join([]string{platform, model}, " / "), " /")
+	mismatch, unknown = []string{}, []string{}
+
+	check := func(kind, recommended, actual string) {
+		recommended = strings.TrimSpace(recommended)
+		if recommended == "" {
+			return
+		}
+		if actual == "" {
+			unknown = append(unknown, kind)
+			return
+		}
+		if !environmentMatches(recommended, actual) {
+			mismatch = append(mismatch, kind)
+		}
+	}
+	check("平台", recPlatform, platform)
+	check("模型", recModel, model)
+	return mismatch, unknown, label
+}
+
+// environmentMatches 做宽松匹配：忽略大小写与分隔符，允许「推荐值」是实际值的一部分。
+// 例如推荐 deepseek 能匹配 deepseek-v4.1-flash，推荐 claude-code 能匹配 claude。
+func environmentMatches(recommended, actual string) bool {
+	normalize := func(s string) string {
+		s = strings.ToLower(strings.TrimSpace(s))
+		replacer := strings.NewReplacer("-", "", "_", "", " ", "", ".", "")
+		return replacer.Replace(s)
+	}
+	r, a := normalize(recommended), normalize(actual)
+	if r == "" || a == "" {
+		return true
+	}
+	return strings.Contains(a, r) || strings.Contains(r, a)
+}
+
+// recommendedLabel 推荐环境的展示文本，空值显示「未指定」。
+func recommendedLabel(platform, model string) string {
+	parts := make([]string, 0, 2)
+	if platform != "" {
+		parts = append(parts, platform)
+	}
+	if model != "" {
+		parts = append(parts, model)
+	}
+	if len(parts) == 0 {
+		return "未指定"
+	}
+	return strings.Join(parts, " / ")
 }
 
 // GET /api/task-types 任务类型字典（分组下拉用）；?all=1 供管理页含停用。
@@ -235,7 +326,7 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
-	art, err := a.store.AddArtifact(r.Context(), task.ID, result.ID, result.Name, result.Folder, contentType, result.Size, user.ID)
+	art, err := a.store.AddArtifact(r.Context(), task.ID, task.AttemptCount, result.ID, result.Name, result.Folder, contentType, result.Size, user.ID)
 	if err != nil {
 		// 文件已经进了文件管理、本地入库失败：回滚，避免孤儿文件
 		if delErr := a.files.Delete(r.Context(), result.ID); delErr != nil {
@@ -488,6 +579,7 @@ func artifactsView(items []store.TaskArtifact) []map[string]any {
 			"content_type":  a.ContentType,
 			"uploaded_by":   a.UploadedBy,
 			"uploader_name": a.UploaderName,
+			"attempt":       a.Attempt,
 			"created_at":    a.CreatedAt,
 		})
 	}

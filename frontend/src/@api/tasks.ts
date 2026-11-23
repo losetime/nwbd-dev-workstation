@@ -53,6 +53,9 @@ export interface BoardTask {
     task_type_code: string;
     /** 产出归档到文件管理的哪个一级目录（任务创建时的快照）。 */
     archive_folder: string;
+    /** 下发时从任务类型快照的推荐执行环境（空 = 不限制）。 */
+    recommended_platform: string;
+    recommended_model: string;
     /** 子任务进度（0/0 表示没有子任务）。 */
     subtask_total: number;
     subtask_done: number;
@@ -111,6 +114,8 @@ export interface TaskArtifact {
     content_type: string;
     uploaded_by: string;
     uploader_name: string;
+    /** 上传时任务处于第几次执行；0 表示任务建立时上传。 */
+    attempt: number;
     created_at: string;
 }
 
@@ -125,6 +130,8 @@ export interface TaskTypeOption {
     archive_target: "project" | "public";
     archive_note: string;
     description: string;
+    recommended_platform: string;
+    recommended_model: string;
     sort_order: number;
     enabled: boolean;
     updated_at: string;
@@ -147,6 +154,10 @@ export interface TaskTypePayload {
     archive_folder: string;
     archive_target: "project" | "public";
     archive_note: string;
+    /** 推荐平台，如 opencode / codex / claude-code / cursor（空 = 不限制）。 */
+    recommended_platform: string;
+    /** 推荐模型，如 deepseek / gpt / claude（空 = 不限制）。 */
+    recommended_model: string;
     sort_order: number;
     skills: { name: string; version: number | null }[];
 }
@@ -242,11 +253,11 @@ export function logMyTask(id: string, message: string): Promise<{ ok: boolean }>
     });
 }
 
-/** 提交结果并完成。 */
-export function completeMyTask(id: string, summary: string, artifacts: string[]): Promise<{ ok: boolean }> {
+/** 提交结果并完成。产出由服务端按本次执行轮次归档，前端不再传清单。 */
+export function completeMyTask(id: string, summary: string): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>(`/api/my/tasks/${id}/complete`, {
         method: "POST",
-        body: JSON.stringify({ summary, artifacts }),
+        body: JSON.stringify({ summary }),
     });
 }
 

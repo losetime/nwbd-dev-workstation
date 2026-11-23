@@ -20,27 +20,30 @@ type TaskTypeSkill struct {
 
 // TaskType 是任务类型字典（来自《任务类型归档阶段对照表》）。
 type TaskType struct {
-	Code          string          `json:"code"`
-	Name          string          `json:"name"`
-	GroupName     string          `json:"group_name"`
-	ArchiveStage  string          `json:"archive_stage"`
-	ArchiveFolder string          `json:"archive_folder"`
-	ArchiveTarget string          `json:"archive_target"`
-	ArchiveNote   string          `json:"archive_note"`
-	Description   string          `json:"description"`
-	SortOrder     int             `json:"sort_order"`
-	Enabled       bool            `json:"enabled"`
-	UpdatedAt     time.Time       `json:"updated_at"`
-	Skills        []TaskTypeSkill `json:"skills"`
+	Code                string          `json:"code"`
+	Name                string          `json:"name"`
+	GroupName           string          `json:"group_name"`
+	ArchiveStage        string          `json:"archive_stage"`
+	ArchiveFolder       string          `json:"archive_folder"`
+	ArchiveTarget       string          `json:"archive_target"`
+	ArchiveNote         string          `json:"archive_note"`
+	Description         string          `json:"description"`
+	RecommendedPlatform string          `json:"recommended_platform"`
+	RecommendedModel    string          `json:"recommended_model"`
+	SortOrder           int             `json:"sort_order"`
+	Enabled             bool            `json:"enabled"`
+	UpdatedAt           time.Time       `json:"updated_at"`
+	Skills              []TaskTypeSkill `json:"skills"`
 }
 
 const taskTypeColumns = `code, name, group_name, archive_stage, archive_folder, archive_target,
-	archive_note, description, sort_order, enabled, updated_at`
+	archive_note, description, recommended_platform, recommended_model, sort_order, enabled, updated_at`
 
 func scanTaskType(row pgx.Row) (*TaskType, error) {
 	var t TaskType
 	err := row.Scan(&t.Code, &t.Name, &t.GroupName, &t.ArchiveStage, &t.ArchiveFolder,
-		&t.ArchiveTarget, &t.ArchiveNote, &t.Description, &t.SortOrder, &t.Enabled, &t.UpdatedAt)
+		&t.ArchiveTarget, &t.ArchiveNote, &t.Description, &t.RecommendedPlatform, &t.RecommendedModel,
+		&t.SortOrder, &t.Enabled, &t.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -130,14 +133,16 @@ func (s *Store) GetTaskType(ctx context.Context, code string) (*TaskType, error)
 
 // TaskTypeInput 新建 / 编辑任务类型的字段。
 type TaskTypeInput struct {
-	Name          string
-	GroupName     string
-	ArchiveStage  string
-	ArchiveFolder string
-	ArchiveTarget string
-	ArchiveNote   string
-	Description   string
-	SortOrder     int
+	Name                string
+	GroupName           string
+	ArchiveStage        string
+	ArchiveFolder       string
+	ArchiveTarget       string
+	ArchiveNote         string
+	Description         string
+	RecommendedPlatform string
+	RecommendedModel    string
+	SortOrder           int
 }
 
 // CreateTaskType 新建任务类型，编码按组别自动生成（TT / DT）。
@@ -155,10 +160,10 @@ func (s *Store) CreateTaskType(ctx context.Context, in TaskTypeInput) (*TaskType
 	code := fmt.Sprintf("%s%02d", prefix, next)
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO task_type (code, name, group_name, archive_stage, archive_folder, archive_target,
-			archive_note, description, sort_order, enabled)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE)`,
+			archive_note, description, recommended_platform, recommended_model, sort_order, enabled)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE)`,
 		code, in.Name, in.GroupName, in.ArchiveStage, in.ArchiveFolder, in.ArchiveTarget,
-		in.ArchiveNote, in.Description, in.SortOrder)
+		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel, in.SortOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -169,10 +174,11 @@ func (s *Store) CreateTaskType(ctx context.Context, in TaskTypeInput) (*TaskType
 func (s *Store) UpdateTaskType(ctx context.Context, code string, in TaskTypeInput) (*TaskType, error) {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE task_type SET name = $2, group_name = $3, archive_stage = $4, archive_folder = $5,
-			archive_target = $6, archive_note = $7, description = $8, sort_order = $9, updated_at = now()
+			archive_target = $6, archive_note = $7, description = $8,
+			recommended_platform = $9, recommended_model = $10, sort_order = $11, updated_at = now()
 		WHERE code = $1`,
 		code, in.Name, in.GroupName, in.ArchiveStage, in.ArchiveFolder, in.ArchiveTarget,
-		in.ArchiveNote, in.Description, in.SortOrder)
+		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel, in.SortOrder)
 	if err != nil {
 		return nil, err
 	}
