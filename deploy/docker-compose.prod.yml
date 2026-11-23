@@ -1,9 +1,9 @@
-# 生产部署（服务器 8.160.178.247，纯 IP 访问）
+# 生产部署（服务器 8.160.178.247，域名 dev.workstation.nwbd.net）
 #
 # 与 docker-compose.yml 的差别：
 #   1. 不启自带的 postgres，复用宿主机 nova-postgres（库 nwbd_workstation）
 #   2. api / consumer 加入 nova-network 才能连 nova-postgres
-#   3. web 绑定 0.0.0.0:8090 直接对外（暂无域名与 Caddy）
+#   3. web 只监听 127.0.0.1:8090，由宿主 Caddy 提供 HTTPS（dev.workstation.nwbd.net）
 #
 # 用法：docker compose -f docker-compose.prod.yml up -d
 
@@ -63,7 +63,7 @@ services:
     depends_on:
       - api
     ports:
-      - "0.0.0.0:8090:80"
+      - "127.0.0.1:8090:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks:

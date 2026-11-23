@@ -63,10 +63,17 @@ docker compose build api && docker compose up -d api
 docker compose build web && docker compose up -d web
 ```
 
-## 2.1 生产部署（服务器 8.160.178.247，纯 IP 访问）
+## 2.1 生产部署（服务器 8.160.178.247，https://dev.workstation.nwbd.net）
 
 生产用 `deploy/docker-compose.prod.yml`：不启自带 postgres，复用宿主机 `nova-postgres` 的
-`nwbd_workstation` 库（账号 `nwbd_ws`）；web 绑定 `0.0.0.0:8090`，api 只监听本机 `8092`。
+`nwbd_workstation` 库（账号 `nwbd_ws`）；web 只监听 `127.0.0.1:8090`，api 只监听本机 `8092`，
+对外由宿主 Caddy 提供 HTTPS：
+
+```caddyfile
+dev.workstation.nwbd.net {
+    reverse_proxy 127.0.0.1:8090
+}
+```
 
 ```bash
 # 本地构建并打包镜像（服务器拉不到 Docker Hub）
@@ -81,17 +88,16 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 
 必填的 `.env.server`（只放服务器）：`NWBD_WS_DATABASE_URL`、钉钉/审批凭据、
-`NWBD_WS_PUBLIC_BASE_URL=http://8.160.178.247:8090`、
-`NWBD_WS_LOGIN_REDIRECT=http://8.160.178.247:8090/login`、
+`NWBD_WS_PUBLIC_BASE_URL=https://dev.workstation.nwbd.net`、
+`NWBD_WS_LOGIN_REDIRECT=https://dev.workstation.nwbd.net/login`、
 `NWBD_WS_FILE_MANAGE_BASE/TOKEN`、`NWBD_WS_SKILLS_BASE`。
 
 注意：
 
-- 钉钉登录回调要在后台登记 `http://8.160.178.247:8090/login`；
-- 阿里云安全组只放行公司出口 IP 的 8090，纯 HTTP 期间不要对公网全开；
+- 钉钉登录回调要在后台登记 `https://dev.workstation.nwbd.net/login`；
+- 8090 只绑定本机，不需要对公网放行；对外只走 Caddy 的 443；
 - 钉钉审批事件流只能有一个消费者：本地与线上不能同时启动 consumer；
-- 以后加域名时，Caddy 反代 `127.0.0.1:8090`，把 web 端口改回 `127.0.0.1:8090:80`，
-  再把 `PUBLIC_BASE_URL` / `LOGIN_REDIRECT` 换成 `https://域名` 即可，不用重新构建镜像。
+- 换域名时只改 Caddyfile 与 `PUBLIC_BASE_URL` / `LOGIN_REDIRECT`，不用重新构建镜像。
 
 ## 3. 关键配置
 
