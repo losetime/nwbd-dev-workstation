@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /** 应用布局。调用时机：除登录页外的所有页面；左侧导航按界面权限过滤。 */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 
 import { actAs, getAuthConfig, listDevPeople, type DevPerson } from "@/@api/dev";
+import { getTodoCount } from "@/@api/todos";
 import ToastStack from "@/components/ui/ToastStack.vue";
 import { useAuth } from "@/store/auth";
 
@@ -16,6 +17,31 @@ const devActAs = ref(false);
 const devPeople = ref<DevPerson[]>([]);
 const switching = ref(false);
 
+/** 我的待办数量（侧边栏徽章）。 */
+const todoCount = ref(0);
+let todoTimer = 0;
+
+async function loadTodoCount(): Promise<void> {
+    if (!auth.can("mytask")) {
+        todoCount.value = 0;
+        return;
+    }
+    try {
+        todoCount.value = (await getTodoCount()).total;
+    } catch {
+        // 徽章失败不影响页面
+    }
+}
+
+watch(
+    () => auth.user.value?.id,
+    () => void loadTodoCount(),
+);
+watch(
+    () => route.path,
+    () => void loadTodoCount(),
+);
+
 const initials = computed(() => (auth.user.value?.name ?? "?").slice(0, 1));
 const pageTitle = computed(() => (route.meta.title as string | undefined) ?? "工作台");
 const jobLabel = computed(() => auth.user.value?.job_type || "成员");
@@ -23,6 +49,7 @@ const jobLabel = computed(() => auth.user.value?.job_type || "成员");
 const navItems = computed(() => {
     const items = [
         { key: "myproj", label: "我的项目", to: "/" },
+        { key: "mytask", label: "我的待办", to: "/todos" },
         { key: "mytask", label: "我的任务", to: "/tasks" },
         { key: "myrisk", label: "风险管理", to: "/risks" },
         { key: "mychange", label: "变更管理", to: "/changes" },
@@ -50,9 +77,15 @@ function goAccount(): void {
     void router.push({ name: "account" });
 }
 
+onUnmounted(() => {
+    if (todoTimer) window.clearInterval(todoTimer);
+});
+
 onMounted(() => {
     void auth.ensure();
     void loadDevOptions();
+    void loadTodoCount();
+    todoTimer = window.setInterval(() => void loadTodoCount(), 60000);
 });
 
 /** 读取测试开关与可切换人员（默认关闭）。 */
@@ -107,13 +140,15 @@ async function onSwitchRole(event: Event): Promise<void> {
                     class="nav-item"
                     :class="{ 'nav-item-active': isActive(item.to) }"
                 >
-                    {{ item.label }}
+                    <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+                    <span
+                        v-if="item.to === '/todos' && todoCount > 0"
+                        class="ml-auto border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[10px] leading-none text-accent"
+                    >
+                        {{ todoCount > 99 ? "99+" : todoCount }}
+                    </span>
                 </RouterLink>
 
-                <p class="mt-6 px-5 pb-2 text-[10.5px] tracking-[0.14em] text-ink-faint uppercase">Coming</p>
-                <p class="px-5 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-                    待办 / 任务 / 工时<br />后续接入。
-                </p>
             </nav>
 
             <div class="border-t border-line px-5 py-3 text-[10.5px] text-ink-faint">

@@ -191,15 +191,14 @@ onMounted(() => {
     <section class="mx-auto max-w-[1180px]">
         <header class="flex flex-wrap items-end justify-between gap-3">
             <div>
-                <h1 class="font-display text-[26px] leading-tight tracking-tight text-ink">智能体管理</h1>
-                <p class="mt-1 text-[11.5px] text-ink-faint">
+                <p class="text-[11.5px] text-ink-faint">
                     维护任务类型、归档阶段/目录与默认智能体；日常任务与项目任务都从这里下发。
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <input
                     v-model="query"
-                    class="field !w-[220px] !py-1 !text-[12px]"
+                    class="field !w-[220px] !py-1.5 !text-[12.5px]"
                     placeholder="搜索编号 / 名称 / 分类"
                     type="text"
                 />

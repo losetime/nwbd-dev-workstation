@@ -6,6 +6,7 @@ import { useAuth } from "@/store/auth";
 
 const ProjectList = () => import("@/views/projects/ProjectList.vue");
 const ProjectDetail = () => import("@/views/projects/ProjectDetail.vue");
+const TodoList = () => import("@/views/todos/TodoList.vue");
 const TaskBoard = () => import("@/views/tasks/TaskBoard.vue");
 const TaskDetail = () => import("@/views/tasks/TaskDetail.vue");
 const RiskList = () => import("@/views/risks/RiskList.vue");
@@ -22,6 +23,7 @@ export const router = createRouter({
     routes: [
         { path: "/", name: "projects", component: ProjectList, meta: { title: "我的项目", perm: "myproj" } },
         { path: "/projects/:id", name: "project-detail", component: ProjectDetail, meta: { title: "项目详情", perm: "myproj" } },
+        { path: "/todos", name: "todos", component: TodoList, meta: { title: "我的待办", perm: "mytask" } },
         { path: "/tasks", name: "tasks", component: TaskBoard, meta: { title: "我的任务", perm: "mytask" } },
         { path: "/tasks/:id", name: "task-detail", component: TaskDetail, meta: { title: "任务详情", perm: "mytask" } },
         { path: "/risks", name: "risks", component: RiskList, meta: { title: "风险管理", perm: "myrisk" } },

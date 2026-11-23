@@ -80,6 +80,8 @@ type RiskFilter struct {
 	Level    string
 	Keyword  string
 	ViewerID string
+	// OwnerID 非空时只看该人负责的风险
+	OwnerID string
 }
 
 // ListRiskRows 跨项目风险列表：未解决在前，按等级与目标日排序。
@@ -101,6 +103,9 @@ func (s *Store) ListRiskRows(ctx context.Context, f RiskFilter) ([]RiskRow, erro
 	if f.ViewerID != "" {
 		add("EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = p.id AND m.user_id =", f.ViewerID)
 		sql += " AND m.status = '参与中')"
+	}
+	if f.OwnerID != "" {
+		add("r.owner_id =", f.OwnerID)
 	}
 	if f.Status == "未解决" {
 		sql += " AND r.status <> '已解决'"

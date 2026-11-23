@@ -27,6 +27,8 @@ function active(to: string): boolean {
                 {{ t.label }}
             </RouterLink>
         </div>
-        <RouterView />
+        <div class="mt-5">
+            <RouterView />
+        </div>
     </div>
 </template>
