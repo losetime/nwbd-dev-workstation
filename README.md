@@ -189,7 +189,8 @@ skills/nwbd-dev-workstation/
    └─ workstation.sh    macOS / Linux（需要 jq）
 ```
 
-命令：`tasks` / `show` / `start` / `log` / `upload` / `done` / `skills`。
+命令：`tasks` / `show` / `start` / `log` / `upload` / `subtasks` / `subtask-add` / `subtask-done` / `done` / `skills`。
+执行流程（选任务 → 按绑定技能执行 → 子任务 → 产出 → 完成）见 `SKILL.md`。
 令牌优先级：`-Token` → `NWBD_WS_TOKEN` → 本地配置 `~/.config/nwbd-dev-workstation/config.json`；没有或过期时退出码 2。
 默认平台地址 `http://127.0.0.1:8092`，可用 `-BaseUrl` / `NWBD_WS_BASE_URL` 覆盖。
 
