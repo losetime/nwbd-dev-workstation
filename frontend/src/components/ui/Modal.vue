@@ -22,7 +22,6 @@ onUnmounted(() => {
     <div
         v-if="open"
         class="fixed inset-0 z-50 overflow-y-auto bg-ink/35 px-4 py-10"
-        @click.self="$emit('close')"
     >
         <div class="mx-auto w-full border border-line bg-white shadow-[0_24px_60px_rgba(18,19,22,0.18)]" :style="{ maxWidth: width || '560px' }">
             <header class="flex items-center justify-between border-b border-line px-5 py-3.5">

@@ -10,7 +10,7 @@ const props = withDefaults(
         confirmText?: string;
         cancelText?: string;
         tone?: "warn" | "danger";
-        /** 只保留「确定」一个按钮（点遮罩仍可关闭）。 */
+        /** 只保留「确定」一个按钮。 */
         showCancel?: boolean;
     }>(),
     { showCancel: true },
@@ -35,7 +35,6 @@ onUnmounted(() => {
     <div
         v-if="open"
         class="fixed inset-0 z-50 flex items-start justify-center bg-ink/35 px-4 py-24"
-        @click.self="emit('cancel')"
     >
         <div class="w-full max-w-[460px] border border-line bg-white shadow-[0_24px_60px_rgba(18,19,22,0.18)]">
             <header class="border-b border-line px-5 py-3.5">
