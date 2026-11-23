@@ -3,3 +3,6 @@ data/
 node_modules/
 dist/
 *.log
+
+.env.server
+*.tar
