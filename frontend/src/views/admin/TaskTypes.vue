@@ -43,64 +43,34 @@ const items = ref<TaskTypeOption[]>([]);
 const skills = ref<SkillItem[]>([]);
 const query = ref("");
 
-/** 推荐平台：固定下拉，按使用形态分组；value 是脚本识别用的平台标识。 */
+/** 推荐平台：固定下拉，按 Agent 类型分组；value 是脚本识别用的平台标识。 */
 const PLATFORM_GROUPS = [
     {
-        label: "终端 / CLI 智能体",
+        label: "通用 Agent",
         options: [
-            { value: "opencode", label: "OpenCode" },
+            { value: "deepseek-harness", label: "DeepSeek Harness" },
+            { value: "workbuddy", label: "WorkBuddy" },
+            { value: "kimi-agent", label: "Kimi Agent" },
+            { value: "minimax-agent", label: "MiniMax Agent" },
+        ],
+    },
+    {
+        label: "编码 Agent",
+        options: [
             { value: "claude-code", label: "Claude Code" },
-            { value: "codex", label: "Codex CLI" },
-            { value: "gemini-cli", label: "Gemini CLI" },
-            { value: "qwen-code", label: "Qwen Code" },
-            { value: "aider", label: "Aider" },
+            { value: "codex", label: "Codex" },
+            { value: "opencode", label: "OpenCode" },
+            { value: "cursor-agent", label: "Cursor Agent" },
             { value: "cline", label: "Cline" },
-            { value: "roo-code", label: "Roo Code" },
-            { value: "continue", label: "Continue" },
-            { value: "amazon-q", label: "Amazon Q Developer" },
-        ],
-    },
-    {
-        label: "IDE 插件 / 编辑器",
-        options: [
-            { value: "cursor", label: "Cursor" },
-            { value: "windsurf", label: "Windsurf" },
-            { value: "trae", label: "Trae" },
             { value: "kiro", label: "Kiro" },
-            { value: "zed", label: "Zed" },
-            { value: "github-copilot", label: "GitHub Copilot" },
-            { value: "jetbrains-ai", label: "JetBrains AI" },
-        ],
-    },
-    {
-        label: "云端 / 其他",
-        options: [
-            { value: "devin", label: "Devin" },
-            { value: "amp", label: "Amp" },
-            { value: "augment", label: "Augment Code" },
-            { value: "replit", label: "Replit Agent" },
-            { value: "其他", label: "其他" },
         ],
     },
 ];
 
-/** 推荐模型：固定下拉，按厂商分组；value 直接存模型名，比较时按包含匹配。 */
+/** 推荐模型：按下厂商分组，value 存模型系列名，比较时按包含匹配。 */
 const MODEL_GROUPS = [
-    { label: "DeepSeek", options: ["deepseek-v3.2", "deepseek-v3.1", "deepseek-v3", "deepseek-r1"] },
-    { label: "OpenAI", options: ["gpt-5.1", "gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-4o", "o3", "o4-mini", "codex-mini"] },
-    { label: "Anthropic", options: ["claude-opus-4.1", "claude-sonnet-4.5", "claude-haiku-4.5", "claude-sonnet-4", "claude-3.7-sonnet"] },
-    { label: "Google", options: ["gemini-3-pro", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"] },
-    { label: "阿里通义", options: ["qwen3-coder-plus", "qwen3-max", "qwen3", "qwen2.5-coder-32b"] },
-    { label: "月之暗面", options: ["kimi-k2", "kimi-k2-thinking", "kimi-latest"] },
-    { label: "智谱", options: ["glm-4.6", "glm-4.5", "glm-4.5-air"] },
-    { label: "MiniMax", options: ["minimax-m2", "minimax-m1"] },
-    { label: "xAI", options: ["grok-4", "grok-code-fast-1", "grok-3"] },
-    { label: "Meta", options: ["llama-4-maverick", "llama-4-scout", "llama-3.3-70b"] },
-    { label: "Mistral", options: ["devstral-medium", "mistral-large", "codestral"] },
-    { label: "字节豆包", options: ["doubao-seed-1.6", "doubao-1.5-pro"] },
-    { label: "百度文心", options: ["ernie-4.5"] },
-    { label: "腾讯混元", options: ["hunyuan-t1", "hunyuan-large"] },
-    { label: "其他", options: ["其他"] },
+    { label: "国外", options: ["gpt", "claude", "gemini", "llama", "mistral", "grok", "granite"] },
+    { label: "国内", options: ["glm", "deepseek", "qwen", "ernie", "hunyuan", "kimi", "minimax", "baichuan", "spark", "doubao", "ling", "yi", "mimo"] },
 ];
 
 const platformValues = new Set(PLATFORM_GROUPS.flatMap((g) => g.options.map((o) => o.value)));
