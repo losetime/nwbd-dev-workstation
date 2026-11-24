@@ -185,6 +185,8 @@ func (a *API) getMyTask(w http.ResponseWriter, r *http.Request) {
 		"can_operate":  task.OwnerID == user.ID,
 		"is_owner":     task.OwnerID == user.ID,
 		"creator_name": task.CreatorName,
+		// 技能库地址：任务详情里的技能可以跳到线上技能库页
+		"skills_base": a.cfg.SkillsBase,
 	})
 }
 

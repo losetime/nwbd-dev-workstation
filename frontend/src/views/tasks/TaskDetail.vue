@@ -44,6 +44,7 @@ const error = ref("");
 const task = ref<BoardTask | null>(null);
 const events = ref<TaskEvent[]>([]);
 const artifacts = ref<TaskArtifact[]>([]);
+const skillsBase = ref("");
 const subtasks = ref<Subtask[]>([]);
 const newSubtask = ref("");
 const subtaskBusy = ref(false);
@@ -94,6 +95,12 @@ function fmtTime(value?: string | null): string {
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** 线上技能库的技能详情页。 */
+function skillUrl(name: string): string {
+    const base = skillsBase.value.replace(/\/+$/, "");
+    return `${base}/skills/${encodeURIComponent(name)}`;
+}
+
 // 时间线按「第 N 次执行」分组（事件按时间倒序，分组保持倒序）
 const eventGroups = computed(() => {
     const groups: { attempt: number; items: TaskEvent[] }[] = [];
@@ -113,6 +120,7 @@ async function load(silent = false): Promise<void> {
         task.value = data.task;
         events.value = data.events;
         artifacts.value = data.artifacts;
+        skillsBase.value = data.skills_base || "";
         subtasks.value = data.subtasks ?? [];
         canEdit.value = data.can_edit;
         canOperate.value = data.can_operate;
@@ -587,14 +595,6 @@ onUnmounted(() => {
                                 <dd class="text-ink">{{ task.attempt_count > 0 ? `第 ${task.attempt_count} 次` : "—" }}</dd>
                             </div>
                             <div class="flex justify-between py-1.5">
-                                <dt class="text-ink-faint">推荐平台</dt>
-                                <dd class="text-ink">{{ task.recommended_platform || "不限制" }}</dd>
-                            </div>
-                            <div class="flex justify-between py-1.5">
-                                <dt class="text-ink-faint">推荐模型</dt>
-                                <dd class="max-w-[180px] truncate text-ink">{{ task.recommended_model || "不限制" }}</dd>
-                            </div>
-                            <div class="flex justify-between py-1.5">
                                 <dt class="text-ink-faint">所属项目</dt>
                                 <dd class="max-w-[180px] truncate text-ink">{{ task.project_name }}</dd>
                             </div>
@@ -675,14 +675,63 @@ onUnmounted(() => {
                     </section>
 
                     <section class="shell-card px-5 py-4">
-                        <h3 class="font-display text-[15px] text-ink">技能</h3>
-                        <template v-if="task.skills?.length">
-                            <div class="mt-2 divide-y divide-line">
-                                <div v-for="s in task.skills" :key="s.name" class="py-1.5">
-                                    <span class="min-w-0 truncate font-mono text-[12px] text-ink">{{ s.name }}</span>
-                                </div>
+                        <h3 class="font-display text-[15px] text-ink">执行配置</h3>
+
+                        <p class="mt-3 text-[10.5px] font-medium tracking-[0.08em] text-ink-faint uppercase">推荐环境</p>
+                        <dl class="mt-1 divide-y divide-line text-[12px]">
+                            <div class="flex items-center justify-between py-1.5">
+                                <dt class="text-ink-faint">平台</dt>
+                                <dd>
+                                    <span
+                                        v-if="task.recommended_platform"
+                                        class="border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
+                                    >{{ task.recommended_platform }}</span>
+                                    <span v-else class="text-[11px] text-ink-faint">不限制</span>
+                                </dd>
                             </div>
-                        </template>
+                            <div class="flex items-center justify-between py-1.5">
+                                <dt class="text-ink-faint">模型</dt>
+                                <dd class="max-w-[180px] text-right">
+                                    <span
+                                        v-if="task.recommended_model"
+                                        class="inline-block max-w-full truncate border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
+                                        :title="task.recommended_model"
+                                    >{{ task.recommended_model }}</span>
+                                    <span v-else class="text-[11px] text-ink-faint">不限制</span>
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <div class="my-3 h-px bg-line"></div>
+
+                        <div class="flex items-center justify-between">
+                            <p class="text-[10.5px] font-medium tracking-[0.08em] text-ink-faint uppercase">绑定技能</p>
+                            <span v-if="task.skills?.length" class="text-[10.5px] text-ink-faint">{{ task.skills.length }} 个</span>
+                        </div>
+                        <ul v-if="task.skills?.length" class="mt-1 divide-y divide-line">
+                            <li v-for="s in task.skills" :key="s.name" class="flex items-center gap-2 py-1.5">
+                                <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-ink" :title="s.name">{{ s.name }}</span>
+                                <span
+                                    v-if="s.source"
+                                    class="shrink-0 border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint"
+                                >{{ s.source === "type" ? "类型固定" : "自加" }}</span>
+                                <a
+                                    v-if="skillsBase"
+                                    :href="skillUrl(s.name)"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="shrink-0 text-ink-faint transition hover:text-accent"
+                                    :title="`在技能库查看 ${s.name}`"
+                                    aria-label="在技能库查看"
+                                >
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-3.5 w-3.5">
+                                        <path d="M14 4h6v6" />
+                                        <path d="M20 4 10 14" />
+                                        <path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5" />
+                                    </svg>
+                                </a>
+                            </li>
+                        </ul>
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未绑定技能。任务可以人工执行，也可以在「编辑」里绑定技能。</p>
                     </section>
 

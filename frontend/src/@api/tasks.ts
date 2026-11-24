@@ -103,6 +103,8 @@ export interface TaskDetail {
     can_operate: boolean;
     is_owner: boolean;
     creator_name: string;
+    /** 线上技能库地址，用于技能跳转。 */
+    skills_base: string;
 }
 
 export interface TaskArtifact {
