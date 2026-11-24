@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -308,11 +309,37 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 
 	// 结果里的产出由服务端按本次执行轮次选取（见 store.CompleteTask），
 	// 不采用 payload.Artifacts，避免历史产出串进本次结果。
+	// 「项目策划」任务的产出就是项目策划书：没有策划书不允许完成任务
+	isPlan := isPlanTask(task)
+	if isPlan {
+		plan, planErr := a.store.GetProjectPlan(r.Context(), task.ProjectID)
+		if planErr != nil {
+			a.fail(w, "读取项目策划书失败", planErr)
+			return
+		}
+		if plan == nil {
+			writeError(w, http.StatusUnprocessableEntity, "PLAN_REQUIRED",
+				"请先在「产出」里上传项目策划书（.docx）再完成任务", nil)
+			return
+		}
+	}
 	if err := a.store.CompleteTask(r.Context(), task.ID, "已完成", payload.Summary, user.Name); err != nil {
 		a.fail(w, "提交结果失败", err)
 		return
 	}
 	a.store.AddTaskEvent(r.Context(), task.ID, "done", "任务已完成", user.ID, user.Name, "success", task.AttemptCount)
+
+	// 策划书内容写回项目：进度计划 → 阶段计划，经费计划 → 预算
+	if isPlan {
+		if n, applyErr := a.applyPlanToProject(r.Context(), task.ProjectID); applyErr != nil {
+			a.log.Warn("按策划书回填项目失败", "project", task.ProjectID, "task", task.ID, "error", applyErr)
+			a.store.AddTaskEvent(r.Context(), task.ID, "plan",
+				"策划书已上传，但内容写入项目失败："+applyErr.Error(), "", "system", "warn", task.AttemptCount)
+		} else {
+			a.store.AddTaskEvent(r.Context(), task.ID, "plan",
+				fmt.Sprintf("已按策划书填充阶段计划与预算（阶段 %d 项）", n), "", "system", "info", task.AttemptCount)
+		}
+	}
 	writeOK(w, map[string]any{"ok": true})
 }
 

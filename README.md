@@ -9,6 +9,7 @@
 - 钉钉通讯录**全量同步**（68 人），没登录过的人也能被分配任务
 - 项目台账：列表卡片（阶段条、完成率、成员、未关闭风险）、新建项目（自动生成阶段里程碑）
 - 项目详情五个区块：阶段与里程碑、合同与预算、项目任务、项目成员、风险管理
+- 项目策划书：项目经理在「项目策划」任务的产出里传 .docx，解析后完成任务时自动回填阶段计划与预算
 - 系统管理：人员岗位 / 级别 / 状态 / 界面权限
 
 **只在本地 Docker 运行**，数据库与 `nwbd-file-manage` 完全隔离（独立库、独立网络、独立端口）。
@@ -29,6 +30,7 @@ nwbd-dev-workstation/
 │     ├─ dingtalk/           access_token、扫码换用户、部门与成员
 │     ├─ store/              pgx 手写 SQL
 │     ├─ filemanage/         文件管理内部接口（任务产出归档）
+│     ├─ plandoc/            项目策划任务书 docx 解析（含单测）
 │     ├─ db/                 连接池 + 内嵌迁移
 │     └─ api/                路由、鉴权、项目与人员接口
 ├─ frontend/                 Vue 3 + Vite + Tailwind 4
@@ -172,8 +174,7 @@ http://127.0.0.1:8090/login
 | GET | `/api/projects` | 项目列表 |
 | POST | `/api/projects` | 新建项目 |
 | GET | `/api/projects/{id}` | 项目详情 |
-| POST | `/api/projects/{id}/attachments?kind=plan\|budget` | 上传附件 |
-| GET | `/api/projects/{id}/attachments/{kind}` | 下载附件 |
+| GET | `/api/projects/{id}/plan/file` | 下载项目策划书（平台自建项目也能下） |
 | PATCH | `/api/projects/{id}` | 编辑项目信息 |
 | PATCH | `/api/projects/{id}/status` | 改项目状态 |
 | PATCH | `/api/projects/{id}/risk-flag` | 标记风险标识 |
@@ -190,7 +191,7 @@ http://127.0.0.1:8090/login
 | POST | `/api/my/tasks/{id}/log` | 记录进展 |
 | POST | `/api/my/tasks/{id}/complete` | 提交结果并完成 |
 | POST | `/api/my/tasks/{id}/execute` | 按技能触发执行（认领） |
-| POST | `/api/my/tasks/{id}/artifacts` | 上传产出（multipart，服务端转发文件管理归档） |
+| POST | `/api/my/tasks/{id}/artifacts` | 上传产出（multipart，转发文件管理归档；「项目策划」的 .docx 同时解析为策划书） |
 | GET | `/api/my/tasks/{id}/artifacts/{artifactId}` | 下载产出（服务端代理文件管理文件流） |
 | GET | `/api/task-types` | 任务类型字典（33 项项目任务） |
 | GET | `/api/my/tasks/{id}/timesheet` | 工时确认建议 |

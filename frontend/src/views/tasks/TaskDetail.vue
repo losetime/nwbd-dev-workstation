@@ -740,10 +740,16 @@ onUnmounted(() => {
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">产出</h3>
                             <button v-if="canOperate" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="uploading" @click="pickArtifact">
-                                {{ uploading ? "上传中…" : "+ 上传产出" }}
+                                {{ uploading ? "上传中…" : task.task_type === "项目策划" ? "+ 上传策划书" : "+ 上传产出" }}
                             </button>
                         </div>
-                        <input id="artifact-file" type="file" class="hidden" @change="onUploadArtifact" />
+                        <input
+                            id="artifact-file"
+                            type="file"
+                            class="hidden"
+                            :accept="task.task_type === '项目策划' ? '.docx' : undefined"
+                            @change="onUploadArtifact"
+                        />
                         <ul v-if="artifacts.length" class="mt-2 divide-y divide-line">
                             <li v-for="a in artifacts" :key="a.id" class="py-2 text-[12px]">
                                 <div class="flex items-center gap-3">
@@ -802,6 +808,9 @@ onUnmounted(() => {
             </label>
             <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
                 执行结果只归档<strong class="text-ink-soft">本次执行</strong>的产出，历史产出不并入。
+            </p>
+            <p v-if="task?.task_type === '项目策划'" class="mt-1 text-[10.5px] leading-relaxed text-ink-faint">
+                项目策划任务：产出就是项目策划书（.docx）。完成后会按策划书里的进度计划与经费计划填充项目阶段计划与预算，没上传策划书不能完成。
             </p>
             <div v-if="currentArtifacts.length" class="mt-2 border border-line bg-white px-3 py-2">
                 <p class="text-[10.5px] text-ink-faint">本次执行的产出（{{ currentArtifacts.length }}）</p>

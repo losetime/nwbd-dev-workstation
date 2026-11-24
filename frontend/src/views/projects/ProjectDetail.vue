@@ -10,6 +10,7 @@ import {
     deleteProject,
     getProject,
     listCandidates,
+    projectPlanURL,
     replaceManagers,
     saveMilestonePlan,
     setMemberStatus,
@@ -536,6 +537,21 @@ const budgetAlert = computed(() => {
     return p.cost_actual > p.budget ? `超支 ${(p.cost_actual - p.budget).toFixed(1)} 万` : "未超支";
 });
 
+/** 策划书状态配色。 */
+function planTone(status: string): string {
+    if (status === "已上传") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+    if (status === "待完成项目策划任务") return "border-amber-500/40 bg-amber-50 text-amber-700";
+    return "border-line bg-paper text-ink-faint";
+}
+
+/** 文件大小显示。 */
+function sizeText(size: number): string {
+    if (!size) return "";
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
+    return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
 onMounted(load);
 </script>
 
@@ -686,21 +702,34 @@ onMounted(load);
                 </div>
 
                 <div class="shell-card">
-                    <header class="border-b border-line px-5 py-3">
+                    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
                         <h3 class="font-display text-[15px] text-ink">附件</h3>
+                        <span class="border px-2 py-0.5 text-[10.5px]" :class="planTone(detail.plan.status)">
+                            {{ detail.plan.status }}
+                        </span>
                     </header>
                     <div class="divide-y divide-line text-[12.5px]">
                         <div class="flex items-center gap-3 px-5 py-3">
                             <span class="w-24 shrink-0 text-ink-faint">策划书</span>
-                            <span class="min-w-0 flex-1 truncate text-ink-faint">未上传</span>
-                        </div>
-                        <div class="flex items-center gap-3 px-5 py-3">
-                            <span class="w-24 shrink-0 text-ink-faint">经费预算表</span>
-                            <span class="min-w-0 flex-1 truncate text-ink-faint">未上传</span>
+                            <template v-if="detail.plan.uploaded">
+                                <a
+                                    :href="projectPlanURL(projectId)"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="min-w-0 flex-1 truncate text-ink hover:text-accent"
+                                >
+                                    {{ detail.plan.file_name }}
+                                </a>
+                                <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(detail.plan.size) }}</span>
+                            </template>
+                            <span v-else class="min-w-0 flex-1 truncate text-ink-faint">未上传</span>
                         </div>
                     </div>
                     <p class="px-5 py-2 text-[10.5px] leading-relaxed text-ink-faint">
-                        附件上传暂未接入；当前任务产出统一归档到文件管理。
+                        <template v-if="detail.plan.uploaded && detail.plan.uploader_name">
+                            {{ detail.plan.uploader_name }} 于 {{ fmtDate(detail.plan.uploaded_at) }} 上传 ·
+                        </template>
+                        由「项目策划」任务的产出（.docx）解析，完成任务后填入阶段计划与预算。
                     </p>
                 </div>
             </section>

@@ -76,6 +76,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)
 	mux.HandleFunc("GET /api/projects/{id}", a.getProject)
+	mux.HandleFunc("GET /api/projects/{id}/plan/file", a.downloadProjectPlan)
 	mux.HandleFunc("DELETE /api/projects/{id}", a.deleteProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", a.updateProject)
 	mux.HandleFunc("PATCH /api/projects/{id}/status", a.updateProjectStatus)

@@ -107,7 +107,22 @@ export interface ProjectDetail {
     tasks: Task[];
     members: Member[];
     risks: Risk[];
+    plan: ProjectPlanInfo;
     can_manage: boolean;
+}
+
+/** 项目策划书状态（由「项目策划」任务的 docx 产出解析而来）。 */
+export interface ProjectPlanInfo {
+    uploaded: boolean;
+    /** 未上传 / 待完成项目策划任务 / 已上传 */
+    status: string;
+    file_name: string;
+    size: number;
+    uploader_name: string;
+    uploaded_at: string | null;
+    parse_error: string;
+    task_id: string;
+    task_status: string;
 }
 
 export interface ProjectFilters {
@@ -129,6 +144,11 @@ export async function listProjects(filters: ProjectFilters = {}): Promise<Projec
 /** 拉取项目详情。 */
 export function getProject(id: string): Promise<ProjectDetail> {
     return request<ProjectDetail>(`/api/projects/${id}`);
+}
+
+/** 项目策划书下载地址（平台自建项目也能下）。 */
+export function projectPlanURL(id: string): string {
+    return `/api/projects/${id}/plan/file`;
 }
 
 export interface CreateProjectPayload {

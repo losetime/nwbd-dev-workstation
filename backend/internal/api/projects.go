@@ -184,6 +184,16 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取风险失败", err)
 		return
 	}
+	plan, err := a.store.GetProjectPlan(r.Context(), id)
+	if err != nil {
+		a.fail(w, "读取项目策划书失败", err)
+		return
+	}
+	planTask, err := a.store.ProjectPlanTask(r.Context(), id)
+	if err != nil {
+		a.fail(w, "读取项目策划任务失败", err)
+		return
+	}
 
 	canManage, _ := a.store.IsProjectManager(r.Context(), id, user.ID)
 	writeOK(w, map[string]any{
@@ -192,6 +202,7 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 		"tasks":      taskViews(tasks),
 		"members":    memberViews(members),
 		"risks":      riskViews(risks),
+		"plan":       planView(plan, planTask),
 		"can_manage": isBoss(user) || canManage,
 	})
 }

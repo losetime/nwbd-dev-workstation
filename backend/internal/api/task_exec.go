@@ -245,41 +245,46 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以上传产出", nil)
 		return
 	}
-	if !a.files.Enabled() {
+	planTask := isPlanTask(task)
+	if !planTask && !a.files.Enabled() {
 		writeError(w, http.StatusServiceUnavailable, "FILE_MANAGE_DISABLED",
 			"未配置文件管理内部令牌，暂时不能归档产出", nil)
 		return
 	}
 
 	// 归档目标：项目目录（按合同实例）或公共空间（固定 space:public）
-	archiveTarget := strings.TrimSpace(task.ArchiveTarget)
-	if archiveTarget == "" {
-		archiveTarget = "project"
-	}
-	instanceID := "space:public"
-	if archiveTarget != "public" {
-		project, err := a.store.GetProject(r.Context(), task.ProjectID)
-		if err != nil || project == nil {
-			writeError(w, http.StatusNotFound, "NOT_FOUND", "项目不存在", nil)
-			return
+	// 「项目策划」任务不受合同限制：平台自建项目没有合同，策划书留在本系统
+	instanceID, folder := "", ""
+	if !planTask {
+		archiveTarget := strings.TrimSpace(task.ArchiveTarget)
+		if archiveTarget == "" {
+			archiveTarget = "project"
 		}
-		if strings.TrimSpace(project.ContractInstanceID) == "" {
-			writeError(w, http.StatusConflict, "CONTRACT_REQUIRED", "本项目未关联销售合同，不能归档产出", nil)
-			return
+		instanceID = "space:public"
+		if archiveTarget != "public" {
+			project, err := a.store.GetProject(r.Context(), task.ProjectID)
+			if err != nil || project == nil {
+				writeError(w, http.StatusNotFound, "NOT_FOUND", "项目不存在", nil)
+				return
+			}
+			if strings.TrimSpace(project.ContractInstanceID) == "" {
+				writeError(w, http.StatusConflict, "CONTRACT_REQUIRED", "本项目未关联销售合同，不能归档产出", nil)
+				return
+			}
+			instanceID = project.ContractInstanceID
 		}
-		instanceID = project.ContractInstanceID
-	}
 
-	folder := strings.TrimSpace(task.ArchiveFolder)
-	if folder == "" && task.TaskTypeCode != "" {
-		if tt, typeErr := a.store.GetTaskType(r.Context(), task.TaskTypeCode); typeErr == nil && tt != nil {
-			folder = tt.ArchiveFolder
+		folder = strings.TrimSpace(task.ArchiveFolder)
+		if folder == "" && task.TaskTypeCode != "" {
+			if tt, typeErr := a.store.GetTaskType(r.Context(), task.TaskTypeCode); typeErr == nil && tt != nil {
+				folder = tt.ArchiveFolder
+			}
 		}
-	}
-	if folder == "" {
-		writeError(w, http.StatusConflict, "ARCHIVE_FOLDER_MISSING",
-			"该任务没有归档目录，请重新选择任务类型", nil)
-		return
+		if folder == "" {
+			writeError(w, http.StatusConflict, "ARCHIVE_FOLDER_MISSING",
+				"该任务没有归档目录，请重新选择任务类型", nil)
+			return
+		}
 	}
 
 	maxBytes := int64(a.cfg.MaxUploadMB) << 20
@@ -306,6 +311,11 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 	if header.Size > maxBytes {
 		writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE",
 			fmt.Sprintf("文件过大，上限 %d MB", a.cfg.MaxUploadMB), nil)
+		return
+	}
+
+	if planTask {
+		a.uploadPlanArtifact(w, r, task, user, file, header)
 		return
 	}
 
