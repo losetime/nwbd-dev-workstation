@@ -89,7 +89,7 @@ func handlerFor(
 		if header.EventId == "" {
 			return dingevent.NewSuccessResponse()
 		}
-		if header.EventType != "bpms_instance_change" {
+		if header.EventType != "bpms_instance_change" && header.EventType != "bpms_task_change" {
 			return dingevent.NewSuccessResponse()
 		}
 		data := map[string]any{}
@@ -105,6 +105,22 @@ func handlerFor(
 		if instanceID == "" {
 			return dingevent.NewSuccessResponse()
 		}
+
+		// 审批任务事件：合同审批走到「项目部经理指派项目经理」节点时提前建项目。
+		if header.EventType == "bpms_task_change" {
+			if processCode != cfg.ContractProcessCode {
+				return dingevent.NewSuccessResponse()
+			}
+			activityID, _ := data["activityId"].(string)
+			changeType, _ := data["type"].(string)
+			log.Info("收到合同审批任务事件", "instance", instanceID, "activity", activityID, "type", changeType)
+			if err := contractsync.ApplyAssigned(ctx, st, approval, log, instanceID, cfg.ContractAssignNode); err != nil {
+				log.Error("节点完成建项目失败", "instance", instanceID, "error", err)
+				return dingevent.NewLaterResponse()
+			}
+			return dingevent.NewSuccessResponse()
+		}
+
 		switch processCode {
 		case cfg.ApprovalProcessCode:
 			return handleTaskApproval(ctx, st, approval, log, data, instanceID)

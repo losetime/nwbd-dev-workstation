@@ -36,6 +36,8 @@ type Config struct {
 	ContractProcessCode   string
 	ChangeProcessCode     string
 	ApprovalStreamEnabled bool
+	// 合同审批里「项目部经理指派项目经理」节点名称，节点完成即建项目
+	ContractAssignNode string
 
 	// PublicBaseURL 是本系统对外地址，用于拼登录页与跳转。
 	PublicBaseURL string
@@ -85,6 +87,7 @@ func Load() (Config, error) {
 		ContractProcessCode:   env("NWBD_WS_CONTRACT_PROCESS_CODE", "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"),
 		ChangeProcessCode:     env("NWBD_WS_CHANGE_PROCESS_CODE", "PROC-CA89833F-7725-4098-811D-9F52F3FDBA4D"),
 		ApprovalStreamEnabled: envBool("NWBD_WS_APPROVAL_STREAM_ENABLED", true),
+		ContractAssignNode:    env("NWBD_WS_CONTRACT_ASSIGN_NODE", "项目部经理指派项目经理"),
 
 		PublicBaseURL:        strings.TrimRight(env("NWBD_WS_PUBLIC_BASE_URL", "http://127.0.0.1:8090"), "/"),
 		LoginRedirect:        env("NWBD_WS_LOGIN_REDIRECT", ""),

@@ -45,7 +45,53 @@ func Apply(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClie
 		return nil
 	}
 
-	if existing, err := st.ProjectByContractInstance(ctx, instanceID); err != nil {
+	return createProjectIfAbsent(ctx, st, inst, log, "合同审批通过")
+}
+
+// ApplyAssigned 在「项目部经理指派项目经理」节点完成时提前建项目。
+//
+// 只处理该节点已完成且项目经理已填写的实例；最终通过时 Apply 仍会兜底。
+func ApplyAssigned(
+	ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClient, log *slog.Logger,
+	instanceID, nodeName string,
+) error {
+	inst, err := approval.GetInstance(ctx, instanceID)
+	if err != nil {
+		return fmt.Errorf("拉取合同审批详情失败: %w", err)
+	}
+	status := strings.ToUpper(inst.Status)
+	if status == "TERMINATED" || (status == "COMPLETED" && strings.EqualFold(inst.Result, "refuse")) {
+		return nil
+	}
+	if !managerAssigned(inst, nodeName) {
+		return nil
+	}
+	if strings.TrimSpace(contractManagerID(inst)) == "" {
+		log.Info("项目经理尚未填写，暂不建项目", "instance", instanceID)
+		return nil
+	}
+	return createProjectIfAbsent(ctx, st, inst, log, "项目经理指派节点完成")
+}
+
+// managerAssigned 判断指定节点是否已完成并同意。
+func managerAssigned(inst *dingtalk.ProcessInstance, nodeName string) bool {
+	nodeName = strings.TrimSpace(nodeName)
+	if nodeName == "" {
+		nodeName = "项目部经理指派项目经理"
+	}
+	for _, op := range inst.Operations {
+		if strings.Contains(op.ShowName, nodeName) && strings.EqualFold(op.Result, "agree") {
+			return true
+		}
+	}
+	return false
+}
+
+// createProjectIfAbsent 按审批表单建项目；已存在或已关联时跳过。
+func createProjectIfAbsent(
+	ctx context.Context, st *store.Store, inst *dingtalk.ProcessInstance, log *slog.Logger, trigger string,
+) error {
+	if existing, err := st.ProjectByContractInstance(ctx, inst.ID); err != nil {
 		return err
 	} else if existing != nil {
 		return nil
@@ -59,7 +105,7 @@ func Apply(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClie
 
 	if code != "" {
 		if existing, err := st.ProjectByCode(ctx, code); err == nil && existing != nil {
-			if err := st.LinkContract(ctx, existing.ID, instanceID, inst.BusinessID); err != nil {
+			if err := st.LinkContract(ctx, existing.ID, inst.ID, inst.BusinessID); err != nil {
 				return err
 			}
 			log.Info("合同已关联到已有项目", "project", existing.ID, "code", code)
@@ -67,7 +113,7 @@ func Apply(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClie
 		}
 	}
 	if name == "" {
-		name = "未命名合同-" + shortID(inst.BusinessID, instanceID)
+		name = "未命名合同-" + shortID(inst.BusinessID, inst.ID)
 	}
 
 	managers := []string{}
@@ -82,12 +128,12 @@ func Apply(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClie
 	project, err := st.CreateProject(ctx, store.ProjectInput{
 		Code: code, Name: name, Type: "合同实施项目", Customer: customer,
 		ContractAmount: amount, ManagerIDs: managers, CreatedBy: createdBy,
-		ContractInstanceID: instanceID, ContractBusinessID: inst.BusinessID,
+		ContractInstanceID: inst.ID, ContractBusinessID: inst.BusinessID,
 	}, domain.StageTemplates["合同实施项目"])
 	if err != nil {
 		return err
 	}
-	log.Info("合同审批通过，已自动创建项目", "project", project.ID, "code", code, "name", name)
+	log.Info(trigger+"，已自动创建项目", "project", project.ID, "code", code, "name", name)
 	if n, err := st.CreatePlanTodos(ctx, project.ID, project.Name); err != nil {
 		log.Warn("生成项目策划待办失败", "project", project.ID, "error", err)
 	} else if n > 0 {
