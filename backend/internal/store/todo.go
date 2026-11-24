@@ -1,0 +1,101 @@
+package store
+
+import (
+	"context"
+	"time"
+)
+
+// SystemTodo 是系统生成的待办（目前只有「创建项目策划任务」）。
+type SystemTodo struct {
+	ID          string
+	UserID      string
+	ProjectID   string
+	ProjectName string
+	Kind        string
+	Title       string
+	Status      string
+	CreatedAt   time.Time
+}
+
+// CreatePlanTodos 给研发部经理生成「为项目创建项目策划任务」的待办。
+// 同一项目重复调用不会重复插入。
+func (s *Store) CreatePlanTodos(ctx context.Context, projectID, projectName string) (int, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id FROM app_user
+		WHERE dept = '研发部' AND job_type = '部门经理' AND status = '在职'`)
+	if err != nil {
+		return 0, err
+	}
+	userIDs := make([]string, 0, 4)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		userIDs = append(userIDs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	title := "为「" + projectName + "」创建项目策划任务"
+	created := 0
+	for _, userID := range userIDs {
+		tag, err := s.pool.Exec(ctx, `
+			INSERT INTO todo (id, user_id, project_id, kind, title)
+			VALUES ($1, $2, $3, 'project_plan', $4)
+			ON CONFLICT (user_id, kind, project_id) DO NOTHING`,
+			NewID(), userID, projectID, title)
+		if err != nil {
+			return created, err
+		}
+		created += int(tag.RowsAffected())
+	}
+	return created, nil
+}
+
+// ListSystemTodos 我未处理的系统待办。
+func (s *Store) ListSystemTodos(ctx context.Context, userID string) ([]SystemTodo, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id, t.user_id, COALESCE(t.project_id, ''), COALESCE(p.name, ''),
+			t.kind, t.title, t.status, t.created_at
+		FROM todo t LEFT JOIN project p ON p.id = t.project_id
+		WHERE t.user_id = $1 AND t.status = '待处理'
+		ORDER BY t.created_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]SystemTodo, 0, 8)
+	for rows.Next() {
+		var item SystemTodo
+		if err := rows.Scan(&item.ID, &item.UserID, &item.ProjectID, &item.ProjectName,
+			&item.Kind, &item.Title, &item.Status, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+// MarkTodoDone 手动把待办标记为已完成（只能处理自己的）。
+func (s *Store) MarkTodoDone(ctx context.Context, id, userID string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE todo SET status = '已完成', done_at = now()
+		WHERE id = $1 AND user_id = $2 AND status = '待处理'`, id, userID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// CompletePlanTodos 项目下已创建「项目策划」任务时，把该项目相关的待办自动完成。
+func (s *Store) CompletePlanTodos(ctx context.Context, projectID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE todo SET status = '已完成', done_at = now()
+		WHERE project_id = $1 AND kind = 'project_plan' AND status = '待处理'`, projectID)
+	return err
+}

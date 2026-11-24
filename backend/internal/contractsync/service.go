@@ -88,6 +88,11 @@ func Apply(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClie
 		return err
 	}
 	log.Info("合同审批通过，已自动创建项目", "project", project.ID, "code", code, "name", name)
+	if n, err := st.CreatePlanTodos(ctx, project.ID, project.Name); err != nil {
+		log.Warn("生成项目策划待办失败", "project", project.ID, "error", err)
+	} else if n > 0 {
+		log.Info("已生成项目策划待办", "project", project.ID, "count", n)
+	}
 	return nil
 }
 

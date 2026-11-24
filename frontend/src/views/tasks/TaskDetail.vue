@@ -702,7 +702,7 @@ onUnmounted(() => {
                             </div>
                         </dl>
 
-                        <div class="my-3 h-px bg-line"></div>
+                        <div class="my-3 border-t border-line"></div>
 
                         <div class="flex items-center justify-between">
                             <p class="text-[10.5px] font-medium tracking-[0.08em] text-ink-faint uppercase">绑定技能</p>
@@ -710,11 +710,7 @@ onUnmounted(() => {
                         </div>
                         <ul v-if="task.skills?.length" class="mt-1 divide-y divide-line">
                             <li v-for="s in task.skills" :key="s.name" class="flex items-center gap-2 py-1.5">
-                                <span class="min-w-0 flex-1 truncate font-mono text-[12px] text-ink" :title="s.name">{{ s.name }}</span>
-                                <span
-                                    v-if="s.source"
-                                    class="shrink-0 border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint"
-                                >{{ s.source === "type" ? "类型固定" : "自加" }}</span>
+                                <span class="min-w-0 truncate font-mono text-[12px] text-ink" :title="s.name">{{ s.name }}</span>
                                 <a
                                     v-if="skillsBase"
                                     :href="skillUrl(s.name)"
@@ -730,6 +726,10 @@ onUnmounted(() => {
                                         <path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5" />
                                     </svg>
                                 </a>
+                                <span
+                                    v-if="s.source"
+                                    class="ml-auto shrink-0 border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint"
+                                >{{ s.source === "type" ? "类型固定" : "自加" }}</span>
                             </li>
                         </ul>
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未绑定技能。任务可以人工执行，也可以在「编辑」里绑定技能。</p>

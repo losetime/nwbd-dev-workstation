@@ -524,6 +524,11 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "下发任务失败", err)
 		return
 	}
+	if taskType.Code == store.TaskTypeProjectPlanCode {
+		if err := a.store.CompletePlanTodos(r.Context(), projectID); err != nil {
+			a.log.Warn("完成项目策划待办失败", "project", projectID, "error", err)
+		}
+	}
 	a.writeAudit(r, "task.create", "task", id, map[string]any{
 		"project": projectID, "name": payload.Name, "task_type": taskType.Name,
 		"task_type_code": taskType.Code, "archive_folder": taskType.ArchiveFolder, "approval": instanceID,

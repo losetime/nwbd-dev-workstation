@@ -16,7 +16,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	items := make([]map[string]any, 0, 32)
-	counts := map[string]int{"task": 0, "issue": 0, "risk": 0, "approval": 0, "total": 0}
+	counts := map[string]int{"task": 0, "issue": 0, "risk": 0, "approval": 0, "project_plan": 0, "total": 0}
 	now := time.Now()
 
 	// 1) 我的任务：我负责且未完成
@@ -113,10 +113,44 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		counts["approval"]++
 	}
 
-	counts["total"] = counts["task"] + counts["issue"] + counts["risk"] + counts["approval"]
+	// 5) 系统待办：目前是「为项目创建项目策划任务」
+	systemTodos, err := a.store.ListSystemTodos(ctx, user.ID)
+	if err != nil {
+		a.fail(w, "读取系统待办失败", err)
+		return
+	}
+	for i := range systemTodos {
+		todo := &systemTodos[i]
+		items = append(items, map[string]any{
+			"type": "project_plan", "id": todo.ID, "kind": todo.Kind, "title": todo.Title,
+			"project_id": todo.ProjectID, "project_name": todo.ProjectName,
+			"status": todo.Status, "created_at": todo.CreatedAt,
+		})
+		counts["project_plan"]++
+	}
+
+	counts["total"] = counts["task"] + counts["issue"] + counts["risk"] + counts["approval"] + counts["project_plan"]
 	if r.URL.Query().Get("count") == "1" {
 		writeOK(w, map[string]any{"counts": counts})
 		return
 	}
 	writeOK(w, map[string]any{"items": items, "counts": counts})
+}
+
+// PATCH /api/todos/{id}/done 手动把系统待办标记为已处理。
+func (a *API) markTodoDone(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.requirePerm(w, r, "mytask")
+	if !ok {
+		return
+	}
+	done, err := a.store.MarkTodoDone(r.Context(), r.PathValue("id"), user.ID)
+	if err != nil {
+		a.fail(w, "标记待办失败", err)
+		return
+	}
+	if !done {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "待办不存在或已处理", nil)
+		return
+	}
+	writeOK(w, map[string]any{"ok": true})
 }

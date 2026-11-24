@@ -3,7 +3,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
-import { listTodos, type TodoCounts, type TodoItem, type TodoType } from "@/@api/todos";
+import { listTodos, markTodoDone, type TodoCounts, type TodoItem, type TodoType } from "@/@api/todos";
 import { fmtDate } from "@/utils/project";
 
 const router = useRouter();
@@ -11,14 +11,16 @@ const router = useRouter();
 const loading = ref(true);
 const error = ref("");
 const items = ref<TodoItem[]>([]);
-const counts = ref<TodoCounts>({ task: 0, issue: 0, risk: 0, approval: 0, total: 0 });
+const counts = ref<TodoCounts>({ task: 0, issue: 0, risk: 0, approval: 0, project_plan: 0, total: 0 });
 const filter = ref<"all" | TodoType>("all");
+const marking = ref("");
 
 const TYPES: { key: TodoType; label: string }[] = [
     { key: "task", label: "任务" },
     { key: "issue", label: "困难" },
     { key: "risk", label: "风险" },
     { key: "approval", label: "审批" },
+    { key: "project_plan", label: "项目策划" },
 ];
 
 const groups = computed(() =>
@@ -56,8 +58,24 @@ function open(item: TodoItem): void {
         void router.push("/help");
     } else if (item.type === "risk") {
         void router.push("/risks");
+    } else if (item.type === "project_plan") {
+        if (item.project_id) void router.push(`/projects/${item.project_id}`);
     } else {
         void router.push(item.kind === "change" ? "/changes" : `/tasks/${item.id}`);
+    }
+}
+
+/** 手动把系统待办标记为已处理。 */
+async function markDone(item: TodoItem): Promise<void> {
+    if (marking.value) return;
+    marking.value = item.id;
+    try {
+        await markTodoDone(item.id);
+        await load();
+    } catch (err) {
+        error.value = err instanceof Error ? err.message : "标记失败";
+    } finally {
+        marking.value = "";
     }
 }
 
@@ -72,6 +90,9 @@ function metaLine(item: TodoItem): string {
     }
     if (item.type === "risk") {
         return `${item.level}级 · ${item.status} · 目标 ${fmtDate(item.target_date) || "—"}`;
+    }
+    if (item.type === "project_plan") {
+        return `创建项目策划任务 · 生成 ${fmtDate(item.created_at) || "—"}`;
     }
     return `${item.kind === "change" ? "变更审批" : "任务审批"} · 申请 ${fmtDate(item.applied_on) || "—"}`;
 }
@@ -151,6 +172,15 @@ onMounted(() => {
                             <span>{{ typeLabel(item.type) }}</span>
                             <span>{{ metaLine(item) }}</span>
                             <span class="ml-auto">查看 →</span>
+                            <button
+                                v-if="item.type === 'project_plan'"
+                                class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
+                                type="button"
+                                :disabled="marking === item.id"
+                                @click.stop="markDone(item)"
+                            >
+                                {{ marking === item.id ? "处理中…" : "标记已处理" }}
+                            </button>
                         </div>
                     </li>
                 </ul>
