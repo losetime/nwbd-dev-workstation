@@ -185,16 +185,16 @@ onMounted(() => {
             </div>
         </div>
 
-        <Modal :open="modal === 'tasks'" :title="`${current?.name || ''} · 在办任务`" width="820px" @close="modal = ''">
+        <Modal :open="modal === 'tasks'" :title="`${current?.name || ''} · 在办任务`" width="960px" @close="modal = ''">
             <p v-if="modalError" class="mb-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
             <div v-if="tasksLoading" class="py-10 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <div v-else-if="!tasks.length" class="py-10 text-center text-[12.5px] text-ink-faint">当前没有在办任务</div>
             <div v-else class="overflow-x-auto">
-                <table class="w-full text-[12px]">
+                <table class="w-full min-w-[860px] text-[12px]">
                     <thead class="border-b border-line text-left text-[10.5px] text-ink-faint">
                         <tr>
-                            <th class="whitespace-nowrap px-2 py-2 font-medium">任务</th>
-                            <th class="whitespace-nowrap px-2 py-2 font-medium">项目</th>
+                            <th class="min-w-[320px] px-2 py-2 font-medium">任务</th>
+                            <th class="w-[200px] px-2 py-2 font-medium">项目</th>
                             <th class="whitespace-nowrap px-2 py-2 font-medium">类型</th>
                             <th class="whitespace-nowrap px-2 py-2 font-medium">状态</th>
                             <th class="whitespace-nowrap px-2 py-2 font-medium">计划起止</th>
@@ -204,11 +204,16 @@ onMounted(() => {
                         <tr v-for="t in tasks" :key="t.id" class="cursor-pointer hover:bg-paper" @click="openTask(t)">
                             <td class="px-2 py-2 text-ink">
                                 <span class="line-clamp-2">{{ t.title }}</span>
-                                <span v-if="t.overdue" class="ml-1 border border-accent/40 bg-accent-soft px-1 text-[10px] text-accent">逾期</span>
                             </td>
-                            <td class="max-w-[180px] truncate px-2 py-2 text-ink-soft">{{ t.project_name }}</td>
+                            <td class="max-w-[200px] truncate px-2 py-2 text-ink-soft" :title="t.project_name">{{ t.project_name }}</td>
                             <td class="whitespace-nowrap px-2 py-2 text-ink-soft">{{ t.daily ? "日常任务" : t.task_type || "项目任务" }}</td>
-                            <td class="whitespace-nowrap px-2 py-2 text-ink-soft">{{ t.status }}</td>
+                            <td class="whitespace-nowrap px-2 py-2">
+                                <span class="text-ink-soft">{{ t.status }}</span>
+                                <span
+                                    v-if="t.overdue"
+                                    class="ml-1 border border-accent/40 bg-accent-soft px-1 py-0.5 text-[10px] text-accent"
+                                >逾期</span>
+                            </td>
                             <td class="whitespace-nowrap px-2 py-2 text-ink-faint">{{ fmtDay(t.plan_start) }} ~ {{ fmtDay(t.plan_due) }}</td>
                         </tr>
                     </tbody>
