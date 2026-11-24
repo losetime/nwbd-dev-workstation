@@ -9,6 +9,15 @@ export interface ResourceSummary {
     month: string;
     workdays: number;
     standard_hours: number;
+    /** 当月有完成任务的人的平均完成率；没人有完成任务时为 null。 */
+    avg_completion: number | null;
+    completion_people: number;
+    /** 全部可见人员的平均饱和度。 */
+    avg_saturation: number;
+    /** 当月 0 工时人数。 */
+    zero_hours: number;
+    overload: number;
+    low_load: number;
 }
 
 export interface ResourcePerson {

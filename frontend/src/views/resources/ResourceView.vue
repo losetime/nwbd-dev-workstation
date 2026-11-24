@@ -32,6 +32,12 @@ const summary = ref<ResourceSummary>({
     month: month.value,
     workdays: 0,
     standard_hours: 0,
+    avg_completion: null,
+    completion_people: 0,
+    avg_saturation: 0,
+    zero_hours: 0,
+    overload: 0,
+    low_load: 0,
 });
 const people = ref<ResourcePerson[]>([]);
 const keyword = ref("");
@@ -161,6 +167,39 @@ onMounted(() => {
                 <p class="mt-1 font-display text-[26px] leading-none" :class="summary.overdue ? 'text-accent' : 'text-ink'">
                     {{ summary.overdue }}
                 </p>
+            </div>
+        </div>
+
+        <div class="mt-4 flex items-baseline gap-2">
+            <p class="text-[10.5px] font-medium tracking-[0.08em] text-ink-faint uppercase">考核</p>
+            <span class="text-[11px] text-ink-faint">{{ summary.month }}</span>
+        </div>
+        <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="shell-card px-4 py-3">
+                <p class="text-[11px] text-ink-faint">平均完成率</p>
+                <p class="mt-1 font-display text-[26px] leading-none text-ink">
+                    {{ summary.avg_completion === null ? "—" : `${summary.avg_completion}%` }}
+                </p>
+                <p class="mt-1 text-[10.5px] text-ink-faint">基于 {{ summary.completion_people }} 人</p>
+            </div>
+            <div class="shell-card px-4 py-3">
+                <p class="text-[11px] text-ink-faint">平均饱和度</p>
+                <p class="mt-1 font-display text-[26px] leading-none text-ink">{{ summary.avg_saturation }}%</p>
+                <p class="mt-1 text-[10.5px] text-ink-faint">含 0 工时 {{ summary.zero_hours }} 人</p>
+            </div>
+            <div class="shell-card px-4 py-3">
+                <p class="text-[11px] text-ink-faint">超载人员（&gt;100%）</p>
+                <p class="mt-1 font-display text-[26px] leading-none" :class="summary.overload ? 'text-accent' : 'text-ink'">
+                    {{ summary.overload }}
+                </p>
+                <p class="mt-1 text-[10.5px] text-ink-faint">饱和度超过 100%</p>
+            </div>
+            <div class="shell-card px-4 py-3">
+                <p class="text-[11px] text-ink-faint">低负荷人员（&lt;50%）</p>
+                <p class="mt-1 font-display text-[26px] leading-none" :class="summary.low_load ? 'text-amber-700' : 'text-ink'">
+                    {{ summary.low_load }}
+                </p>
+                <p class="mt-1 text-[10.5px] text-ink-faint">含 0% 工时人员</p>
             </div>
         </div>
 

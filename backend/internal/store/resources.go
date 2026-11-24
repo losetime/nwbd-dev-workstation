@@ -23,6 +23,7 @@ type ResourcePerson struct {
 	OnTimeTasks    int
 	CompletionRate *int
 	Saturation     int
+	Hours          float64
 }
 
 // ResourceTask 是资源视图明细/日历里的一条在办任务。
@@ -235,8 +236,11 @@ func (s *Store) FillResourceMonthStats(ctx context.Context, people []ResourcePer
 		if err := hrows.Scan(&userID, &hours); err != nil {
 			return err
 		}
-		if p, ok := byID[userID]; ok && standardHours > 0 {
-			p.Saturation = int(hours/float64(standardHours)*100 + 0.5)
+		if p, ok := byID[userID]; ok {
+			p.Hours = hours
+			if standardHours > 0 {
+				p.Saturation = int(hours/float64(standardHours)*100 + 0.5)
+			}
 		}
 	}
 	return hrows.Err()

@@ -134,20 +134,51 @@ func (a *API) listResources(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0, len(scope.people))
 	openTasks, overdue := 0, 0
+	completionSum, completionPeople := 0, 0
+	saturationSum, zeroHours, overload, lowLoad := 0, 0, 0, 0
 	for _, p := range scope.people {
 		items = append(items, resourcePersonView(p))
 		openTasks += p.ProjectOpen + p.DailyOpen
 		overdue += p.Overdue
+		if p.CompletionRate != nil {
+			completionSum += *p.CompletionRate
+			completionPeople++
+		}
+		saturationSum += p.Saturation
+		if p.Hours == 0 {
+			zeroHours++
+		}
+		if p.Saturation > 100 {
+			overload++
+		}
+		if p.Saturation < 50 {
+			lowLoad++
+		}
 	}
+	avgCompletion := any(nil)
+	if completionPeople > 0 {
+		avgCompletion = int(float64(completionSum)/float64(completionPeople) + 0.5)
+	}
+	avgSaturation := 0
+	if len(scope.people) > 0 {
+		avgSaturation = int(float64(saturationSum)/float64(len(scope.people)) + 0.5)
+	}
+
 	writeOK(w, map[string]any{
 		"summary": map[string]any{
-			"people":         len(scope.people),
-			"assignments":    assignments,
-			"open_tasks":     openTasks,
-			"overdue":        overdue,
-			"month":          scope.month,
-			"workdays":       scope.workdays,
-			"standard_hours": standardHours,
+			"people":            len(scope.people),
+			"assignments":       assignments,
+			"open_tasks":        openTasks,
+			"overdue":           overdue,
+			"month":             scope.month,
+			"workdays":          scope.workdays,
+			"standard_hours":    standardHours,
+			"avg_completion":    avgCompletion,
+			"completion_people": completionPeople,
+			"avg_saturation":    avgSaturation,
+			"zero_hours":        zeroHours,
+			"overload":          overload,
+			"low_load":          lowLoad,
 		},
 		"items": items,
 	})
