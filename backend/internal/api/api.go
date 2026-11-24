@@ -94,6 +94,9 @@ func (a *API) Router() http.Handler {
 
 	mux.HandleFunc("GET /api/todos", a.listTodos)
 	mux.HandleFunc("PATCH /api/todos/{id}/done", a.markTodoDone)
+	mux.HandleFunc("GET /api/resources", a.listResources)
+	mux.HandleFunc("GET /api/resources/{id}/tasks", a.listResourcePersonTasks)
+	mux.HandleFunc("GET /api/resources/{id}/calendar", a.resourceCalendar)
 	mux.HandleFunc("GET /api/my/tasks", a.listMyTasks)
 	mux.HandleFunc("GET /api/my/tasks/{id}", a.getMyTask)
 	mux.HandleFunc("PATCH /api/my/tasks/{id}", a.updateMyTask)

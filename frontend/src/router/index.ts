@@ -9,6 +9,7 @@ const ProjectDetail = () => import("@/views/projects/ProjectDetail.vue");
 const TodoList = () => import("@/views/todos/TodoList.vue");
 const TaskBoard = () => import("@/views/tasks/TaskBoard.vue");
 const TaskDetail = () => import("@/views/tasks/TaskDetail.vue");
+const ResourceView = () => import("@/views/resources/ResourceView.vue");
 const RiskList = () => import("@/views/risks/RiskList.vue");
 const HelpList = () => import("@/views/help/HelpList.vue");
 const ChangeList = () => import("@/views/changes/ChangeList.vue");
@@ -26,6 +27,7 @@ export const router = createRouter({
         { path: "/todos", name: "todos", component: TodoList, meta: { title: "我的待办", perm: "mytask" } },
         { path: "/tasks", name: "tasks", component: TaskBoard, meta: { title: "我的任务", perm: "mytask" } },
         { path: "/tasks/:id", name: "task-detail", component: TaskDetail, meta: { title: "任务详情", perm: "mytask" } },
+        { path: "/resources", name: "resources", component: ResourceView, meta: { title: "资源视图", perm: "mytask", boss: true } },
         { path: "/risks", name: "risks", component: RiskList, meta: { title: "风险管理", perm: "myrisk" } },
         { path: "/help", name: "help", component: HelpList, meta: { title: "我要帮助", perm: "help" } },
         { path: "/changes", name: "changes", component: ChangeList, meta: { title: "变更管理", perm: "mychange" } },
@@ -54,6 +56,9 @@ router.beforeEach(async (to) => {
     }
     const perm = to.meta.perm as string | undefined;
     if (perm && !auth.can(perm)) {
+        return { name: "projects" };
+    }
+    if (to.meta.boss && auth.user.value?.job_type !== "部门经理") {
         return { name: "projects" };
     }
     return true;
