@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"strconv"
 	"time"
 
 	"nwbd-dev-workstation/internal/metrics"
@@ -121,7 +120,7 @@ func (a *API) listResourcePersonTasks(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GET /api/resources/{id}/calendar 某人未来 N 天的任务（日历组件数据）。
+// GET /api/resources/{id}/calendar 某人全部在办任务（月历组件数据）。
 func (a *API) resourceCalendar(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.resourceAccess(w, r); !ok {
 		return
@@ -130,10 +129,6 @@ func (a *API) resourceCalendar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "人员不存在或不在研发部", nil)
 		return
-	}
-	days, err := strconv.Atoi(r.URL.Query().Get("days"))
-	if err != nil || days < 7 || days > 31 {
-		days = 14
 	}
 	tasks, err := a.store.ListPersonOpenTasks(r.Context(), person.ID)
 	if err != nil {
@@ -148,7 +143,6 @@ func (a *API) resourceCalendar(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{
 		"person": map[string]any{"id": person.ID, "name": person.Name},
 		"start":  now.Format("2006-01-02"),
-		"days":   days,
 		"items":  items,
 	})
 }

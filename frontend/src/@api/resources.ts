@@ -51,7 +51,6 @@ export function listPersonTasks(id: string): Promise<{ person: { id: string; nam
 
 export function getPersonCalendar(
     id: string,
-    days = 14,
-): Promise<{ person: { id: string; name: string }; start: string; days: number; items: ResourceTask[] }> {
-    return request(`/api/resources/${id}/calendar?days=${days}`);
+): Promise<{ person: { id: string; name: string }; start: string; items: ResourceTask[] }> {
+    return request(`/api/resources/${id}/calendar`);
 }

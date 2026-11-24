@@ -81,7 +81,7 @@ async function openCalendar(person: ResourcePerson): Promise<void> {
     tasks.value = [];
     tasksLoading.value = true;
     try {
-        const data = await getPersonCalendar(person.id, 14);
+        const data = await getPersonCalendar(person.id);
         tasks.value = data.items;
     } catch (err) {
         modalError.value = err instanceof Error ? err.message : "读取日历失败";
@@ -216,10 +216,10 @@ onMounted(() => {
             </div>
         </Modal>
 
-        <Modal :open="modal === 'calendar'" :title="`${current?.name || ''} · 未来 14 天`" width="1040px" @close="modal = ''">
+        <Modal :open="modal === 'calendar'" :title="`${current?.name || ''} · 资源日历`" width="1040px" @close="modal = ''">
             <p v-if="modalError" class="mb-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
             <div v-if="tasksLoading" class="py-10 text-center text-[12.5px] text-ink-faint">正在加载…</div>
-            <ResourceCalendar v-else :tasks="tasks" :days="14" @select-task="openTask" />
+            <ResourceCalendar v-else :tasks="tasks" @select-task="openTask" />
         </Modal>
     </section>
 </template>
