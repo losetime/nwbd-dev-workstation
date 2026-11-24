@@ -27,7 +27,7 @@ export const router = createRouter({
         { path: "/todos", name: "todos", component: TodoList, meta: { title: "我的待办", perm: "mytask" } },
         { path: "/tasks", name: "tasks", component: TaskBoard, meta: { title: "我的任务", perm: "mytask" } },
         { path: "/tasks/:id", name: "task-detail", component: TaskDetail, meta: { title: "任务详情", perm: "mytask" } },
-        { path: "/resources", name: "resources", component: ResourceView, meta: { title: "资源视图", perm: "mytask", boss: true } },
+        { path: "/resources", name: "resources", component: ResourceView, meta: { title: "资源视图", perm: "mytask", resource: true } },
         { path: "/risks", name: "risks", component: RiskList, meta: { title: "风险管理", perm: "myrisk" } },
         { path: "/help", name: "help", component: HelpList, meta: { title: "我要帮助", perm: "help" } },
         { path: "/changes", name: "changes", component: ChangeList, meta: { title: "变更管理", perm: "mychange" } },
@@ -58,7 +58,7 @@ router.beforeEach(async (to) => {
     if (perm && !auth.can(perm)) {
         return { name: "projects" };
     }
-    if (to.meta.boss && auth.user.value?.job_type !== "部门经理") {
+    if (to.meta.resource && !["部门经理", "项目经理"].includes(auth.user.value?.job_type ?? "")) {
         return { name: "projects" };
     }
     return true;

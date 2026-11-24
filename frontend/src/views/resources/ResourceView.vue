@@ -18,7 +18,21 @@ const router = useRouter();
 
 const loading = ref(true);
 const error = ref("");
-const summary = ref<ResourceSummary>({ people: 0, assignments: 0, open_tasks: 0, overdue: 0 });
+function currentMonth(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+const month = ref(currentMonth());
+const summary = ref<ResourceSummary>({
+    people: 0,
+    assignments: 0,
+    open_tasks: 0,
+    overdue: 0,
+    month: month.value,
+    workdays: 0,
+    standard_hours: 0,
+});
 const people = ref<ResourcePerson[]>([]);
 const keyword = ref("");
 
@@ -44,11 +58,28 @@ function fmtDay(value?: string | null): string {
     return value ? String(value).slice(0, 10) : "—";
 }
 
+function completionClass(value: number | null): string {
+    if (value === null) return "text-ink-faint";
+    if (value >= 80) return "text-emerald-700";
+    if (value >= 50) return "text-amber-700";
+    return "text-accent";
+}
+
+function saturationClass(value: number): string {
+    if (value > 100) return "text-accent";
+    if (value < 50) return "text-ink-faint";
+    return "text-ink";
+}
+
+function onMonthChange(): void {
+    void load();
+}
+
 async function load(): Promise<void> {
     loading.value = true;
     error.value = "";
     try {
-        const data = await listResources();
+        const data = await listResources(month.value);
         summary.value = data.summary;
         people.value = data.items;
     } catch (err) {
@@ -105,7 +136,7 @@ onMounted(() => {
         <header class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h1 class="font-display text-[26px] leading-tight tracking-tight text-ink">资源视图</h1>
-                <p class="mt-1 text-[11.5px] text-ink-faint">研发部人员投入 / 在办任务 / 截止释放日期</p>
+                <p class="mt-1 text-[11.5px] text-ink-faint">人员投入 / 在办任务 / 完成率与饱和度</p>
             </div>
             <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="load">刷新</button>
         </header>
@@ -114,7 +145,7 @@ onMounted(() => {
 
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="shell-card px-4 py-3">
-                <p class="text-[11px] text-ink-faint">研发部人员</p>
+                <p class="text-[11px] text-ink-faint">可见人员</p>
                 <p class="mt-1 font-display text-[26px] leading-none text-ink">{{ summary.people }}</p>
             </div>
             <div class="shell-card px-4 py-3">
@@ -134,23 +165,34 @@ onMounted(() => {
         </div>
 
         <div class="mt-4 shell-card px-4 py-3">
-            <label class="flex items-center gap-2 text-[12px] text-ink-soft">
-                <span class="shrink-0">姓名</span>
-                <input v-model="keyword" class="field !w-[200px] !py-1.5 !text-[12.5px]" placeholder="输入姓名搜索" type="text" />
-            </label>
+            <div class="flex flex-wrap items-center gap-5">
+                <label class="flex items-center gap-2 text-[12px] text-ink-soft">
+                    <span class="shrink-0">姓名</span>
+                    <input v-model="keyword" class="field !w-[200px] !py-1.5 !text-[12.5px]" placeholder="输入姓名搜索" type="text" />
+                </label>
+                <label class="flex items-center gap-2 text-[12px] text-ink-soft">
+                    <span class="shrink-0">考核月份</span>
+                    <input v-model="month" class="field !w-[150px] !py-1.5 !text-[12.5px]" type="month" @change="onMonthChange" />
+                </label>
+                <span v-if="summary.workdays" class="text-[11px] text-ink-faint">
+                    {{ summary.workdays }} 个工作日 · 标准工时 {{ summary.standard_hours }} h
+                </span>
+            </div>
         </div>
 
         <div class="mt-4 shell-card">
             <div v-if="loading" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <div v-else-if="!filtered.length" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">没有匹配的人员</div>
             <div v-else class="overflow-x-auto">
-                <table class="w-full min-w-[900px] text-[12px]">
+                <table class="w-full min-w-[1120px] text-[12px]">
                     <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                         <tr>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">姓名</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">岗位 / 头衔</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">项目任务</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">日常任务</th>
+                            <th class="whitespace-nowrap px-4 py-2 font-medium">完成率</th>
+                            <th class="whitespace-nowrap px-4 py-2 font-medium">饱和度</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">截止释放日</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">明细</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">日历</th>
@@ -171,6 +213,17 @@ onMounted(() => {
                                     class="inline-block min-w-[26px] border px-1.5 py-0.5 text-center text-[11px]"
                                     :class="p.daily_open ? 'border-line bg-paper text-ink' : 'border-line bg-white text-ink-faint'"
                                 >{{ p.daily_open }}</span>
+                            </td>
+                            <td
+                                class="whitespace-nowrap px-4 py-2"
+                                :title="p.completed_tasks ? `按时 ${p.on_time_tasks} / 完成 ${p.completed_tasks}` : '当月无完成的任务'"
+                            >
+                                <span class="text-[12px] font-medium" :class="completionClass(p.completion_rate)">
+                                    {{ p.completion_rate === null ? "—" : `${p.completion_rate}%` }}
+                                </span>
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-2">
+                                <span class="text-[12px] font-medium" :class="saturationClass(p.saturation)">{{ p.saturation }}%</span>
                             </td>
                             <td class="whitespace-nowrap px-4 py-2 text-ink-soft">{{ fmtDay(p.release_date) }}</td>
                             <td class="whitespace-nowrap px-4 py-2">

@@ -51,7 +51,9 @@ const navItems = computed(() => {
         { key: "myproj", label: "我的项目", to: "/" },
         { key: "mytask", label: "我的待办", to: "/todos" },
         { key: "mytask", label: "我的任务", to: "/tasks" },
-        ...(auth.user.value?.job_type === "部门经理" ? [{ key: "mytask", label: "资源视图", to: "/resources" }] : []),
+        ...(["部门经理", "项目经理"].includes(auth.user.value?.job_type ?? "")
+            ? [{ key: "mytask", label: "资源视图", to: "/resources" }]
+            : []),
         { key: "myrisk", label: "风险管理", to: "/risks" },
         { key: "mychange", label: "变更管理", to: "/changes" },
         { key: "help", label: "我要帮助", to: "/help" },
