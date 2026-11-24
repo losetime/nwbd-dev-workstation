@@ -42,11 +42,8 @@ type Config struct {
 	// LoginRedirect 是钉钉扫码登录的 redirect_uri，必须与钉钉后台登记的一致。
 	// 留空则用 PublicBaseURL + /login。
 	LoginRedirect string
-	// DevLoginUserID 非空且环境为 local 时，允许跳过钉钉直接登录（仅本地开发用）。
-	DevLoginUserID string
-	DevLoginName   string
-	// DevActAs 为 true 且环境为 local 时，允许切换成任意在职人员（测试用）。
-	DevActAs             bool
+	// ActAsEnabled 打开「切换用户」：登录后可在页头切换成其他真实员工，便于测试。
+	ActAsEnabled         bool
 	TokenTTLDays         int
 	RoleSyncMinutes      int
 	DirectorySyncMinutes int
@@ -91,9 +88,7 @@ func Load() (Config, error) {
 
 		PublicBaseURL:        strings.TrimRight(env("NWBD_WS_PUBLIC_BASE_URL", "http://127.0.0.1:8090"), "/"),
 		LoginRedirect:        env("NWBD_WS_LOGIN_REDIRECT", ""),
-		DevLoginUserID:       env("NWBD_WS_DEV_LOGIN_USERID", ""),
-		DevLoginName:         env("NWBD_WS_DEV_LOGIN_NAME", "本地开发账号"),
-		DevActAs:             envBool("NWBD_WS_DEV_ACT_AS", false),
+		ActAsEnabled:         envBool("NWBD_WS_ACT_AS_ENABLED", false),
 		TokenTTLDays:         envInt("NWBD_WS_TOKEN_TTL_DAYS", 30),
 		RoleSyncMinutes:      envInt("NWBD_WS_ROLE_SYNC_MINUTES", 10),
 		DirectorySyncMinutes: envInt("NWBD_WS_DIRECTORY_SYNC_MINUTES", 30),
@@ -128,16 +123,6 @@ func (c Config) HasDingTalkCredentials() bool {
 // HasApprovalCredentials 判断审批专用应用是否可用。
 func (c Config) HasApprovalCredentials() bool {
 	return c.ApprovalClientID != "" && c.ApprovalClientSecret != ""
-}
-
-// DevLoginEnabled 返回是否允许本地开发登录。非 local 环境永远为 false。
-func (c Config) DevLoginEnabled() bool {
-	return c.Environment == "local" && strings.TrimSpace(c.DevLoginUserID) != ""
-}
-
-// DevActAsEnabled 返回是否允许「切换测试身份」。非 local 环境永远为 false。
-func (c Config) DevActAsEnabled() bool {
-	return c.Environment == "local" && c.DevActAs
 }
 
 func env(key, fallback string) string {

@@ -158,10 +158,7 @@ func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*s
 	return &user, token, nil
 }
 
-// DevLoginEnabled 返回本地开发登录是否可用。
-func (s *Service) DevLoginEnabled() bool { return s.cfg.DevLoginEnabled() }
-
-// IssueForUser 为指定用户签发一个令牌（仅用于本地测试身份切换）。
+// IssueForUser 为指定用户签发一个令牌（用于「切换用户」）。
 func (s *Service) IssueForUser(ctx context.Context, userID string) (*store.Person, string, error) {
 	user, err := s.store.GetPerson(ctx, userID)
 	if err != nil {
@@ -173,45 +170,19 @@ func (s *Service) IssueForUser(ctx context.Context, userID string) (*store.Perso
 	if user.Status != "在职" {
 		return nil, "", errors.New("该用户已离职，不能切换")
 	}
+	if user.DingTalkUserID == "" {
+		return nil, "", errors.New("只能切换到钉钉通讯录里的真实用户")
+	}
 
 	token, expiresAt, tokenHash, err := s.issueToken()
 	if err != nil {
 		return nil, "", err
 	}
-	if err := s.store.InsertToken(ctx, store.NewID(), user.ID, "dev-as", tokenHash, expiresAt); err != nil {
+	if err := s.store.InsertToken(ctx, store.NewID(), user.ID, "switch", tokenHash, expiresAt); err != nil {
 		return nil, "", err
 	}
-	s.log.Warn("测试身份切换（仅本地）", "user", user.Name, "user_id", user.ID)
+	s.log.Info("切换用户", "user", user.Name, "user_id", user.ID)
 	return user, token, nil
-}
-
-// DevLogin 仅本地开发使用：跳过钉钉，为固定账号签发令牌。
-func (s *Service) DevLogin(ctx context.Context) (*store.AuthUser, string, error) {
-	if !s.cfg.DevLoginEnabled() {
-		return nil, "", errors.New("本地开发登录未启用（NWBD_WS_ENVIRONMENT=local 且 NWBD_WS_DEV_LOGIN_USERID 非空）")
-	}
-
-	user, err := s.store.EnsureDevUser(ctx, store.AuthUser{
-		ID:             store.NewID(),
-		DingTalkUserID: s.cfg.DevLoginUserID,
-		Name:           s.cfg.DevLoginName,
-		Title:          "本地开发",
-		Dept:           "本地",
-	})
-	if err != nil {
-		return nil, "", err
-	}
-
-	token, expiresAt, tokenHash, err := s.issueToken()
-	if err != nil {
-		return nil, "", err
-	}
-	if err := s.store.InsertToken(ctx, store.NewID(), user.ID, "dev", tokenHash, expiresAt); err != nil {
-		return nil, "", err
-	}
-
-	s.log.Warn("已使用本地开发登录（不经过钉钉）", "user", user.Name, "user_id", user.ID)
-	return &user, token, nil
 }
 
 // SyncRoles 拉取钉钉管理员列表并全量刷新本地角色。

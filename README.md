@@ -128,10 +128,8 @@ APPROVAL_PROCESS_CODE=PROC-2E309DC0-76E4-47D4-94C4-F0A2780B4100
 CONTRACT_PROCESS_CODE=PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F
 APPROVAL_STREAM_ENABLED=true
 
-# 本地开发：登录页显示「以本地开发账号登录」按钮，并用页头「测试身份」切换人员
-# 上线前必须清空这两项
-DEV_LOGIN_USERID=dev_local   # 留空 = 只有钉钉扫码
-DEV_ACT_AS=true              # false = 不显示测试身份下拉
+# 页头「切换用户」：打开后可在真实员工之间切换，便于测试
+ACT_AS_ENABLED=true
 ```
 
 ## 4. 钉钉登录回调（必须两侧对齐）

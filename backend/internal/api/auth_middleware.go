@@ -63,8 +63,7 @@ func (a *API) withAuth(next http.Handler) http.Handler {
 func isPublicPath(path string) bool {
 	switch path {
 	case "/api/health", "/api/ready",
-		"/api/auth/config", "/api/auth/device", "/api/auth/device/poll", "/api/auth/dingtalk/exchange",
-		"/api/auth/dev-login":
+		"/api/auth/config", "/api/auth/device", "/api/auth/device/poll", "/api/auth/dingtalk/exchange":
 		return true
 	}
 	return false

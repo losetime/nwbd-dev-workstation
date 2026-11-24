@@ -17,10 +17,8 @@ services:
     env_file:
       - .env.server
     environment:
-      # 生产模式：本地登录与测试身份强制关闭
+      # 生产模式：只认钉钉真实用户
       NWBD_WS_ENVIRONMENT: production
-      NWBD_WS_DEV_LOGIN_USERID: ""
-      NWBD_WS_DEV_ACT_AS: "false"
     ports:
       - "127.0.0.1:8092:8000"
     networks:

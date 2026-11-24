@@ -18,32 +18,8 @@ func (a *API) authConfig(w http.ResponseWriter, r *http.Request) {
 		"clientId":    a.cfg.DingTalkClientID,
 		"redirectUri": redirect,
 		"enabled":     a.cfg.HasDingTalkCredentials(),
-		"devLogin":    a.auth.DevLoginEnabled(),
-		"devActAs":    a.devEnabled(),
+		"switchUser":  a.cfg.ActAsEnabled,
 	})
-}
-
-// devLogin 是本地开发用的登录入口：不经过钉钉，直接签发令牌。
-func (a *API) devLogin(w http.ResponseWriter, r *http.Request) {
-	if !a.auth.DevLoginEnabled() {
-		writeError(w, http.StatusForbidden, "DEV_LOGIN_DISABLED", "本地开发登录未启用", nil)
-		return
-	}
-	user, token, err := a.auth.DevLogin(r.Context())
-	if err != nil {
-		a.fail(w, "本地开发登录失败", err)
-		return
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     tokenCookieName,
-		Value:    token,
-		Path:     "/",
-		MaxAge:   int(a.auth.TokenTTL().Seconds()),
-		HttpOnly: true,
-		Secure:   a.cookieSecure(),
-		SameSite: http.SameSiteLaxMode,
-	})
-	writeOK(w, map[string]any{"ok": true, "user": userView(user), "token": token})
 }
 
 // startDevice 供脚本发起登录。

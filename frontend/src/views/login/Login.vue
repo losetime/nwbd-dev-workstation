@@ -15,13 +15,11 @@ const deviceCode = ref("");
 const status = ref<"checking" | "qr" | "success" | "error" | "logged">("checking");
 const message = ref("");
 const userName = ref("");
-const devLoginAvailable = ref(false);
 
 interface AuthConfig {
     clientId: string;
     redirectUri: string;
     enabled: boolean;
-    devLogin: boolean;
 }
 
 interface ExchangeResult {
@@ -89,27 +87,10 @@ function reloadPage(): void {
     window.location.reload();
 }
 
-/** 本地开发登录：跳过钉钉，直接以固定账号进入（服务端只在本机 local 环境开启时才可用）。 */
-async function devLogin(): Promise<void> {
-    status.value = "checking";
-    try {
-        const result = await request<ExchangeResult>("/api/auth/dev-login", { method: "POST" });
-        userName.value = result.user?.name ?? "";
-        await auth.refresh();
-        if (auth.user.value) auth.setSession(auth.user.value, result.token);
-        const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/";
-        await router.replace(redirect);
-    } catch (err) {
-        status.value = "error";
-        message.value = err instanceof Error ? err.message : "本地开发登录失败";
-    }
-}
-
 /** 开始二维码登录。 */
 async function startQr(): Promise<void> {
     try {
         const config = await request<AuthConfig>("/api/auth/config");
-        devLoginAvailable.value = Boolean(config.devLogin);
         if (!config.enabled) {
             status.value = "error";
             message.value = "服务未配置钉钉应用凭据，无法登录";
@@ -233,17 +214,6 @@ onMounted(async () => {
                     class="mt-8 flex min-h-[320px] items-center justify-center border border-line bg-white text-[12px] text-ink-faint"
                 >
                     正在检查登录状态…
-                </div>
-
-                <!-- 本地开发登录：仅在 NWBD_WS_ENVIRONMENT=local 且配置了开发账号时出现 -->
-                <div v-if="devLoginAvailable" class="mt-6 border-t border-line pt-4">
-                    <p class="text-[10.5px] tracking-[0.1em] text-ink-faint uppercase">Local Only</p>
-                    <button class="btn-quiet mt-2 w-full py-2.5" type="button" @click="devLogin">
-                        以本地开发账号登录
-                    </button>
-                    <p class="mt-2 text-[11px] leading-relaxed text-ink-faint">
-                        不经过钉钉，仅供本机开发调试。配置项：NWBD_WS_DEV_LOGIN_USERID。
-                    </p>
                 </div>
             </div>
         </section>

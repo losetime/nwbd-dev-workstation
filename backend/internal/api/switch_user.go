@@ -2,16 +2,17 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"nwbd-dev-workstation/internal/store"
 )
 
-// devEnabled 测试身份切换是否可用（仅 local + 开关）。
-func (a *API) devEnabled() bool { return a.cfg.DevActAsEnabled() }
+// switchUserEnabled 是否开启页头的「切换用户」。
+func (a *API) switchUserEnabled() bool { return a.cfg.ActAsEnabled }
 
-// GET /api/dev/people 可切换的在职人员。
-func (a *API) devPeople(w http.ResponseWriter, r *http.Request) {
-	if !a.devEnabled() {
+// GET /api/switch-user/people 可切换的真实员工（只含钉钉通讯录同步的账号）。
+func (a *API) switchUserPeople(w http.ResponseWriter, r *http.Request) {
+	if !a.switchUserEnabled() {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "接口不存在", nil)
 		return
 	}
@@ -26,6 +27,9 @@ func (a *API) devPeople(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0, len(people))
 	for i := range people {
 		p := &people[i]
+		if strings.TrimSpace(p.DingTalkUserID) == "" {
+			continue
+		}
 		items = append(items, map[string]any{
 			"id": p.ID, "name": p.Name, "job_type": p.JobType, "dept": p.Dept, "title": p.Title,
 		})
@@ -33,14 +37,13 @@ func (a *API) devPeople(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{"items": items, "total": len(items)})
 }
 
-// POST /api/dev/act-as 切换成指定用户（仅本地测试）。
-func (a *API) devActAs(w http.ResponseWriter, r *http.Request) {
-	if !a.devEnabled() {
+// POST /api/switch-user 把当前会话切换成指定员工（测试用）。
+func (a *API) switchUser(w http.ResponseWriter, r *http.Request) {
+	if !a.switchUserEnabled() {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "接口不存在", nil)
 		return
 	}
-	actor, ok := a.requireUser(w, r)
-	if !ok {
+	if _, ok := a.requireUser(w, r); !ok {
 		return
 	}
 	var payload struct {
@@ -53,7 +56,7 @@ func (a *API) devActAs(w http.ResponseWriter, r *http.Request) {
 
 	user, token, err := a.auth.IssueForUser(r.Context(), payload.UserID)
 	if err != nil {
-		writeError(w, http.StatusUnprocessableEntity, "ACT_AS_FAILED", err.Error(), nil)
+		writeError(w, http.StatusUnprocessableEntity, "SWITCH_USER_FAILED", err.Error(), nil)
 		return
 	}
 
@@ -66,7 +69,5 @@ func (a *API) devActAs(w http.ResponseWriter, r *http.Request) {
 		Secure:   a.cookieSecure(),
 		SameSite: http.SameSiteLaxMode,
 	})
-	a.log.Warn("测试身份切换", "from", actor.Name, "to", user.Name)
-	a.writeAudit(r, "dev.act_as", "user", user.ID, map[string]any{"from": actor.Name, "to": user.Name})
 	writeOK(w, map[string]any{"ok": true, "user": userView(user), "token": token})
 }

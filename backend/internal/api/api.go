@@ -65,7 +65,6 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/auth/device", a.startDevice)
 	mux.HandleFunc("POST /api/auth/device/poll", a.pollDevice)
 	mux.HandleFunc("POST /api/auth/dingtalk/exchange", a.exchangeLogin)
-	mux.HandleFunc("POST /api/auth/dev-login", a.devLogin)
 	mux.HandleFunc("GET /api/auth/me", a.me)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 
@@ -123,8 +122,8 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/changes", a.listProjectChanges)
 	mux.HandleFunc("POST /api/projects/{id}/changes", a.createChange)
 
-	mux.HandleFunc("GET /api/dev/people", a.devPeople)
-	mux.HandleFunc("POST /api/dev/act-as", a.devActAs)
+	mux.HandleFunc("GET /api/switch-user/people", a.switchUserPeople)
+	mux.HandleFunc("POST /api/switch-user", a.switchUser)
 	mux.HandleFunc("POST /api/projects/{id}/members", a.addMembers)
 	mux.HandleFunc("GET /api/projects/{id}/candidates", a.listMemberCandidates)
 	mux.HandleFunc("PATCH /api/projects/{id}/members/{userID}", a.setMemberStatus)

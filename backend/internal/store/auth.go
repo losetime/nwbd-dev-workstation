@@ -156,25 +156,6 @@ func (s *Store) SyncDingTalkRoles(ctx context.Context, adminIDs, subAdminIDs []s
 	return total, nil
 }
 
-// EnsureDevUser 用于本地开发登录：以固定账号建档，并强制保留 admin。
-func (s *Store) EnsureDevUser(ctx context.Context, u Person) (Person, error) {
-	row := s.pool.QueryRow(ctx, `
-		INSERT INTO app_user (id, dingtalk_userid, name, title, dept, role, role_override,
-			job_type, status, last_login_at)
-		VALUES ($1, $2, $3, $4, $5, 'admin', TRUE, '部门经理', '在职', now())
-		ON CONFLICT (dingtalk_userid) DO UPDATE SET
-			name = EXCLUDED.name,
-			title = EXCLUDED.title,
-			dept = EXCLUDED.dept,
-			role = 'admin',
-			role_override = TRUE,
-			last_login_at = now()
-		RETURNING `+personColumnList,
-		u.ID, u.DingTalkUserID, u.Name, u.Title, u.Dept,
-	)
-	return scanPerson(row)
-}
-
 // DeviceCode 是 CLI 登录流程中的设备码。
 type DeviceCode struct {
 	DeviceCode     string

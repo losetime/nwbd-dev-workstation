@@ -3,7 +3,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 
-import { actAs, getAuthConfig, listDevPeople, type DevPerson } from "@/@api/dev";
+import { getAuthConfig, listSwitchablePeople, switchUser, type SwitchablePerson } from "@/@api/switch-user";
 import { getTodoCount } from "@/@api/todos";
 import ToastStack from "@/components/ui/ToastStack.vue";
 import { useAuth } from "@/store/auth";
@@ -13,8 +13,8 @@ const route = useRoute();
 const router = useRouter();
 
 const menuOpen = ref(false);
-const devActAs = ref(false);
-const devPeople = ref<DevPerson[]>([]);
+const switchUserEnabled = ref(false);
+const switchablePeople = ref<SwitchablePerson[]>([]);
 const switching = ref(false);
 
 /** 我的待办数量（侧边栏徽章）。 */
@@ -83,32 +83,32 @@ onUnmounted(() => {
 
 onMounted(() => {
     void auth.ensure();
-    void loadDevOptions();
+    void loadSwitchOptions();
     void loadTodoCount();
     todoTimer = window.setInterval(() => void loadTodoCount(), 60000);
 });
 
-/** 读取测试开关与可切换人员（默认关闭）。 */
-async function loadDevOptions(): Promise<void> {
+/** 读取「切换用户」开关与可切换人员（默认关闭）。 */
+async function loadSwitchOptions(): Promise<void> {
     try {
         const cfg = await getAuthConfig();
-        devActAs.value = Boolean(cfg.devActAs);
-        if (devActAs.value) {
-            devPeople.value = await listDevPeople();
+        switchUserEnabled.value = Boolean(cfg.switchUser);
+        if (switchUserEnabled.value) {
+            switchablePeople.value = await listSwitchablePeople();
         }
     } catch {
-        devActAs.value = false;
+        switchUserEnabled.value = false;
     }
 }
 
-/** 切换测试身份：换令牌后整页重载，确保路由与权限重新计算。 */
+/** 切换用户：换令牌后整页重载，确保路由与权限重新计算。 */
 async function onSwitchRole(event: Event): Promise<void> {
     const select = event.target as HTMLSelectElement;
     const id = select.value;
     if (!id || switching.value) return;
     switching.value = true;
     try {
-        const result = await actAs(id);
+        const result = await switchUser(id);
         // 把新令牌写进本地，用户信息页可以直接复制给 agent 用
         auth.setSession(result.user, result.token);
         window.location.assign("/");
@@ -169,13 +169,13 @@ async function onSwitchRole(event: Event): Promise<void> {
 
                     <div class="relative ml-auto shrink-0">
                         <select
-                            v-if="devActAs"
+                            v-if="switchUserEnabled"
                             class="field mr-2 !w-[150px] !py-1 !text-[11.5px]"
                             :disabled="switching"
                             @change="onSwitchRole"
                         >
-                            <option value="">测试身份…</option>
-                            <option v-for="p in devPeople" :key="p.id" :value="p.id">
+                            <option value="">切换用户…</option>
+                            <option v-for="p in switchablePeople" :key="p.id" :value="p.id">
                                 {{ p.name }} · {{ p.job_type }}
                             </option>
                         </select>
