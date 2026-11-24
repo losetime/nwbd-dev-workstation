@@ -9,6 +9,7 @@ import Modal from "@/components/ui/Modal.vue";
 import { useAuth } from "@/store/auth";
 import {
     PROJECT_STATUSES,
+    PROJECT_SOURCES,
     PROJECT_TYPES,
     RISK_FLAGS,
     STAGES,
@@ -27,7 +28,7 @@ const loading = ref(true);
 const error = ref("");
 const projects = ref<Project[]>([]);
 
-const filters = ref({ keyword: "", type: "", status: "", risk_flag: "" });
+const filters = ref({ keyword: "", type: "", status: "", risk_flag: "", source: "" });
 
 const isBoss = computed(() => {
     const u = auth.user.value;
@@ -44,6 +45,7 @@ async function load(): Promise<void> {
             type: filters.value.type || undefined,
             status: filters.value.status || undefined,
             risk_flag: filters.value.risk_flag || undefined,
+            source: filters.value.source || undefined,
         });
     } catch (err) {
         error.value = err instanceof Error ? err.message : "加载失败";
@@ -172,6 +174,13 @@ onMounted(load);
                     <option v-for="r in RISK_FLAGS" :key="r" :value="r">{{ r }}</option>
                 </select>
             </label>
+            <label class="flex flex-col gap-1">
+                <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">项目来源</span>
+                <select v-model="filters.source" class="field !py-1.5 !text-[12.5px] w-[120px]" @change="load">
+                    <option value="">全部</option>
+                    <option v-for="s in PROJECT_SOURCES" :key="s" :value="s">{{ s }}</option>
+                </select>
+            </label>
             <button class="btn-quiet !py-1.5" type="button" @click="load">查询</button>
         </div>
 
@@ -203,6 +212,9 @@ onMounted(load);
                             <h3 class="font-display text-[17px] leading-snug text-ink">{{ p.name }}</h3>
                             <span class="border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft">
                                 {{ TYPE_SHORT[p.type] || p.type }}
+                            </span>
+                            <span class="border border-line bg-white px-2 py-0.5 text-[10.5px] text-ink-faint">
+                                {{ p.source || "平台自建" }}
                             </span>
                             <span v-if="p.risk_flag" class="border px-2 py-0.5 text-[10.5px]" :class="riskTone(p.risk_flag)">
                                 {{ p.risk_flag }}

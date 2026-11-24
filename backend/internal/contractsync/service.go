@@ -129,6 +129,7 @@ func createProjectIfAbsent(
 		Code: code, Name: name, Type: "合同实施项目", Customer: customer,
 		ContractAmount: amount, ManagerIDs: managers, CreatedBy: createdBy,
 		ContractInstanceID: inst.ID, ContractBusinessID: inst.BusinessID,
+		Source: "钉钉审批",
 	}, domain.StageTemplates["合同实施项目"])
 	if err != nil {
 		return err

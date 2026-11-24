@@ -25,6 +25,7 @@ func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
 		Type:     strings.TrimSpace(r.URL.Query().Get("type")),
 		Status:   strings.TrimSpace(r.URL.Query().Get("status")),
 		RiskFlag: strings.TrimSpace(r.URL.Query().Get("risk_flag")),
+		Source:   strings.TrimSpace(r.URL.Query().Get("source")),
 		Keyword:  strings.TrimSpace(r.URL.Query().Get("keyword")),
 	}
 	// 部门经理看全部；其他人只看自己参与的项目
@@ -115,6 +116,7 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		ContractAmount: payload.ContractAmount,
 		ManagerIDs:     payload.ManagerIDs,
 		CreatedBy:      user.ID,
+		Source:         "平台自建",
 	}, domain.StageTemplates[payload.Type])
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -245,6 +247,7 @@ func projectView(p *store.Project) map[string]any {
 		"contract_instance_id": p.ContractInstanceID,
 		"contract_business_id": p.ContractBusinessID,
 		"contract_status":      p.ContractStatus,
+		"source":               p.Source,
 	}
 }
 

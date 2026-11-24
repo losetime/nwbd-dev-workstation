@@ -311,7 +311,8 @@ async function saveTask(): Promise<void> {
         return;
     }
     const isProjectPlan = taskForm.value.task_type_code === PROJECT_PLAN_CODE;
-    if (isProjectPlan) {
+    const needsPlanApproval = isProjectPlan && project.value?.source === "钉钉审批";
+    if (needsPlanApproval) {
         if (!taskForm.value.contract_instance_id && !project.value?.contract_instance_id) {
             modalError.value = "请选择项目代号（合同签订单）";
             return;
@@ -336,14 +337,14 @@ async function saveTask(): Promise<void> {
                 plan_due: taskForm.value.plan_due || "",
                 estimate_hours: Number.isFinite(hours) ? hours : 0,
                 task_type_code: taskForm.value.task_type_code,
-                approval: isProjectPlan
+                approval: needsPlanApproval
                     ? {
                           contract_instance_id: taskForm.value.contract_instance_id,
                           source: taskForm.value.source,
                       }
                     : undefined,
             }),
-        isProjectPlan ? "任务已下发，钉钉审批已发起" : "任务已下发",
+        needsPlanApproval ? "任务已下发，钉钉审批已发起" : "任务已下发",
     );
 }
 
@@ -558,6 +559,9 @@ onMounted(load);
                             <h2 class="font-display text-[24px] leading-tight tracking-tight text-ink">{{ project.name }}</h2>
                             <span class="border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft">
                                 {{ TYPE_SHORT[project.type] || project.type }}
+                            </span>
+                            <span class="border border-line bg-white px-2 py-0.5 text-[10.5px] text-ink-faint">
+                                {{ project.source || "平台自建" }}
                             </span>
                             <span v-if="project.risk_flag" class="border px-2 py-0.5 text-[10.5px]" :class="riskTone(project.risk_flag)">
                                 {{ project.risk_flag }}
@@ -1093,6 +1097,7 @@ onMounted(load);
                 :contracts="contractOptions"
                 :contract-linked="!!project?.contract_instance_id"
                 :contract-code="project?.code || ''"
+                :approval-needed="project?.source === '钉钉审批'"
                 :show-task-type="true"
                 owner-required
             />

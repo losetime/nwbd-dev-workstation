@@ -588,7 +588,7 @@ onUnmounted(() => {
                             </div>
                             <div v-if="task.task_type === '项目策划'" class="flex justify-between py-1.5">
                                 <dt class="text-ink-faint">任务类型</dt>
-                                <dd class="text-ink">项目策划（钉钉审批）</dd>
+                                <dd class="text-ink">{{ task.approval_instance_id ? "项目策划（钉钉审批）" : "项目策划" }}</dd>
                             </div>
                             <div class="flex justify-between py-1.5">
                                 <dt class="text-ink-faint">执行次数</dt>
@@ -629,7 +629,7 @@ onUnmounted(() => {
                         </dl>
                     </section>
 
-                    <section v-if="task.task_type === '项目策划'" class="shell-card px-5 py-4">
+                    <section v-if="task.task_type === '项目策划' && task.approval_instance_id" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">钉钉审批</h3>
                             <span

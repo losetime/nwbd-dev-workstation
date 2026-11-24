@@ -9,6 +9,7 @@ export interface Project {
     type: string;
     status: string;
     customer: string;
+    source: string;
     current_stage: string;
     current_milestone: string;
     milestone_status: string;
@@ -113,6 +114,7 @@ export interface ProjectFilters {
     type?: string;
     status?: string;
     risk_flag?: string;
+    source?: string;
     keyword?: string;
     /** managed = 我担任项目经理的项目（部门经理仍返回全部）。 */
     scope?: string;

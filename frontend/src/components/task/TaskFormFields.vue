@@ -28,6 +28,8 @@ const props = withDefaults(
         contractLinked?: boolean;
         /** 已关联的项目代号（可能为空）。 */
         contractCode?: string;
+        /** 项目策划是否需要发起钉钉审批（平台自建项目为 false）。 */
+        approvalNeeded?: boolean;
     }>(),
     {
         taskTypes: () => [],
@@ -37,6 +39,7 @@ const props = withDefaults(
         contracts: () => [],
         contractLinked: false,
         contractCode: "",
+        approvalNeeded: true,
     },
 );
 
@@ -103,7 +106,7 @@ watch(
                 {{ selected.archive_stage }} · 产出归档到{{ selected.archive_target === "public" ? "公共空间" : "" }}「{{ selected.archive_folder }}」<template v-if="selected.archive_note">（{{ selected.archive_note }}）</template>
             </span>
         </label>
-        <template v-if="isProjectPlan">
+        <template v-if="isProjectPlan && approvalNeeded">
             <div v-if="contractLinked" class="flex flex-col gap-1 sm:col-span-2">
                 <span class="label !mb-0">项目代号</span>
                 <p class="border border-line bg-paper px-3.5 py-2.5 text-[12.5px] text-ink-soft">

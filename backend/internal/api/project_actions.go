@@ -461,7 +461,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 项目策划：只有部门经理可选；先发起钉钉审批，成功后再落本地任务
+	// 项目策划：只有部门经理可选；钉钉审批来源的项目先发起审批，平台自建的项目按普通任务下发
 	instanceID, approvalStatus := "", ""
 	if taskType.Code == store.TaskTypeProjectPlanCode {
 		if !isBoss(user) {
@@ -473,18 +473,20 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "项目不存在", nil)
 			return
 		}
-		// 项目已关联合同签订单时直接复用，前端不用再选
-		approvalIn := payload.Approval
-		if strings.TrimSpace(project.ContractInstanceID) != "" {
-			approvalIn.ContractInstanceID = project.ContractInstanceID
+		if project.Source == "钉钉审批" {
+			// 项目已关联合同签订单时直接复用，前端不用再选
+			approvalIn := payload.Approval
+			if strings.TrimSpace(project.ContractInstanceID) != "" {
+				approvalIn.ContractInstanceID = project.ContractInstanceID
+			}
+			instanceID, err = a.startProjectPlanApproval(r.Context(), user, project, owner, approvalIn)
+			if err != nil {
+				a.log.Warn("发起项目策划审批失败", "project", projectID, "error", err)
+				writeError(w, http.StatusUnprocessableEntity, "APPROVAL_START_FAILED", err.Error(), nil)
+				return
+			}
+			approvalStatus = "审批中"
 		}
-		instanceID, err = a.startProjectPlanApproval(r.Context(), user, project, owner, approvalIn)
-		if err != nil {
-			a.log.Warn("发起项目策划审批失败", "project", projectID, "error", err)
-			writeError(w, http.StatusUnprocessableEntity, "APPROVAL_START_FAILED", err.Error(), nil)
-			return
-		}
-		approvalStatus = "审批中"
 	}
 
 	// 类型带的技能锁定（source=type），本次自选的作为 manual

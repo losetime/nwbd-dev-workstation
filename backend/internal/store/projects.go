@@ -35,6 +35,7 @@ type Project struct {
 	ContractInstanceID string
 	ContractBusinessID string
 	ContractStatus     string
+	Source             string
 	DeletedAt          *time.Time
 
 	TaskTotal   int
@@ -51,7 +52,7 @@ const projectColumns = `p.id, p.code, p.name, p.type, p.status, COALESCE(p.custo
 	COALESCE(p.risk_flag, ''), COALESCE(p.remark, ''), COALESCE(p.weekly_summary, ''), p.summary_at,
 	p.created_at,
 	COALESCE(p.dt_contract_instance_id, ''), COALESCE(p.dt_business_id, ''),
-	COALESCE(p.contract_status, ''), p.deleted_at`
+	COALESCE(p.contract_status, ''), COALESCE(p.source, '平台自建'), p.deleted_at`
 
 const projectStats = `,
 	(SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.status <> '已取消'),
@@ -70,7 +71,7 @@ func scanProject(row pgx.Row, withStats bool) (Project, error) {
 		&p.ContractAmount, &p.Budget, &p.CostActual, &p.LaborBudget, &p.LaborRate,
 		&p.RiskFlag, &p.Remark, &p.WeeklySummary, &p.SummaryAt,
 		&p.CreatedAt,
-		&p.ContractInstanceID, &p.ContractBusinessID, &p.ContractStatus, &p.DeletedAt}
+		&p.ContractInstanceID, &p.ContractBusinessID, &p.ContractStatus, &p.Source, &p.DeletedAt}
 	if withStats {
 		dest = append(dest, &p.TaskTotal, &p.TaskDone, &p.OpenRisks, &p.MemberCount, &p.Managers)
 	}
@@ -83,6 +84,7 @@ type ProjectFilter struct {
 	Type     string
 	Status   string
 	RiskFlag string
+	Source   string
 	Keyword  string
 	// ViewerID 非空时只返回该人参与中的项目
 	ViewerID string
@@ -115,6 +117,9 @@ func (s *Store) ListProjects(ctx context.Context, f ProjectFilter) ([]Project, e
 	}
 	if f.RiskFlag != "" {
 		add("COALESCE(p.risk_flag, '') =", f.RiskFlag)
+	}
+	if f.Source != "" {
+		add("COALESCE(p.source, '平台自建') =", f.Source)
 	}
 	if f.Keyword != "" {
 		args = append(args, "%"+f.Keyword+"%")
@@ -164,6 +169,7 @@ type ProjectInput struct {
 	CreatedBy          string
 	ContractInstanceID string
 	ContractBusinessID string
+	Source             string
 }
 
 // CreateProject 在一个事务里写项目、按阶段模板生成里程碑、写入项目经理。
@@ -183,12 +189,12 @@ func (s *Store) CreateProject(ctx context.Context, in ProjectInput, stages []str
 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO project (id, code, name, type, status, customer, current_stage, current_milestone,
-			milestone_status, contract_amount, created_by, dt_contract_instance_id, dt_business_id)
+			milestone_status, contract_amount, created_by, dt_contract_instance_id, dt_business_id, source)
 		VALUES ($1, $2, $3, $4, '未开始', NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), $8, $9, NULLIF($10, ''),
-			NULLIF($11, ''), NULLIF($12, ''))`,
+			NULLIF($11, ''), NULLIF($12, ''), COALESCE(NULLIF($13, ''), '平台自建'))`,
 		id, in.Code, in.Name, in.Type, in.Customer, currentStage, currentMilestone,
 		milestoneStatusFor(len(stages)), in.ContractAmount, in.CreatedBy,
-		in.ContractInstanceID, in.ContractBusinessID,
+		in.ContractInstanceID, in.ContractBusinessID, in.Source,
 	); err != nil {
 		return nil, err
 	}
