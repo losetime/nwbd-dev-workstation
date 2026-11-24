@@ -325,5 +325,64 @@ onMounted(() => {
             <div v-if="tasksLoading" class="py-10 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <ResourceCalendar v-else :tasks="tasks" @select-task="openTask" />
         </Modal>
+
+        <Modal :open="modal === 'help'" title="资源视图 · 统计口径" width="720px" @close="modal = ''">
+            <div class="space-y-4 text-[12px] leading-6 text-ink-soft">
+                <section>
+                    <h4 class="text-[12.5px] font-medium text-ink">数据范围</h4>
+                    <ul class="mt-1 list-disc space-y-1 pl-4">
+                        <li>部门经理：研发部全体 + 全部在职项目经理，统计这些人在全部项目上的数据。</li>
+                        <li>项目经理：自己担任项目经理的项目里、参与中的研发部成员，不含自己；只统计自己项目里的任务和工时。</li>
+                    </ul>
+                </section>
+                <section>
+                    <h4 class="text-[12.5px] font-medium text-ink">列表与当前负荷</h4>
+                    <ul class="mt-1 list-disc space-y-1 pl-4">
+                        <li>在办任务：状态为「未开始 / 进行中 / 已延期」的任务。</li>
+                        <li>项目任务 / 日常任务：按任务类型的组别区分，组别为「日常任务」的计入日常任务，其余计入项目任务。</li>
+                        <li>逾期任务：在办任务中，计划完成日早于今天的任务；当天到期不算逾期。</li>
+                        <li>截止释放日：该人所有在办任务中计划完成日的最大值；没有在办任务时显示「—」。</li>
+                    </ul>
+                </section>
+                <section>
+                    <h4 class="text-[12.5px] font-medium text-ink">完成率（考核月份）</h4>
+                    <p class="mt-1">
+                        完成率 = 当月完成且「实际完成日 ≤ 计划完成日」的任务数 ÷ 当月完成的、有计划完成日的任务数 × 100%。
+                    </p>
+                    <p class="mt-1">仅统计所选月份内实际完成的任务；没有可统计任务时显示「—」，不计入平均完成率。</p>
+                </section>
+                <section>
+                    <h4 class="text-[12.5px] font-medium text-ink">饱和度（考核月份）</h4>
+                    <p class="mt-1">
+                        饱和度 = 当月工时明细合计 ÷（当月工作日 × 8 小时）× 100%。
+                    </p>
+                    <p class="mt-1">工作日暂按周一至周五计算，不含法定节假日；当月没有工时时为 0%。</p>
+                </section>
+                <section>
+                    <h4 class="text-[12.5px] font-medium text-ink">四张考核卡片</h4>
+                    <ul class="mt-1 list-disc space-y-1 pl-4">
+                        <li>平均完成率：只对当月有完成任务的人求平均，副标题显示参与平均的人数。</li>
+                        <li>平均饱和度：对全部可见人员求平均，0 工时也计入，副标题显示 0 工时人数。</li>
+                        <li>超载人员：饱和度大于 100% 的人数。</li>
+                        <li>低负荷人员：饱和度小于 50% 的人数，0% 也算低负荷。</li>
+                    </ul>
+                </section>
+                <section>
+                    <h4 class="text-[12.5px] font-medium text-ink">日历</h4>
+                    <p class="mt-1">
+                        按任务计划起止区间涂色：有任务的日期浅橙，周末浅灰，逾期任务左侧红条，今天只高亮日期数字。
+                        相邻月份的日期只显示灰色日期号，不显示任务。
+                    </p>
+                </section>
+            </div>
+        </Modal>
+
+        <button
+            class="fixed bottom-6 right-6 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white font-display text-[18px] text-ink-soft shadow-[0_8px_24px_rgba(18,19,22,0.14)] transition hover:border-ink/30 hover:text-ink"
+            type="button"
+            title="统计口径说明"
+            aria-label="统计口径说明"
+            @click="modal = 'help'"
+        >?</button>
     </section>
 </template>
