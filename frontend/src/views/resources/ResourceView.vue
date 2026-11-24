@@ -190,11 +190,18 @@ onMounted(() => {
             <div v-if="tasksLoading" class="py-10 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <div v-else-if="!tasks.length" class="py-10 text-center text-[12.5px] text-ink-faint">当前没有在办任务</div>
             <div v-else class="overflow-x-auto">
-                <table class="w-full min-w-[860px] text-[12px]">
+                <table class="w-full min-w-[820px] table-fixed text-[12px]">
+                    <colgroup>
+                        <col style="width: 30%" />
+                        <col style="width: 16%" />
+                        <col style="width: 14%" />
+                        <col style="width: 16%" />
+                        <col style="width: 24%" />
+                    </colgroup>
                     <thead class="border-b border-line text-left text-[10.5px] text-ink-faint">
                         <tr>
-                            <th class="min-w-[320px] px-2 py-2 font-medium">任务</th>
-                            <th class="w-[200px] px-2 py-2 font-medium">项目</th>
+                            <th class="px-2 py-2 font-medium">任务</th>
+                            <th class="px-2 py-2 font-medium">项目</th>
                             <th class="whitespace-nowrap px-2 py-2 font-medium">类型</th>
                             <th class="whitespace-nowrap px-2 py-2 font-medium">状态</th>
                             <th class="whitespace-nowrap px-2 py-2 font-medium">计划起止</th>
@@ -205,7 +212,7 @@ onMounted(() => {
                             <td class="px-2 py-2 text-ink">
                                 <span class="line-clamp-2">{{ t.title }}</span>
                             </td>
-                            <td class="max-w-[200px] truncate px-2 py-2 text-ink-soft" :title="t.project_name">{{ t.project_name }}</td>
+                            <td class="max-w-[180px] truncate px-2 py-2 text-ink-soft" :title="t.project_name">{{ t.project_name }}</td>
                             <td class="whitespace-nowrap px-2 py-2 text-ink-soft">{{ t.daily ? "日常任务" : t.task_type || "项目任务" }}</td>
                             <td class="whitespace-nowrap px-2 py-2">
                                 <span class="text-ink-soft">{{ t.status }}</span>
