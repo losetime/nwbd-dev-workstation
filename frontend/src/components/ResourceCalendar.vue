@@ -142,10 +142,9 @@ function goToday(): void {
                         :key="d.iso"
                         class="min-h-[96px] border-r border-line p-1 last:border-r-0"
                         :class="{
-                            'bg-emerald-50': d.inMonth && d.today,
                             'bg-paper/40 text-ink-faint': !d.inMonth,
-                            'bg-paper/60': d.inMonth && !d.today && d.weekend && !dayTasks(d.iso).length,
-                            'bg-accent-soft/60': d.inMonth && !d.today && dayTasks(d.iso).length > 0,
+                            'bg-paper/60': d.inMonth && d.weekend && !dayTasks(d.iso).length,
+                            'bg-accent-soft/60': d.inMonth && dayTasks(d.iso).length > 0,
                         }"
                     >
                         <div class="mb-0.5 flex items-center justify-between">
@@ -154,7 +153,7 @@ function goToday(): void {
                                 :class="{
                                     'font-medium text-ink': d.inMonth && !d.today,
                                     'text-ink-faint': !d.inMonth,
-                                    'bg-emerald-600 text-white': d.today,
+                                    'bg-emerald-100 font-medium text-emerald-700': d.today,
                                 }"
                             >{{ d.day }}</span>
                         </div>
@@ -183,7 +182,7 @@ function goToday(): void {
                 <span class="inline-block h-2.5 w-2.5 bg-accent-soft"></span>有任务
             </span>
             <span class="flex items-center gap-1.5">
-                <span class="inline-block h-2.5 w-2.5 bg-emerald-600"></span>今天
+                <span class="inline-block h-2.5 w-2.5 bg-emerald-100"></span>今天
             </span>
             <span class="flex items-center gap-1.5">
                 <span class="inline-block h-2.5 w-2.5 border border-line bg-white"></span>空闲
