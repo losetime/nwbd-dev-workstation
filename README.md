@@ -103,7 +103,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 ```dotenv
 POSTGRES_PASSWORD=...
-DD_CLIENT_ID=...             # 复用 nwbd-file-manage 的企业内部应用
+DD_CLIENT_ID=...             # 研发工作台自己的钉钉应用（登录与审批共用）
 DD_CLIENT_SECRET=...
 PUBLIC_BASE_URL=http://127.0.0.1:8090
 LOGIN_REDIRECT=http://127.0.0.1:8090/login   # 必须与钉钉后台回调完全一致
