@@ -4,9 +4,11 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import { listTodos, markTodoDone, type TodoCounts, type TodoItem, type TodoType } from "@/@api/todos";
+import { useToast } from "@/composables/useToast";
 import { fmtDate } from "@/utils/project";
 
 const router = useRouter();
+const toast = useToast();
 
 const loading = ref(true);
 const error = ref("");
@@ -78,9 +80,12 @@ async function markDone(item: TodoItem): Promise<void> {
     marking.value = item.id;
     try {
         await markTodoDone(item.id);
+        toast.success("已标记处理");
         await load();
     } catch (err) {
-        error.value = err instanceof Error ? err.message : "标记失败";
+        // 多半是别处已经处理过：轻提示 + 刷新，让这行消失
+        toast.error(err instanceof Error ? err.message : "标记失败");
+        await load();
     } finally {
         marking.value = "";
     }
