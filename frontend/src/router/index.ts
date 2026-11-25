@@ -32,6 +32,7 @@ export const router = createRouter({
         { path: "/risks", name: "risks", component: RiskList, meta: { title: "风险管理", perm: "myrisk" } },
         { path: "/help", name: "help", component: HelpList, meta: { title: "我要帮助", perm: "help" } },
         { path: "/changes", name: "changes", component: ChangeList, meta: { title: "变更管理", perm: "mychange" } },
+        { path: "/agents", name: "agents", component: AgentCenter, meta: { title: "智能体中心", perm: "sysadmin" } },
         {
             path: "/admin",
             component: AdminHome,
@@ -39,7 +40,6 @@ export const router = createRouter({
             meta: { title: "系统管理", perm: "sysadmin" },
             children: [
                 { path: "users", name: "users", component: Users, meta: { title: "人员管理", perm: "sysadmin" } },
-                { path: "agents", name: "agents", component: AgentCenter, meta: { title: "智能体中心", perm: "sysadmin" } },
                 { path: "task-types", name: "task-types", component: TaskTypes, meta: { title: "任务类型", perm: "sysadmin" } },
             ],
         },

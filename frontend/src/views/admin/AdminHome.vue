@@ -6,7 +6,6 @@ const route = useRoute();
 
 const tabs = [
     { label: "人员管理", to: "/admin/users" },
-    { label: "智能体中心", to: "/admin/agents" },
     { label: "任务类型", to: "/admin/task-types" },
 ];
 

@@ -143,7 +143,7 @@ onMounted(() => {
 </script>
 
 <template>
-    <section>
+    <section class="mx-auto max-w-[1180px]">
         <header class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h1 class="font-display text-[24px] leading-tight tracking-tight text-ink">智能体中心</h1>

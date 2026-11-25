@@ -59,6 +59,7 @@ const navItems = computed(() => {
         { key: "help", label: "我要帮助", to: "/help" },
     ];
     if (auth.can("sysadmin")) {
+        items.push({ key: "sysadmin", label: "智能体中心", to: "/agents" });
         items.push({ key: "sysadmin", label: "系统管理", to: "/admin" });
     }
     return items.filter((item) => auth.can(item.key));

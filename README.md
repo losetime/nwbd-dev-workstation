@@ -119,7 +119,7 @@ docker compose -f docker-compose.prod.yml up -d
 | `NWBD_WS_AGENT_ENABLED` | `false` | worker 总开关；本地 compose 默认 `true` |
 | `NWBD_WS_AGENT_INTERVAL_SECONDS` | `5` | 轮询间隔 |
 
-页面：系统管理 → 智能体中心（智能体 / 流程 / 事件 / 提议）。
+页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议）。
 
 M0 的演示规则：项目策划任务完成 → 写入 `task.completed` → worker 生成一条提议「开启需求分析阶段并生成需求任务」，项目数据不变。
 
