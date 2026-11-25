@@ -18,18 +18,13 @@ const router = useRouter();
 
 const loading = ref(true);
 const error = ref("");
-function currentMonth(): string {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
 
-const month = ref(currentMonth());
 const summary = ref<ResourceSummary>({
     people: 0,
     assignments: 0,
     open_tasks: 0,
     overdue: 0,
-    month: month.value,
+    month: "",
     workdays: 0,
     standard_hours: 0,
     avg_completion: null,
@@ -77,15 +72,11 @@ function saturationClass(value: number): string {
     return "text-ink";
 }
 
-function onMonthChange(): void {
-    void load();
-}
-
 async function load(): Promise<void> {
     loading.value = true;
     error.value = "";
     try {
-        const data = await listResources(month.value);
+        const data = await listResources();
         summary.value = data.summary;
         people.value = data.items;
     } catch (err) {
@@ -172,13 +163,13 @@ onMounted(() => {
 
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="shell-card px-4 py-3">
-                <p class="text-[11px] text-ink-faint">平均完成率</p>
+                <p class="text-[11px] text-ink-faint">当月平均完成率</p>
                 <p class="mt-1 font-display text-[26px] leading-none text-ink">
                     {{ summary.avg_completion === null ? "—" : `${summary.avg_completion}%` }}
                 </p>
             </div>
             <div class="shell-card px-4 py-3">
-                <p class="text-[11px] text-ink-faint">平均饱和度</p>
+                <p class="text-[11px] text-ink-faint">当月平均饱和度</p>
                 <p class="mt-1 font-display text-[26px] leading-none text-ink">{{ summary.avg_saturation }}%</p>
             </div>
             <div class="shell-card px-4 py-3">
@@ -201,12 +192,8 @@ onMounted(() => {
                     <span class="shrink-0">姓名</span>
                     <input v-model="keyword" class="field !w-[200px] !py-1.5 !text-[12.5px]" placeholder="输入姓名搜索" type="text" />
                 </label>
-                <label class="flex items-center gap-2 text-[12px] text-ink-soft">
-                    <span class="shrink-0">考核月份</span>
-                    <input v-model="month" class="field !w-[150px] !py-1.5 !text-[12.5px]" type="month" @change="onMonthChange" />
-                </label>
                 <span v-if="summary.workdays" class="text-[11px] text-ink-faint">
-                    {{ summary.workdays }} 个工作日 · 标准工时 {{ summary.standard_hours }} h
+                    本月 {{ summary.workdays }} 个工作日 · 标准工时 {{ summary.standard_hours }} h
                 </span>
             </div>
         </div>
@@ -222,8 +209,8 @@ onMounted(() => {
                             <th class="whitespace-nowrap px-4 py-2 font-medium">岗位 / 头衔</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">项目任务</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">日常任务</th>
-                            <th class="whitespace-nowrap px-4 py-2 font-medium">完成率</th>
-                            <th class="whitespace-nowrap px-4 py-2 font-medium">饱和度</th>
+                            <th class="whitespace-nowrap px-4 py-2 font-medium">当月完成率</th>
+                            <th class="whitespace-nowrap px-4 py-2 font-medium">当月饱和度</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">截止释放日</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">明细</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">日历</th>
@@ -337,27 +324,28 @@ onMounted(() => {
                     </ul>
                 </section>
                 <section>
-                    <h4 class="text-[12.5px] font-medium text-ink">完成率（考核月份）</h4>
+                    <h4 class="text-[12.5px] font-medium text-ink">当月完成率</h4>
                     <p class="mt-1">
                         完成率 = 当月完成且「实际完成日 ≤ 计划完成日」的任务数 ÷ 当月完成的、有计划完成日的任务数 × 100%。
                     </p>
-                    <p class="mt-1">仅统计所选月份内实际完成的任务；没有可统计任务时显示「—」，不计入平均完成率。</p>
+                    <p class="mt-1">仅统计本月内实际完成的任务；没有可统计任务时显示「—」，不计入平均完成率。</p>
                 </section>
                 <section>
-                    <h4 class="text-[12.5px] font-medium text-ink">饱和度（考核月份）</h4>
+                    <h4 class="text-[12.5px] font-medium text-ink">当月饱和度</h4>
                     <p class="mt-1">
                         饱和度 = 当月工时明细合计 ÷（当月工作日 × 8 小时）× 100%。
                     </p>
                     <p class="mt-1">工作日暂按周一至周五计算，不含法定节假日；当月没有工时时为 0%。</p>
                 </section>
                 <section>
-                    <h4 class="text-[12.5px] font-medium text-ink">四张考核卡片</h4>
+                    <h4 class="text-[12.5px] font-medium text-ink">四张指标卡</h4>
                     <ul class="mt-1 list-disc space-y-1 pl-4">
-                        <li>平均完成率：只对当月有完成任务的人求平均。</li>
-                        <li>平均饱和度：对全部可见人员求平均，0 工时也计入。</li>
-                        <li>超载人员：饱和度大于 100% 的人数。</li>
-                        <li>低负荷人员：饱和度小于 50% 的人数，0% 也算低负荷。</li>
+                        <li>当月平均完成率：只对当月有完成任务的人求平均。</li>
+                        <li>当月平均饱和度：对全部可见人员求平均，0 工时也计入。</li>
+                        <li>超载人员：当月饱和度大于 100% 的人数。</li>
+                        <li>低负荷人员：当月饱和度小于 50% 的人数，0% 也算低负荷。</li>
                     </ul>
+                    <p class="mt-1">页面固定统计本月，不提供历史月份切换。</p>
                 </section>
                 <section>
                     <h4 class="text-[12.5px] font-medium text-ink">日历</h4>

@@ -32,9 +32,9 @@ export interface ResourcePerson {
     open_total: number;
     overdue: number;
     release_date: string | null;
-    /** 选中月份的按时完成率；没有可统计任务时为 null。 */
+    /** 当月按时完成率；没有可统计任务时为 null。 */
     completion_rate: number | null;
-    /** 选中月份的工时饱和度（%）。 */
+    /** 当月工时饱和度（%）。 */
     saturation: number;
     completed_tasks: number;
     on_time_tasks: number;
@@ -59,9 +59,9 @@ export interface ResourcesResult {
     items: ResourcePerson[];
 }
 
-export function listResources(month?: string): Promise<ResourcesResult> {
-    const query = month ? `?month=${encodeURIComponent(month)}` : "";
-    return request<ResourcesResult>(`/api/resources${query}`);
+/** 资源视图固定统计本月，不提供月份参数。 */
+export function listResources(): Promise<ResourcesResult> {
+    return request<ResourcesResult>("/api/resources");
 }
 
 export function listPersonTasks(id: string): Promise<{ person: { id: string; name: string }; items: ResourceTask[] }> {
