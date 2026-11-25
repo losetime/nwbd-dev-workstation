@@ -170,36 +170,28 @@ onMounted(() => {
             </div>
         </div>
 
-        <div class="mt-4 flex items-baseline gap-2">
-            <p class="text-[10.5px] font-medium tracking-[0.08em] text-ink-faint uppercase">考核</p>
-            <span class="text-[11px] text-ink-faint">{{ summary.month }}</span>
-        </div>
-        <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="shell-card px-4 py-3">
                 <p class="text-[11px] text-ink-faint">平均完成率</p>
                 <p class="mt-1 font-display text-[26px] leading-none text-ink">
                     {{ summary.avg_completion === null ? "—" : `${summary.avg_completion}%` }}
                 </p>
-                <p class="mt-1 text-[10.5px] text-ink-faint">基于 {{ summary.completion_people }} 人</p>
             </div>
             <div class="shell-card px-4 py-3">
                 <p class="text-[11px] text-ink-faint">平均饱和度</p>
                 <p class="mt-1 font-display text-[26px] leading-none text-ink">{{ summary.avg_saturation }}%</p>
-                <p class="mt-1 text-[10.5px] text-ink-faint">含 0 工时 {{ summary.zero_hours }} 人</p>
             </div>
             <div class="shell-card px-4 py-3">
                 <p class="text-[11px] text-ink-faint">超载人员（&gt;100%）</p>
                 <p class="mt-1 font-display text-[26px] leading-none" :class="summary.overload ? 'text-accent' : 'text-ink'">
                     {{ summary.overload }}
                 </p>
-                <p class="mt-1 text-[10.5px] text-ink-faint">饱和度超过 100%</p>
             </div>
             <div class="shell-card px-4 py-3">
                 <p class="text-[11px] text-ink-faint">低负荷人员（&lt;50%）</p>
                 <p class="mt-1 font-display text-[26px] leading-none" :class="summary.low_load ? 'text-amber-700' : 'text-ink'">
                     {{ summary.low_load }}
                 </p>
-                <p class="mt-1 text-[10.5px] text-ink-faint">含 0% 工时人员</p>
             </div>
         </div>
 
@@ -361,8 +353,8 @@ onMounted(() => {
                 <section>
                     <h4 class="text-[12.5px] font-medium text-ink">四张考核卡片</h4>
                     <ul class="mt-1 list-disc space-y-1 pl-4">
-                        <li>平均完成率：只对当月有完成任务的人求平均，副标题显示参与平均的人数。</li>
-                        <li>平均饱和度：对全部可见人员求平均，0 工时也计入，副标题显示 0 工时人数。</li>
+                        <li>平均完成率：只对当月有完成任务的人求平均。</li>
+                        <li>平均饱和度：对全部可见人员求平均，0 工时也计入。</li>
                         <li>超载人员：饱和度大于 100% 的人数。</li>
                         <li>低负荷人员：饱和度小于 50% 的人数，0% 也算低负荷。</li>
                     </ul>
