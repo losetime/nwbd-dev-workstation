@@ -348,6 +348,9 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 
 	a.store.AddTaskEvent(r.Context(), task.ID, "artifact",
 		"上传产出："+art.Name+" → "+art.Folder, user.ID, user.Name, "info", task.AttemptCount)
+	a.emitEvent(r, "task.artifact_uploaded", "task", task.ID, task.ProjectID, map[string]any{
+		"name": art.Name, "folder": art.Folder, "size": art.SizeBytes, "plan": false,
+	})
 	writeOK(w, artifactsView([]store.TaskArtifact{*art})[0])
 }
 
@@ -565,6 +568,9 @@ func (a *API) saveTaskTimesheet(w http.ResponseWriter, r *http.Request) {
 	}
 	a.store.AddTaskEvent(r.Context(), task.ID, "timesheet",
 		fmt.Sprintf("确认工时 %.1f 小时（%d 天）", total, len(items)), user.ID, user.Name, "info", task.AttemptCount)
+	a.emitEvent(r, "timesheet.saved", "task", task.ID, task.ProjectID, map[string]any{
+		"total": total, "days": len(items), "owner_id": user.ID,
+	})
 	writeOK(w, map[string]any{"total": total, "days": len(items), "rate": rate})
 }
 

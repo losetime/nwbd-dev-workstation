@@ -16,6 +16,7 @@ const ChangeList = () => import("@/views/changes/ChangeList.vue");
 const AdminHome = () => import("@/views/admin/AdminHome.vue");
 const Users = () => import("@/views/admin/Users.vue");
 const TaskTypes = () => import("@/views/admin/TaskTypes.vue");
+const AgentCenter = () => import("@/views/admin/AgentCenter.vue");
 const Account = () => import("@/views/account/Account.vue");
 const Login = () => import("@/views/login/Login.vue");
 
@@ -38,7 +39,8 @@ export const router = createRouter({
             meta: { title: "系统管理", perm: "sysadmin" },
             children: [
                 { path: "users", name: "users", component: Users, meta: { title: "人员管理", perm: "sysadmin" } },
-                { path: "task-types", name: "task-types", component: TaskTypes, meta: { title: "智能体管理", perm: "sysadmin" } },
+                { path: "agents", name: "agents", component: AgentCenter, meta: { title: "智能体中心", perm: "sysadmin" } },
+                { path: "task-types", name: "task-types", component: TaskTypes, meta: { title: "任务类型", perm: "sysadmin" } },
             ],
         },
         { path: "/account", name: "account", component: Account, meta: { title: "用户信息" } },

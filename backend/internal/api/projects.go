@@ -132,6 +132,9 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	a.writeAudit(r, "project.create", "project", project.ID, map[string]any{
 		"name": project.Name, "code": project.Code, "type": project.Type,
 	})
+	a.emitEvent(r, "project.created", "project", project.ID, project.ID, map[string]any{
+		"code": project.Code, "name": project.Name, "type": project.Type, "source": project.Source,
+	})
 	writeOK(w, projectView(project))
 }
 

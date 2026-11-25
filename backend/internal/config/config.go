@@ -61,6 +61,10 @@ type Config struct {
 	SkillsBase    string
 	SkillsToken   string
 	SkillsTimeout time.Duration
+
+	// 智能体 worker：事件消费与提议（M0 只记录，不改项目状态）
+	AgentEnabled         bool
+	AgentIntervalSeconds int
 }
 
 // Load 读取并校验配置。缺关键项时返回错误，让容器直接退出而不是带病运行。
@@ -104,6 +108,9 @@ func Load() (Config, error) {
 		SkillsBase:    strings.TrimRight(env("NWBD_WS_SKILLS_BASE", "http://8.160.178.247:18138"), "/"),
 		SkillsToken:   env("NWBD_WS_SKILLS_TOKEN", ""),
 		SkillsTimeout: time.Duration(envInt("NWBD_WS_SKILLS_TIMEOUT_SECONDS", 25)) * time.Second,
+
+		AgentEnabled:         envBool("NWBD_WS_AGENT_ENABLED", false),
+		AgentIntervalSeconds: envInt("NWBD_WS_AGENT_INTERVAL_SECONDS", 5),
 	}
 
 	for _, origin := range strings.Split(env("NWBD_WS_CORS_ORIGINS", ""), ",") {

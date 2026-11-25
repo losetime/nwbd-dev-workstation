@@ -243,6 +243,15 @@ func (a *API) updateMyTaskStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	a.store.AddTaskEvent(r.Context(), task.ID, "status",
 		"状态 "+task.Status+" → "+payload.Status, user.ID, user.Name, "info", task.AttemptCount)
+	eventType := "task.status_changed"
+	if payload.Status == "已完成" {
+		eventType = "task.completed"
+	}
+	a.emitEvent(r, eventType, "task", task.ID, task.ProjectID, map[string]any{
+		"name": task.Name, "stage": task.Stage, "owner_id": task.OwnerID,
+		"task_type": task.TaskType, "task_type_code": task.TaskTypeCode,
+		"from": task.Status, "to": payload.Status,
+	})
 	writeOK(w, map[string]any{"ok": true})
 }
 
@@ -340,6 +349,11 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 				fmt.Sprintf("已按策划书填充阶段计划与预算（阶段 %d 项）", n), "", "system", "info", task.AttemptCount)
 		}
 	}
+	a.emitEvent(r, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
+		"name": task.Name, "stage": task.Stage, "owner_id": task.OwnerID,
+		"task_type": task.TaskType, "task_type_code": task.TaskTypeCode,
+		"summary": payload.Summary,
+	})
 	writeOK(w, map[string]any{"ok": true})
 }
 

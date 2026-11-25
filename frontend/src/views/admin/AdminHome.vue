@@ -1,12 +1,13 @@
 <script setup lang="ts">
-/** 系统管理：人员管理与智能体管理（任务类型）两个页签。 */
+/** 系统管理：人员、智能体中心（身份/流程/事件/提议）与任务类型。 */
 import { RouterLink, RouterView, useRoute } from "vue-router";
 
 const route = useRoute();
 
 const tabs = [
     { label: "人员管理", to: "/admin/users" },
-    { label: "智能体管理", to: "/admin/task-types" },
+    { label: "智能体中心", to: "/admin/agents" },
+    { label: "任务类型", to: "/admin/task-types" },
 ];
 
 function active(to: string): boolean {

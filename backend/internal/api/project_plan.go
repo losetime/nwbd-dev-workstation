@@ -120,6 +120,9 @@ func (a *API) uploadPlanArtifact(
 		eventText += " → " + folder
 	}
 	a.store.AddTaskEvent(r.Context(), task.ID, "artifact", eventText, user.ID, user.Name, "info", task.AttemptCount)
+	a.emitEvent(r, "task.artifact_uploaded", "task", task.ID, task.ProjectID, map[string]any{
+		"name": name, "folder": artifactFolder, "size": len(data), "plan": true,
+	})
 
 	// 任务已完成后再补传：直接按新版本回填项目
 	if task.Status == "已完成" {

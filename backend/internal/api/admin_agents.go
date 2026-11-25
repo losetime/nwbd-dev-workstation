@@ -1,0 +1,189 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"nwbd-dev-workstation/internal/store"
+)
+
+// GET /api/admin/agents 智能体列表。
+func (a *API) listAgents(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
+		return
+	}
+	agents, err := a.store.ListAgents(r.Context())
+	if err != nil {
+		a.fail(w, "读取智能体失败", err)
+		return
+	}
+	items := make([]map[string]any, 0, len(agents))
+	for _, agent := range agents {
+		items = append(items, agentView(agent))
+	}
+	writeOK(w, map[string]any{"items": items})
+}
+
+// PATCH /api/admin/agents/{id} 启用/停用智能体。
+func (a *API) updateAgentStatus(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
+		return
+	}
+	var payload struct {
+		Status string `json:"status"`
+	}
+	if err := decodeJSON(r, &payload); err != nil || (payload.Status != "启用" && payload.Status != "停用") {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_STATUS", "状态只能是 启用 / 停用", nil)
+		return
+	}
+	if err := a.store.SetActorStatus(r.Context(), r.PathValue("id"), payload.Status); err != nil {
+		a.fail(w, "更新智能体状态失败", err)
+		return
+	}
+	writeOK(w, map[string]any{"ok": true})
+}
+
+// GET /api/admin/playbooks 流程定义（含阶段）。
+func (a *API) listPlaybooks(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
+		return
+	}
+	books, err := a.store.ListPlaybooks(r.Context())
+	if err != nil {
+		a.fail(w, "读取流程定义失败", err)
+		return
+	}
+	items := make([]map[string]any, 0, len(books))
+	for _, book := range books {
+		items = append(items, playbookView(book))
+	}
+	writeOK(w, map[string]any{"items": items})
+}
+
+// GET /api/admin/events 最近领域事件。
+func (a *API) listDomainEvents(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	events, err := a.store.ListEvents(r.Context(), limit)
+	if err != nil {
+		a.fail(w, "读取领域事件失败", err)
+		return
+	}
+	summary, err := a.store.GetEventSummary(r.Context())
+	if err != nil {
+		a.fail(w, "读取事件统计失败", err)
+		return
+	}
+	items := make([]map[string]any, 0, len(events))
+	for _, event := range events {
+		items = append(items, eventView(event))
+	}
+	writeOK(w, map[string]any{
+		"items": items,
+		"summary": map[string]any{
+			"total": summary.Total, "pending": summary.Pending, "today": summary.Today,
+		},
+	})
+}
+
+// GET /api/admin/decisions 智能体提议。
+func (a *API) listDecisions(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	items, err := a.store.ListDecisions(r.Context(), status, limit)
+	if err != nil {
+		a.fail(w, "读取提议失败", err)
+		return
+	}
+	out := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		out = append(out, decisionView(item))
+	}
+	writeOK(w, map[string]any{"items": out})
+}
+
+// PATCH /api/admin/decisions/{id} 批准/拒绝提议（M0 只记录决定，不执行动作）。
+func (a *API) decideProposal(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.requirePerm(w, r, "sysadmin")
+	if !ok {
+		return
+	}
+	var payload struct {
+		Status string `json:"status"`
+	}
+	if err := decodeJSON(r, &payload); err != nil || (payload.Status != "已批准" && payload.Status != "已拒绝") {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_STATUS", "只能批准或拒绝", nil)
+		return
+	}
+	changed, err := a.store.SetDecisionStatus(r.Context(), r.PathValue("id"), payload.Status, user.ID)
+	if err != nil {
+		a.fail(w, "更新提议失败", err)
+		return
+	}
+	if !changed {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "提议不存在或已处理", nil)
+		return
+	}
+	writeOK(w, map[string]any{"ok": true})
+}
+
+// ---------- 视图 ----------
+
+func agentView(a store.Actor) map[string]any {
+	return map[string]any{
+		"id": a.ID, "kind": a.Kind, "name": a.Name, "status": a.Status,
+		"role": a.Role, "capabilities": a.Capabilities,
+		"model_provider": a.ModelProvider, "model_name": a.ModelName,
+		"concurrency": a.Concurrency, "created_at": a.CreatedAt,
+	}
+}
+
+func playbookView(p store.Playbook) map[string]any {
+	stages := make([]map[string]any, 0, len(p.Stages))
+	for _, stage := range p.Stages {
+		stages = append(stages, map[string]any{
+			"key": stage.Key, "name": stage.Name, "sort_order": stage.SortOrder,
+		})
+	}
+	return map[string]any{
+		"id": p.ID, "project_type": p.ProjectType, "version": p.Version,
+		"status": p.Status, "gate_policy": rawJSON(p.GatePolicy), "stages": stages,
+	}
+}
+
+func eventView(e store.Event) map[string]any {
+	return map[string]any{
+		"id": e.ID, "type": e.Type, "aggregate_type": e.AggregateType,
+		"aggregate_id": e.AggregateID, "project_id": e.ProjectID,
+		"actor_type": e.ActorType, "actor_id": e.ActorID,
+		"payload": rawJSON(e.Payload), "occurred_at": e.OccurredAt,
+		"processed_at": e.ProcessedAt, "attempts": e.Attempts, "last_error": e.LastError,
+	}
+}
+
+func decisionView(d store.Decision) map[string]any {
+	return map[string]any{
+		"id": d.ID, "agent_id": d.AgentID, "agent_name": d.AgentName,
+		"event_id": d.EventID, "project_id": d.ProjectID, "project_name": d.ProjectName,
+		"action": d.Action, "target_type": d.TargetType, "target_id": d.TargetID,
+		"title": d.Title, "reason": d.Reason, "evidence": rawJSON(d.Evidence),
+		"payload": rawJSON(d.Payload), "status": d.Status, "risk_level": d.RiskLevel,
+		"proposed_at": d.ProposedAt, "decided_by": d.DecidedBy,
+		"decided_at": d.DecidedAt, "executed_at": d.ExecutedAt, "error": d.Error,
+	}
+}
+
+// rawJSON 把数据库里的 jsonb 原样带回前端；不合法时给空对象。
+func rawJSON(raw []byte) json.RawMessage {
+	if len(raw) == 0 || !json.Valid(raw) {
+		return json.RawMessage("{}")
+	}
+	return json.RawMessage(raw)
+}

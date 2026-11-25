@@ -22,6 +22,7 @@
 nwbd-dev-workstation/
 ├─ backend/                  Go 1.24（标准库 HTTP + pgx）
 │  ├─ cmd/api/main.go        配置 → 迁移 → 登录 / 同步 → HTTP
+│  ├─ cmd/worker/main.go     智能体事件消费者（M0 只提议，不改项目状态）
 │  └─ internal/
 │     ├─ domain/             业务枚举、阶段模板、职位→岗位映射、权限默认值
 │     ├─ metrics/            全部计算口径（含单测）
@@ -101,6 +102,27 @@ docker compose -f docker-compose.prod.yml up -d
 - 钉钉审批事件流只能有一个消费者：本地与线上不能同时启动 consumer；
 - 换域名时只改 Caddyfile 与 `PUBLIC_BASE_URL` / `LOGIN_REDIRECT`，不用重新构建镜像。
 
+## 2.2 智能体底座（M0）
+
+平台内置智能体的地基，当前只做「感知 → 记录 → 可解释」，不自动改项目状态：
+
+- **actor**：人 / 智能体 / 系统统一身份；人的 ID 与 `app_user` 保持一致，内置三个智能体（流程管家、周报执行者、复核者）。
+- **playbook**：项目类型 → 阶段 → 门禁策略，版本化；当前导入现有阶段模板，任务模板留待 M1。
+- **domain_event**：关键动作写 append-only 事件（项目创建/状态、任务创建/状态/完成、产出上传、里程碑、工时、审批）。
+- **decision**：智能体的提议与决定；M0 的提议只记录，批准也不执行。
+- **worker**：独立容器消费事件，不碰钉钉；用 `FOR UPDATE SKIP LOCKED` 领事件，`event_consumer` 保证同一事件只处理一次。
+
+配置：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `NWBD_WS_AGENT_ENABLED` | `false` | worker 总开关；本地 compose 默认 `true` |
+| `NWBD_WS_AGENT_INTERVAL_SECONDS` | `5` | 轮询间隔 |
+
+页面：系统管理 → 智能体中心（智能体 / 流程 / 事件 / 提议）。
+
+M0 的演示规则：项目策划任务完成 → 写入 `task.completed` → worker 生成一条提议「开启需求分析阶段并生成需求任务」，项目数据不变。
+
 ## 3. 关键配置
 
 ```dotenv
@@ -175,6 +197,12 @@ http://127.0.0.1:8090/login
 | POST | `/api/projects` | 新建项目 |
 | GET | `/api/projects/{id}` | 项目详情 |
 | GET | `/api/projects/{id}/plan/file` | 下载项目策划书（平台自建项目也能下） |
+| GET | `/api/admin/agents` | 智能体列表 |
+| PATCH | `/api/admin/agents/{id}` | 启用 / 停用智能体 |
+| GET | `/api/admin/playbooks` | 流程定义（阶段 + 门禁策略） |
+| GET | `/api/admin/events` | 领域事件（含待处理统计） |
+| GET | `/api/admin/decisions` | 智能体提议 |
+| PATCH | `/api/admin/decisions/{id}` | 批准 / 拒绝提议（M0 只记录） |
 | PATCH | `/api/projects/{id}` | 编辑项目信息 |
 | PATCH | `/api/projects/{id}/status` | 改项目状态 |
 | PATCH | `/api/projects/{id}/risk-flag` | 标记风险标识 |

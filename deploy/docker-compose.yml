@@ -105,6 +105,30 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  worker:
+    image: nwbd-dev-workstation-api:latest
+    container_name: nwbd-ws-worker
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/worker"]
+    healthcheck:
+      disable: true
+    environment:
+      NWBD_WS_ENVIRONMENT: ${NWBD_WS_ENVIRONMENT:-local}
+      NWBD_WS_LOG_LEVEL: ${NWBD_WS_LOG_LEVEL:-INFO}
+      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-dev_workstation}
+      NWBD_WS_AGENT_ENABLED: ${AGENT_ENABLED:-true}
+      NWBD_WS_AGENT_INTERVAL_SECONDS: ${AGENT_INTERVAL_SECONDS:-5}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - nwbd-dev-workstation-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   web:
     build:
       context: ../frontend

@@ -159,6 +159,15 @@ func handleTaskApproval(
 			return dingevent.NewLaterResponse()
 		}
 		_ = st.AddTaskEvent(ctx, task.ID, "approval", "钉钉审批："+status, "", "system", "info", task.AttemptCount)
+		payload, _ := json.Marshal(map[string]any{
+			"task_id": task.ID, "status": status, "approval_instance_id": instanceID,
+		})
+		if err := st.EmitEvent(ctx, store.EventInput{
+			Type: "approval.status_changed", AggregateType: "task", AggregateID: task.ID,
+			ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
+		}); err != nil {
+			log.Warn("写入审批状态事件失败", "task", task.ID, "error", err)
+		}
 		log.Info("审批状态已更新", "task", task.ID, "status", status, "instance", instanceID)
 	}
 	return dingevent.NewSuccessResponse()

@@ -73,6 +73,14 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("PATCH /api/users/{id}", a.updateUser)
 	mux.HandleFunc("POST /api/users/sync", a.syncUsers)
 
+	// 智能体中心（M0）：身份、流程、事件、提议
+	mux.HandleFunc("GET /api/admin/agents", a.listAgents)
+	mux.HandleFunc("PATCH /api/admin/agents/{id}", a.updateAgentStatus)
+	mux.HandleFunc("GET /api/admin/playbooks", a.listPlaybooks)
+	mux.HandleFunc("GET /api/admin/events", a.listDomainEvents)
+	mux.HandleFunc("GET /api/admin/decisions", a.listDecisions)
+	mux.HandleFunc("PATCH /api/admin/decisions/{id}", a.decideProposal)
+
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)
 	mux.HandleFunc("GET /api/projects/{id}", a.getProject)

@@ -135,6 +135,15 @@ func createProjectIfAbsent(
 		return err
 	}
 	log.Info(trigger+"，已自动创建项目", "project", project.ID, "code", code, "name", name)
+	payload, _ := json.Marshal(map[string]any{
+		"code": code, "name": name, "type": "合同实施项目", "source": "钉钉审批", "trigger": trigger,
+	})
+	if err := st.EmitEvent(ctx, store.EventInput{
+		Type: "project.created", AggregateType: "project", AggregateID: project.ID,
+		ProjectID: project.ID, ActorType: "system", Payload: payload,
+	}); err != nil {
+		log.Warn("写入项目创建事件失败", "project", project.ID, "error", err)
+	}
 	if n, err := st.CreatePlanTodos(ctx, project.ID, project.Name); err != nil {
 		log.Warn("生成项目策划待办失败", "project", project.ID, "error", err)
 	} else if n > 0 {

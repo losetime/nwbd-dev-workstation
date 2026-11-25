@@ -114,12 +114,20 @@ func (a *API) updateProjectStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_STATUS", "项目状态取值不合法", nil)
 		return
 	}
+	before, _ := a.store.GetProject(r.Context(), id)
 	if err := a.store.UpdateProjectStatus(r.Context(), id, payload.Status); err != nil {
 		a.fail(w, "更新项目状态失败", err)
 		return
 	}
+	fromStatus := ""
+	if before != nil {
+		fromStatus = before.Status
+	}
 	a.writeAudit(r, "project.status", "project", id, map[string]any{"status": payload.Status, "actor": user.Name})
 	project, _ := a.store.GetProject(r.Context(), id)
+	a.emitEvent(r, "project.status_changed", "project", id, id, map[string]any{
+		"from": fromStatus, "to": payload.Status, "name": project.Name,
+	})
 	writeOK(w, projectView(project))
 }
 
@@ -243,6 +251,7 @@ func (a *API) saveMilestonePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.writeAudit(r, "milestone.plan", "project", projectID, map[string]any{"updated": updated, "actor": user.Name})
+	a.emitEvent(r, "milestone.plan_saved", "project", projectID, projectID, map[string]any{"updated": updated})
 	writeOK(w, map[string]any{"updated": updated})
 }
 
@@ -316,6 +325,12 @@ func (a *API) updateMilestone(w http.ResponseWriter, r *http.Request) {
 	}
 	a.writeAudit(r, "milestone.update", "project", projectID, map[string]any{"milestone": r.PathValue("milestoneID")})
 	project, _ := a.store.GetProject(r.Context(), projectID)
+	a.emitEvent(r, "milestone.updated", "project", projectID, projectID, map[string]any{
+		"milestone_id": r.PathValue("milestoneID"),
+		"status":       in.Status,
+		"actual_done":  in.ActualDone,
+		"plan_due":     in.PlanDue,
+	})
 	writeOK(w, projectView(project))
 }
 
@@ -535,6 +550,11 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		"project": projectID, "name": payload.Name, "task_type": taskType.Name,
 		"task_type_code": taskType.Code, "archive_folder": taskType.ArchiveFolder, "approval": instanceID,
 	})
+	a.emitEvent(r, "task.created", "task", id, projectID, map[string]any{
+		"name": payload.Name, "task_type": taskType.Name, "task_type_code": taskType.Code,
+		"stage": payload.Stage, "owner_id": payload.OwnerID, "owner_name": owner.Name,
+		"plan_start": start, "plan_due": due, "approval": instanceID,
+	})
 	writeOK(w, map[string]any{"id": id, "approval_instance_id": instanceID})
 }
 
@@ -573,6 +593,14 @@ func (a *API) updateTaskStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.writeAudit(r, "task.status", "task", task.ID, map[string]any{"status": payload.Status})
+	eventType := "task.status_changed"
+	if payload.Status == "已完成" {
+		eventType = "task.completed"
+	}
+	a.emitEvent(r, eventType, "task", task.ID, task.ProjectID, map[string]any{
+		"name": task.Name, "stage": task.Stage, "owner_id": task.OwnerID,
+		"from": task.Status, "to": payload.Status,
+	})
 	writeOK(w, map[string]any{"ok": true})
 }
 
