@@ -11,16 +11,17 @@ const router = useRouter();
 const loading = ref(true);
 const error = ref("");
 const items = ref<TodoItem[]>([]);
-const counts = ref<TodoCounts>({ task: 0, issue: 0, risk: 0, approval: 0, project_plan: 0, total: 0 });
+const counts = ref<TodoCounts>({ task: 0, issue: 0, risk: 0, approval: 0, notice: 0, total: 0 });
 const filter = ref<"all" | TodoType>("all");
 const marking = ref("");
 
+/** 通知紧跟「全部」，其余按业务顺序。 */
 const TYPES: { key: TodoType; label: string }[] = [
+    { key: "notice", label: "通知" },
     { key: "task", label: "任务" },
     { key: "issue", label: "困难" },
     { key: "risk", label: "风险" },
     { key: "approval", label: "审批" },
-    { key: "project_plan", label: "项目策划" },
 ];
 
 const groups = computed(() =>
@@ -51,6 +52,12 @@ async function load(): Promise<void> {
     }
 }
 
+/** 有没有可跳转的目标：纯文本通知不跳。 */
+function hasTarget(item: TodoItem): boolean {
+    if (item.type === "notice") return !!item.project_id;
+    return true;
+}
+
 function open(item: TodoItem): void {
     if (item.type === "task") {
         void router.push(`/tasks/${item.id}`);
@@ -58,7 +65,7 @@ function open(item: TodoItem): void {
         void router.push("/help");
     } else if (item.type === "risk") {
         void router.push("/risks");
-    } else if (item.type === "project_plan") {
+    } else if (item.type === "notice") {
         if (item.project_id) void router.push(`/projects/${item.project_id}`);
     } else {
         void router.push(item.kind === "change" ? "/changes" : `/tasks/${item.id}`);
@@ -91,8 +98,9 @@ function metaLine(item: TodoItem): string {
     if (item.type === "risk") {
         return `${item.level}级 · ${item.status} · 目标 ${fmtDate(item.target_date) || "—"}`;
     }
-    if (item.type === "project_plan") {
-        return `创建项目策划任务 · 生成 ${fmtDate(item.created_at) || "—"}`;
+    if (item.type === "notice") {
+        const what = item.kind === "project_plan" ? "创建项目策划任务" : "系统通知";
+        return `${what} · 生成 ${fmtDate(item.created_at) || "—"}`;
     }
     return `${item.kind === "change" ? "变更审批" : "任务审批"} · 申请 ${fmtDate(item.applied_on) || "—"}`;
 }
@@ -108,7 +116,7 @@ onMounted(() => {
             <div>
                 <h1 class="font-display text-[26px] leading-tight tracking-tight text-ink">我的待办</h1>
                 <p class="mt-1 text-[11.5px] text-ink-faint">
-                    我负责的任务、待我处理的困难、我负责的风险，以及我发起且还在审批中的单据。
+                    我负责的任务、待我处理的困难、我负责的风险、我发起且还在审批中的单据，以及系统通知。
                 </p>
             </div>
             <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="load">刷新</button>
@@ -158,8 +166,9 @@ onMounted(() => {
                     <li
                         v-for="item in g.items"
                         :key="`${item.type}-${item.id}`"
-                        class="cursor-pointer px-5 py-3 text-[12.5px] transition-colors hover:bg-paper"
-                        @click="open(item)"
+                        class="px-5 py-3 text-[12.5px] transition-colors"
+                        :class="hasTarget(item) ? 'cursor-pointer hover:bg-paper' : ''"
+                        @click="hasTarget(item) && open(item)"
                     >
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="min-w-0 flex-1 truncate text-ink">{{ item.title }}</span>
@@ -171,10 +180,11 @@ onMounted(() => {
                         <div class="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px] text-ink-faint">
                             <span>{{ typeLabel(item.type) }}</span>
                             <span>{{ metaLine(item) }}</span>
-                            <span class="ml-auto">查看 →</span>
+                            <span v-if="hasTarget(item)" class="ml-auto">查看 →</span>
                             <button
-                                v-if="item.type === 'project_plan'"
+                                v-if="item.type === 'notice'"
                                 class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
+                                :class="hasTarget(item) ? '' : 'ml-auto'"
                                 type="button"
                                 :disabled="marking === item.id"
                                 @click.stop="markDone(item)"

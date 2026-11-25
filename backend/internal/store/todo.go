@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// SystemTodo 是系统生成的待办（目前只有「创建项目策划任务」）。
+// SystemTodo 是系统生成的待办（kind 表示具体事项，待办页统一归到「通知」）。
 type SystemTodo struct {
 	ID          string
 	UserID      string

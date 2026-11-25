@@ -1,7 +1,7 @@
-/** 我的待办：任务 / 困难 / 风险 / 审批中的只读聚合。 */
+/** 我的待办：任务 / 困难 / 风险 / 审批中 / 通知的只读聚合。 */
 import { request } from "@/@api/http";
 
-export type TodoType = "task" | "issue" | "risk" | "approval" | "project_plan";
+export type TodoType = "task" | "issue" | "risk" | "approval" | "notice";
 
 export interface TodoItem {
     type: TodoType;
@@ -33,7 +33,7 @@ export interface TodoCounts {
     issue: number;
     risk: number;
     approval: number;
-    project_plan: number;
+    notice: number;
     total: number;
 }
 

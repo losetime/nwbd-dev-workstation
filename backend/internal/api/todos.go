@@ -16,7 +16,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	items := make([]map[string]any, 0, 32)
-	counts := map[string]int{"task": 0, "issue": 0, "risk": 0, "approval": 0, "project_plan": 0, "total": 0}
+	counts := map[string]int{"task": 0, "issue": 0, "risk": 0, "approval": 0, "notice": 0, "total": 0}
 	now := time.Now()
 
 	// 1) 我的任务：我负责且未完成
@@ -113,7 +113,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		counts["approval"]++
 	}
 
-	// 5) 系统待办：目前是「为项目创建项目策划任务」
+	// 5) 系统待办：统一归到「通知」，kind 表示具体事项（目前是 project_plan）
 	systemTodos, err := a.store.ListSystemTodos(ctx, user.ID)
 	if err != nil {
 		a.fail(w, "读取系统待办失败", err)
@@ -122,14 +122,14 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 	for i := range systemTodos {
 		todo := &systemTodos[i]
 		items = append(items, map[string]any{
-			"type": "project_plan", "id": todo.ID, "kind": todo.Kind, "title": todo.Title,
+			"type": "notice", "id": todo.ID, "kind": todo.Kind, "title": todo.Title,
 			"project_id": todo.ProjectID, "project_name": todo.ProjectName,
 			"status": todo.Status, "created_at": todo.CreatedAt,
 		})
-		counts["project_plan"]++
+		counts["notice"]++
 	}
 
-	counts["total"] = counts["task"] + counts["issue"] + counts["risk"] + counts["approval"] + counts["project_plan"]
+	counts["total"] = counts["task"] + counts["issue"] + counts["risk"] + counts["approval"] + counts["notice"]
 	if r.URL.Query().Get("count") == "1" {
 		writeOK(w, map[string]any{"counts": counts})
 		return
