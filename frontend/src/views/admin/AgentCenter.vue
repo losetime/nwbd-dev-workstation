@@ -137,6 +137,21 @@ function policyStages(book: PlaybookItem, key: string): string {
     return Array.isArray(value) && value.length ? value.join("、") : "无";
 }
 
+interface DraftTask {
+    name: string;
+    task_type_code?: string;
+    estimate_hours?: number;
+}
+
+/** 提议里附带的待生成任务（批准前预览）。 */
+function draftTasks(item: DecisionItem): DraftTask[] {
+    const raw = item.payload?.tasks;
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .filter((t): t is DraftTask => !!t && typeof t === "object" && typeof (t as DraftTask).name === "string")
+        .slice(0, 12);
+}
+
 onMounted(() => {
     void load();
 });
@@ -148,7 +163,7 @@ onMounted(() => {
             <div>
                 <h1 class="font-display text-[24px] leading-tight tracking-tight text-ink">智能体中心</h1>
                 <p class="mt-1 text-[11.5px] text-ink-faint">
-                    平台内置智能体的身份、流程定义、领域事件与提议记录。当前只提议，不改项目状态。
+                    平台内置智能体的身份、流程定义、领域事件与提议记录。提议批准后由 worker 开启阶段并按 playbook 生成任务。
                 </p>
             </div>
             <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="load">刷新</button>
@@ -320,7 +335,7 @@ onMounted(() => {
             <!-- 提议 -->
             <div v-else class="mt-4">
                 <p class="text-[11px] text-ink-faint">
-                    M0 阶段提议只记录决定，不执行动作；执行能力在 M1 起接入。
+                    批准后会开启阶段并按 playbook 生成任务，由后台 worker 执行；执行结果在这里更新，项目页可看到新任务。
                 </p>
                 <div class="mt-2 shell-card overflow-x-auto">
                     <table class="w-full min-w-[980px] text-[12px]">
@@ -341,6 +356,15 @@ onMounted(() => {
                                 <td class="px-4 py-2">
                                     <p class="text-ink">{{ item.title }}</p>
                                     <p class="mt-0.5 text-[11px] text-ink-faint">{{ item.reason }}</p>
+                                    <ul v-if="draftTasks(item).length" class="mt-1 flex flex-wrap gap-1.5">
+                                        <li
+                                            v-for="task in draftTasks(item)"
+                                            :key="task.name"
+                                            class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft"
+                                        >
+                                            {{ task.name }}<template v-if="task.estimate_hours"> · {{ task.estimate_hours }}h</template>
+                                        </li>
+                                    </ul>
                                 </td>
                                 <td class="px-4 py-2 text-ink-soft">{{ item.project_name || "—" }}</td>
                                 <td class="px-4 py-2 text-ink-soft">{{ item.agent_name }}</td>
@@ -349,16 +373,18 @@ onMounted(() => {
                                 </td>
                                 <td class="px-4 py-2">
                                     <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(item.status)">{{ item.status }}</span>
+                                    <span v-if="item.status === '已批准' && !item.executed_at" class="ml-1 text-[10px] text-ink-faint">执行中…</span>
                                 </td>
                                 <td class="px-4 py-2">
                                     <div v-if="item.status === '提议'" class="flex gap-1.5">
                                         <button class="btn-quiet !px-2 !py-0.5 text-[11px]" type="button" :disabled="acting === item.id" @click="decide(item, '已批准')">
-                                            批准
+                                            批准并执行
                                         </button>
                                         <button class="btn-quiet !px-2 !py-0.5 text-[11px] !text-accent" type="button" :disabled="acting === item.id" @click="decide(item, '已拒绝')">
                                             拒绝
                                         </button>
                                     </div>
+                                    <span v-else-if="item.status === '失败'" class="text-[11px] text-accent">{{ item.error || "执行失败" }}</span>
                                     <span v-else class="text-ink-faint">—</span>
                                 </td>
                             </tr>

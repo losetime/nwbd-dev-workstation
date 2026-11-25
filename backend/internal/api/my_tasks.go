@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -182,7 +183,7 @@ func (a *API) getMyTask(w http.ResponseWriter, r *http.Request) {
 		"events":       events,
 		"artifacts":    artifactsView(artifacts),
 		"subtasks":     subtasks,
-		"can_edit":     a.canEditTask(user, task),
+		"can_edit":     a.canEditTask(r.Context(), user, task),
 		"can_operate":  task.OwnerID == user.ID,
 		"is_owner":     task.OwnerID == user.ID,
 		"creator_name": task.CreatorName,
@@ -199,12 +200,17 @@ func (a *API) canViewTask(r *http.Request, user *store.Person, task *store.Board
 	return a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID)
 }
 
-// canEditTask 只有任务下发人可以编辑内容；历史旧数据没有下发人时由部门经理兜底。
-func (a *API) canEditTask(user *store.Person, task *store.BoardTask) bool {
-	if task.CreatedBy == "" {
-		return isBoss(user)
+// canEditTask 任务下发人、部门经理（旧数据兜底）或本项目项目经理可以编辑内容。
+// 智能体按提议生成的任务下发人是批准人，项目经理需要能接手调整负责人和计划。
+func (a *API) canEditTask(ctx context.Context, user *store.Person, task *store.BoardTask) bool {
+	if task.CreatedBy == user.ID {
+		return true
 	}
-	return task.CreatedBy == user.ID
+	if task.CreatedBy == "" && isBoss(user) {
+		return true
+	}
+	manager, err := a.store.IsProjectManager(ctx, task.ProjectID, user.ID)
+	return err == nil && manager
 }
 
 // PATCH /api/my/tasks/{id}/status
@@ -368,8 +374,8 @@ func (a *API) updateMyTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
-	if !a.canEditTask(user, task) {
-		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务下发人可以编辑任务内容", nil)
+	if !a.canEditTask(r.Context(), user, task) {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务下发人或项目经理可以编辑任务内容", nil)
 		return
 	}
 

@@ -131,3 +131,33 @@ func (s *Store) SetDecisionStatus(ctx context.Context, id, status, actorID strin
 	}
 	return tag.RowsAffected() > 0, nil
 }
+
+// GetDecision 按 ID 取一条提议。
+func (s *Store) GetDecision(ctx context.Context, id string) (*Decision, error) {
+	row := s.pool.QueryRow(ctx, `SELECT `+decisionColumns+`
+		FROM decision d
+		LEFT JOIN actor a ON a.id = d.agent_id
+		LEFT JOIN project p ON p.id = d.project_id
+		WHERE d.id = $1`, id)
+	d, err := scanDecision(row)
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// MarkDecisionExecuted 标记提议已执行。
+func (s *Store) MarkDecisionExecuted(ctx context.Context, id string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE decision SET status = '已执行', executed_at = now(), error = ''
+		WHERE id = $1`, id)
+	return err
+}
+
+// MarkDecisionFailed 标记提议执行失败。
+func (s *Store) MarkDecisionFailed(ctx context.Context, id, message string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE decision SET status = '失败', error = $2
+		WHERE id = $1`, id, truncateText(message, 500))
+	return err
+}

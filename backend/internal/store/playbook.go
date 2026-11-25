@@ -98,3 +98,40 @@ func (s *Store) PlaybookForProjectType(ctx context.Context, projectType string) 
 	p.Stages = stages
 	return &p, nil
 }
+
+// PlaybookTaskTemplate 是某阶段要生成的任务模板。
+type PlaybookTaskTemplate struct {
+	ID            string
+	StageKey      string
+	TaskTypeCode  string
+	Name          string
+	Capability    string
+	EstimateHours float64
+	Acceptance    []byte
+	Skills        []byte
+	SortOrder     int
+}
+
+// ListTaskTemplates 取 playbook 里某阶段的任务模板。
+func (s *Store) ListTaskTemplates(ctx context.Context, playbookID, stageKey string) ([]PlaybookTaskTemplate, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, stage_key, task_type_code, name, capability, estimate_hours, acceptance, skills, sort_order
+		FROM playbook_task_template
+		WHERE playbook_id = $1 AND stage_key = $2
+		ORDER BY sort_order`, playbookID, stageKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]PlaybookTaskTemplate, 0, 8)
+	for rows.Next() {
+		var t PlaybookTaskTemplate
+		if err := rows.Scan(&t.ID, &t.StageKey, &t.TaskTypeCode, &t.Name, &t.Capability,
+			&t.EstimateHours, &t.Acceptance, &t.Skills, &t.SortOrder); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}

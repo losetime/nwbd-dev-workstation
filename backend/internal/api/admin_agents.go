@@ -131,6 +131,15 @@ func (a *API) decideProposal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "提议不存在或已处理", nil)
 		return
 	}
+	if payload.Status == "已批准" {
+		if d, err := a.store.GetDecision(r.Context(), r.PathValue("id")); err != nil {
+			a.log.Warn("读取已批准提议失败", "decision", r.PathValue("id"), "error", err)
+		} else if d != nil {
+			a.emitEvent(r, "decision.approved", "decision", d.ID, d.ProjectID, map[string]any{
+				"decision_id": d.ID, "action": d.Action, "target_id": d.TargetID,
+			})
+		}
+	}
 	writeOK(w, map[string]any{"ok": true})
 }
 

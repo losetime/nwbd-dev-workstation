@@ -102,15 +102,15 @@ docker compose -f docker-compose.prod.yml up -d
 - 钉钉审批事件流只能有一个消费者：本地与线上不能同时启动 consumer；
 - 换域名时只改 Caddyfile 与 `PUBLIC_BASE_URL` / `LOGIN_REDIRECT`，不用重新构建镜像。
 
-## 2.2 智能体底座（M0）
+## 2.2 智能体底座（M0 + M1）
 
-平台内置智能体的地基，当前只做「感知 → 记录 → 可解释」，不自动改项目状态：
+平台内置智能体的地基与第一条执行链路。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后真正开启阶段、生成任务：
 
 - **actor**：人 / 智能体 / 系统统一身份；人的 ID 与 `app_user` 保持一致，内置三个智能体（流程管家、周报执行者、复核者）。
-- **playbook**：项目类型 → 阶段 → 门禁策略，版本化；当前导入现有阶段模板，任务模板留待 M1。
-- **domain_event**：关键动作写 append-only 事件（项目创建/状态、任务创建/状态/完成、产出上传、里程碑、工时、审批）。
-- **decision**：智能体的提议与决定；M0 的提议只记录，批准也不执行。
-- **worker**：独立容器消费事件，不碰钉钉；用 `FOR UPDATE SKIP LOCKED` 领事件，`event_consumer` 保证同一事件只处理一次。
+- **playbook**：项目类型 → 阶段 → 门禁策略 → 任务模板，版本化；任务模板已覆盖合同实施、自研、售前的主要阶段。
+- **domain_event**：关键动作写 append-only 事件（项目创建/状态、任务创建/状态/完成、产出上传、里程碑、工时、审批、提议批准/执行）。
+- **decision**：智能体的提议与决定；批准后由 worker 执行，失败会记录原因。
+- **worker**：独立容器消费事件，不碰钉钉；认领租约 + `event_consumer` 保证同一事件只处理一次，同一提议生成的任务由 `(decision_id, name)` 唯一约束兜底。
 
 配置：
 
@@ -121,7 +121,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议）。
 
-M0 的演示规则：项目策划任务完成 → 写入 `task.completed` → worker 生成一条提议「开启需求分析阶段并生成需求任务」，项目数据不变。
+演示链路：项目策划任务完成 → `task.completed` → worker 生成提议（附需求分析的任务草案）→ 人批准 → worker 把「需求分析」里程碑置为进行中，并按 playbook 模板生成任务，默认派给项目在任项目经理；重复执行不会重复建任务。高风险动作仍需人确认。
 
 ## 3. 关键配置
 
@@ -202,7 +202,7 @@ http://127.0.0.1:8090/login
 | GET | `/api/admin/playbooks` | 流程定义（阶段 + 门禁策略） |
 | GET | `/api/admin/events` | 领域事件（含待处理统计） |
 | GET | `/api/admin/decisions` | 智能体提议 |
-| PATCH | `/api/admin/decisions/{id}` | 批准 / 拒绝提议（M0 只记录） |
+| PATCH | `/api/admin/decisions/{id}` | 批准 / 拒绝提议（批准后由 worker 执行） |
 | PATCH | `/api/projects/{id}` | 编辑项目信息 |
 | PATCH | `/api/projects/{id}/status` | 改项目状态 |
 | PATCH | `/api/projects/{id}/risk-flag` | 标记风险标识 |
