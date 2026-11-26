@@ -116,23 +116,30 @@ func (s *Store) ApplyReviewPendingConfirm(ctx context.Context, taskID, comments 
 	return err
 }
 
-// LatestArtifactContent 取任务某次执行最新的平台产出原文。
-func (s *Store) LatestArtifactContent(ctx context.Context, taskID string, attempt int) (string, string, []byte, error) {
-	var name, contentType string
-	var content []byte
+// ArtifactDetail 是一次执行产出的完整信息（正文 + 生成时的知识引用）。
+type ArtifactDetail struct {
+	Name        string
+	ContentType string
+	Content     []byte
+	Meta        []byte
+}
+
+// LatestArtifact 取任务某次执行最新的平台产出，含生成时保存的知识引用。
+func (s *Store) LatestArtifact(ctx context.Context, taskID string, attempt int) (*ArtifactDetail, error) {
+	var a ArtifactDetail
 	err := s.pool.QueryRow(ctx, `
-		SELECT a.name, COALESCE(a.content_type, ''), b.content
+		SELECT a.name, COALESCE(a.content_type, ''), b.content, a.meta
 		FROM task_artifact a JOIN task_artifact_blob b ON b.artifact_id = a.id
 		WHERE a.task_id = $1 AND a.attempt = $2
 		ORDER BY a.created_at DESC LIMIT 1`, taskID, attempt).
-		Scan(&name, &contentType, &content)
+		Scan(&a.Name, &a.ContentType, &a.Content, &a.Meta)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", nil, nil
+		return nil, nil
 	}
 	if err != nil {
-		return "", "", nil, err
+		return nil, err
 	}
-	return name, contentType, content, nil
+	return &a, nil
 }
 
 // DeferReview 复核失败时保留认领 30 分钟再重试。

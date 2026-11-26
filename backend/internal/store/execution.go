@@ -104,9 +104,10 @@ func (s *Store) FinishRun(
 }
 
 // AddArtifactWithContent 保存平台生成的产出（文件本体在平台，不依赖文件管理）。
+// meta 记录生成时用到的知识引用（[K1]…），复核时按同一编号核对。
 func (s *Store) AddArtifactWithContent(
 	ctx context.Context, taskID string, attempt int, fmFileID, name, folder, contentType string,
-	size int64, content []byte, userID string,
+	size int64, content []byte, userID string, meta []byte,
 ) (*TaskArtifact, error) {
 	art := TaskArtifact{
 		ID: NewID(), TaskID: taskID, FMFileID: fmFileID, Name: name, Folder: folder,
@@ -119,9 +120,9 @@ func (s *Store) AddArtifactWithContent(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO task_artifact (id, task_id, fm_file_id, name, folder, size_bytes, content_type, uploaded_by, attempt)
-		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''), $9)`,
-		art.ID, taskID, fmFileID, name, folder, size, contentType, userID, attempt); err != nil {
+		INSERT INTO task_artifact (id, task_id, fm_file_id, name, folder, size_bytes, content_type, uploaded_by, attempt, meta)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''), $9, $10::jsonb)`,
+		art.ID, taskID, fmFileID, name, folder, size, contentType, userID, attempt, string(jsonOrEmpty(meta))); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `

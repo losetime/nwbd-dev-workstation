@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -84,6 +85,12 @@ func main() {
 				continue
 			}
 		}
+		if evalRun, err := st.ClaimEvalRun(ctx); err != nil {
+			log.Error("认领评测用例失败", "error", err)
+		} else if evalRun != nil {
+			runEval(ctx, st, log, client, evalRun)
+			continue
+		}
 		if task, err := st.ClaimAgentTask(ctx, agent.ID); err != nil {
 			log.Error("认领任务失败", "error", err)
 		} else if task != nil {
@@ -113,7 +120,7 @@ func runTask(ctx context.Context, st *store.Store, log *slog.Logger, client *mod
 		"run_id": runID, "executor": agent.Name, "model": client.ModelName(),
 	})
 
-	contextText, counts, err := buildContext(ctx, st, task)
+	contextText, counts, refs, err := buildContext(ctx, st, task)
 	if err != nil {
 		finishFailure(ctx, st, log, agent, task, runID, "读取项目数据失败："+err.Error())
 		return
@@ -129,8 +136,12 @@ func runTask(ctx context.Context, st *store.Store, log *slog.Logger, client *mod
 	report, usage := result.Content, result.Usage
 
 	fileName := safeFileName(task.Name) + ".md"
+	meta, _ := json.Marshal(map[string]any{
+		"refs": refs, "query": task.Name + " " + task.Stage,
+		"context": truncate(contextText, 12000),
+	})
 	art, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", fileName, "",
-		"text/markdown; charset=utf-8", int64(len(report)), []byte(report), "")
+		"text/markdown; charset=utf-8", int64(len(report)), []byte(report), "", meta)
 	if err != nil {
 		finishFailure(ctx, st, log, agent, task, runID, "保存产出失败："+err.Error())
 		return
@@ -200,21 +211,30 @@ func reviewTask(ctx context.Context, st *store.Store, log *slog.Logger, client *
 		_ = st.DeferReview(ctx, task.ID)
 		return
 	}
-	_, _, content, err := st.LatestArtifactContent(ctx, task.ID, task.AttemptCount)
+	art, err := st.LatestArtifact(ctx, task.ID, task.AttemptCount)
 	if err != nil {
 		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, "读取产出失败："+err.Error())
 		_ = st.DeferReview(ctx, task.ID)
 		log.Error("读取复核产出失败", "task", task.ID, "error", err)
 		return
 	}
-	if len(content) == 0 {
+	if art == nil || len(art.Content) == 0 {
 		evidence, _ := json.Marshal(map[string]any{"checks": []string{"没有找到可复核的产出"}})
 		applyReviewOutcome(ctx, st, log, reviewer, task, runID, "返工",
 			"没有找到可复核的产出，请执行者重新生成。", evidence, model.Usage{})
 		return
 	}
+	content := string(art.Content)
+	meta := parseArtifactMeta(art.Meta)
+	refs := meta.Refs
 
-	checks := weeklyReportChecks(task, string(content))
+	checks := []string{}
+	if task.TaskTypeCode == weeklyReportTypeCode {
+		checks = weeklyReportChecks(task, content)
+	}
+	if issues := citationChecks(content, refs); len(issues) > 0 {
+		checks = append(checks, issues...)
+	}
 	if len(checks) > 0 {
 		evidence, _ := json.Marshal(map[string]any{"checks": checks})
 		applyReviewOutcome(ctx, st, log, reviewer, task, runID, "返工",
@@ -222,10 +242,14 @@ func reviewTask(ctx context.Context, st *store.Store, log *slog.Logger, client *
 		return
 	}
 
+	// 没有生成时引用记录的人工产出，用检索结果作背景，但不做编号核对。
+	var extraHits []store.KnowledgeHit
+	if len(refs) == 0 {
+		extraHits = mustKnowledge(ctx, st, task.ProjectID, task.Name+" "+task.Stage)
+	}
 	result, err := client.Chat(ctx, runID, []model.Message{
 		{Role: "system", Content: reviewSystemPrompt},
-		{Role: "user", Content: reviewUserPrompt(task, string(content), checks,
-			mustKnowledge(ctx, st, task.ProjectID, task.Name+" "+task.Stage))},
+		{Role: "user", Content: reviewUserPrompt(task, content, checks, refs, extraHits, meta.Context)},
 	}, 4096)
 	if err != nil {
 		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, err.Error())
@@ -238,13 +262,18 @@ func reviewTask(ctx context.Context, st *store.Store, log *slog.Logger, client *
 }
 
 const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产出是否满足验收标准。
-只根据给出的任务、验收标准、项目资料和产出判断，不要臆测。
+只根据给出的任务、验收标准、生成时的项目数据、项目资料和产出判断，不要臆测。
+生成时的项目数据是执行者当时看到的事实来源，其中的日期、里程碑、状态、风险都可以作为依据，但产出不得与之矛盾。
 如果产出使用了 [K1] 这样的引用，核对项目资料是否支持；没有依据的内容视为编造，判返工。
+产出里的 [K#] 编号必须在给出的资料中存在，找不到就是无效引用，判返工。
 只输出 JSON，不要代码围栏：
 {"verdict":"通过"或"返工","comments":"给执行者的具体意见","evidence":{"key_points":["..."]}}
 如果产出缺章节、数据与事实不符、或明显编造，必须判返工。`
 
-func reviewUserPrompt(task *store.BoardTask, content string, checks []string, hits []store.KnowledgeHit) string {
+func reviewUserPrompt(
+	task *store.BoardTask, content string, checks []string,
+	refs []store.KnowledgeRef, extraHits []store.KnowledgeHit, projectContext string,
+) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "任务：%s\n阶段：%s\n", task.Name, task.Stage)
 	if len(task.Acceptance) > 0 {
@@ -253,14 +282,66 @@ func reviewUserPrompt(task *store.BoardTask, content string, checks []string, hi
 	if len(checks) > 0 {
 		fmt.Fprintf(&b, "确定性检查问题：%s\n", strings.Join(checks, "；"))
 	}
-	if len(hits) > 0 {
-		b.WriteString("\n项目资料（用于核对引用）：\n")
-		for i, hit := range hits {
-			fmt.Fprintf(&b, "[K%d] %s（%s）：%s\n", i+1, hit.Title, hit.SourceType, hit.Content)
+	if strings.TrimSpace(projectContext) != "" {
+		b.WriteString("\n生成时的项目数据（用于核对日期、里程碑、任务状态、风险）：\n")
+		b.WriteString(truncate(projectContext, 12000))
+		b.WriteString("\n")
+	}
+	if len(refs) > 0 {
+		b.WriteString("\n产出引用的项目资料（核对 [K#] 是否支持对应表述）：\n")
+		for _, ref := range refs {
+			fmt.Fprintf(&b, "[%s] %s（%s）：%s\n", ref.Ref, ref.Title, ref.SourceType, ref.Content)
 		}
 	}
-	fmt.Fprintf(&b, "\n产出：\n%s\n", truncate(string(content), 12000))
+	if len(extraHits) > 0 {
+		b.WriteString("\n相关项目资料（编号与产出无关，仅作背景）：\n")
+		for _, hit := range extraHits {
+			fmt.Fprintf(&b, "- %s（%s）：%s\n", hit.Title, hit.SourceType, hit.Content)
+		}
+	}
+	fmt.Fprintf(&b, "\n产出：\n%s\n", truncate(content, 12000))
 	return b.String()
+}
+
+type artifactMeta struct {
+	Refs    []store.KnowledgeRef `json:"refs"`
+	Query   string               `json:"query"`
+	Context string               `json:"context"`
+}
+
+func parseArtifactMeta(meta []byte) artifactMeta {
+	var m artifactMeta
+	if len(meta) == 0 || json.Unmarshal(meta, &m) != nil {
+		return artifactMeta{}
+	}
+	return m
+}
+
+var citationPattern = regexp.MustCompile(`\[(K\d+)\]`)
+
+// citationChecks 硬校验引用编号：产出里的 [K#] 必须存在于生成时提供的资料。
+func citationChecks(content string, refs []store.KnowledgeRef) []string {
+	if len(refs) == 0 {
+		return nil
+	}
+	valid := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		valid[ref.Ref] = true
+	}
+	seen := map[string]bool{}
+	var invalid []string
+	for _, match := range citationPattern.FindAllStringSubmatch(content, -1) {
+		ref := match[1]
+		if !valid[ref] && !seen[ref] {
+			seen[ref] = true
+			invalid = append(invalid, "["+ref+"]")
+		}
+	}
+	if len(invalid) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("引用了不存在的项目资料 %s（本次只提供 K1–%s）",
+		strings.Join(invalid, "、"), refs[len(refs)-1].Ref)}
 }
 
 func mustKnowledge(ctx context.Context, st *store.Store, projectID, query string) []store.KnowledgeHit {
@@ -437,24 +518,25 @@ const weeklySystemPrompt = `你是诺维研发部的项目经理助理，负责�
 ## 七、数据附录
 语言简洁，面向部门经理；不要输出代码块围栏，不要重复原始数据表。`
 
-// buildContext 汇总项目、里程碑、任务、风险和上周周报。
-func buildContext(ctx context.Context, st *store.Store, task *store.BoardTask) (string, contextCounts, error) {
+// buildContext 汇总项目、里程碑、任务、风险和上周周报，并带回资料引用。
+func buildContext(ctx context.Context, st *store.Store, task *store.BoardTask) (string, contextCounts, []store.KnowledgeRef, error) {
 	counts := contextCounts{}
+	var refs []store.KnowledgeRef
 	project, err := st.GetProject(ctx, task.ProjectID)
 	if err != nil || project == nil {
-		return "", counts, fmt.Errorf("读取项目失败")
+		return "", counts, nil, fmt.Errorf("读取项目失败")
 	}
 	milestones, err := st.ListMilestones(ctx, task.ProjectID)
 	if err != nil {
-		return "", counts, err
+		return "", counts, nil, err
 	}
 	tasks, err := st.ListTasks(ctx, task.ProjectID)
 	if err != nil {
-		return "", counts, err
+		return "", counts, nil, err
 	}
 	risks, err := st.ListRisks(ctx, task.ProjectID)
 	if err != nil {
-		return "", counts, err
+		return "", counts, nil, err
 	}
 
 	start, end := weekRange(time.Now())
@@ -514,11 +596,17 @@ func buildContext(ctx context.Context, st *store.Store, task *store.BoardTask) (
 	if hits, err := st.SearchKnowledge(ctx, task.ProjectID,
 		task.Name+" "+task.Stage+" 项目进展 风险 计划", 6); err == nil && len(hits) > 0 {
 		b.WriteString("\n## 项目资料（带引用）\n")
+		refs = make([]store.KnowledgeRef, 0, len(hits))
 		for i, hit := range hits {
-			fmt.Fprintf(&b, "[K%d] %s（%s）：%s\n", i+1, hit.Title, hit.SourceType, hit.Content)
+			ref := fmt.Sprintf("K%d", i+1)
+			fmt.Fprintf(&b, "[%s] %s（%s）：%s\n", ref, hit.Title, hit.SourceType, hit.Content)
+			refs = append(refs, store.KnowledgeRef{
+				Ref: ref, DocID: hit.DocID, Title: hit.Title,
+				SourceType: hit.SourceType, Content: hit.Content,
+			})
 		}
 	}
-	return b.String(), counts, nil
+	return b.String(), counts, refs, nil
 }
 
 func weekRange(now time.Time) (time.Time, time.Time) {

@@ -191,6 +191,22 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, p
 
 	passed := len(missing) == 0 && len(pending) == 0 && len(noDelivery) == 0 && len(pendingReview) == 0
 	risk := gateRiskLevel(project, book, nextStage)
+
+	// 回归用例未全绿时，L1 自动推进降级为项目经理确认；评测结果直接约束策略。
+	evalFailures := []string{}
+	if passed && risk == "L1" {
+		healthy, failures, err := st.EvalHealth(ctx)
+		if err != nil {
+			log.Warn("读取回归用例状态失败，按未通过处理", "error", err)
+			risk = "L2"
+			evalFailures = []string{"回归用例状态读取失败"}
+		} else if !healthy {
+			risk = "L2"
+			evalFailures = failures
+			log.Warn("回归用例未全绿，L1 降级为人工确认", "project", projectID, "failed", failures)
+		}
+	}
+
 	status := "驳回"
 	if passed {
 		status = "通过"
@@ -198,6 +214,7 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, p
 
 	criteria, _ := json.Marshal(map[string]any{
 		"stage": stage, "next_stage": nextStage, "required_tasks": required,
+		"eval_failures": evalFailures,
 	})
 	result, _ := json.Marshal(map[string]any{
 		"passed": passed, "missing_tasks": missing, "pending_tasks": pending,
@@ -261,7 +278,15 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, p
 	evidence, _ := json.Marshal(map[string]any{
 		"gate_id": gateID, "stage": stage, "next_stage": nextStage,
 		"project_code": project.Code, "trigger_event": eventID,
+		"eval_failures": evalFailures,
 	})
+	reason := "阶段「" + stage + "」门禁通过：必需任务全部完成、交付物齐全、复核通过；批准后开启「" + nextStage + "」并生成 " + strconv.Itoa(len(drafts)) + " 个任务。"
+	if len(evalFailures) > 0 {
+		reason += " 回归用例未全绿（" + strings.Join(evalFailures, "、") + "），L1 自动推进已降级为项目经理确认。"
+		emit(ctx, st, log, "system", "", "eval.health_blocked", "project", projectID, projectID, map[string]any{
+			"stage": stage, "next_stage": nextStage, "failed_cases": evalFailures,
+		})
+	}
 	proposal, _ := json.Marshal(map[string]any{
 		"stage": nextStage, "project_id": project.ID, "project_name": project.Name, "tasks": drafts,
 	})
@@ -273,7 +298,7 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, p
 		TargetType:     "stage",
 		TargetID:       nextStage,
 		Title:          "开启「" + nextStage + "」阶段并生成任务",
-		Reason:         "阶段「" + stage + "」门禁通过：必需任务全部完成、交付物齐全、复核通过；批准后开启「" + nextStage + "」并生成 " + strconv.Itoa(len(drafts)) + " 个任务。",
+		Reason:         reason,
 		Evidence:       evidence,
 		Payload:        proposal,
 		RiskLevel:      risk,

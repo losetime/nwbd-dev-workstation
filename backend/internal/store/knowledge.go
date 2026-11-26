@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -40,8 +41,18 @@ type KnowledgeHit struct {
 	SourceType string
 	SourceID   string
 	Content    string
-	Score      int
+	Score      float64
 	UpdatedAt  time.Time
+}
+
+// KnowledgeRef 是交给模型的资料引用（[K1]、[K2]…），生成时随产出一起落库，
+// 复核时按同一编号核对，避免重新检索导致编号错位。
+type KnowledgeRef struct {
+	Ref        string `json:"ref"`
+	DocID      string `json:"doc_id"`
+	Title      string `json:"title"`
+	SourceType string `json:"source_type"`
+	Content    string `json:"content"`
 }
 
 // IndexKnowledge 写入/覆盖一份资料，并按段落切块。
@@ -161,58 +172,142 @@ func (s *Store) ListKnowledgeDocs(ctx context.Context, projectID string, limit i
 	return out, rows.Err()
 }
 
-// SearchKnowledge 按关键词在项目知识库里检索，返回带来源的片段。
+// SearchKnowledge 按关键词在项目知识库里检索。
+//
+// 评分是 BM25 的轻量实现：词频、文档频率、长度归一化，再加标题命中、
+// 查询覆盖率、整句命中和时间衰减。chunk 表按段存储，后续可平滑换成向量检索。
 func (s *Store) SearchKnowledge(ctx context.Context, projectID, query string, limit int) ([]KnowledgeHit, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 8
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT c.id, c.content, d.title, d.source_type, d.source_id, d.updated_at
+		SELECT c.id, c.doc_id, c.content, d.title, d.source_type, d.source_id, d.updated_at
 		FROM knowledge_chunk c JOIN knowledge_doc d ON d.id = c.doc_id
 		WHERE c.project_id = $1
-		ORDER BY d.updated_at DESC LIMIT 2000`, projectID)
+		ORDER BY d.updated_at DESC LIMIT 5000`, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	terms := queryTerms(query)
-	hits := make([]KnowledgeHit, 0, 16)
+	type chunkRow struct {
+		id, docID, content, title, sourceType, sourceID string
+		updated                                         time.Time
+	}
+	chunks := make([]chunkRow, 0, 256)
+	totalLen := 0
 	for rows.Next() {
-		var id, content, title, sourceType, sourceID string
-		var updated time.Time
-		if err := rows.Scan(&id, &content, &title, &sourceType, &sourceID, &updated); err != nil {
+		var c chunkRow
+		if err := rows.Scan(&c.id, &c.docID, &c.content, &c.title, &c.sourceType, &c.sourceID, &c.updated); err != nil {
 			return nil, err
 		}
-		score := 0
-		if len(terms) == 0 {
-			score = 1
-		}
-		for _, term := range terms {
-			score += strings.Count(content, term) * 2
-			if strings.Contains(title, term) {
-				score += 6
-			}
-		}
-		if score <= 0 {
-			continue
-		}
-		hits = append(hits, KnowledgeHit{
-			DocID: id, Title: title, SourceType: sourceType, SourceID: sourceID,
-			Content: truncateRunes(content, 700), Score: score, UpdatedAt: updated,
-		})
+		chunks = append(chunks, c)
+		totalLen += len([]rune(c.content))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		if hits[i].Score != hits[j].Score {
-			return hits[i].Score > hits[j].Score
+	if len(chunks) == 0 {
+		return []KnowledgeHit{}, nil
+	}
+
+	terms := queryTerms(query)
+	if len(terms) == 0 {
+		hits := make([]KnowledgeHit, 0, limit)
+		for _, c := range chunks {
+			if len(hits) >= limit {
+				break
+			}
+			hits = append(hits, KnowledgeHit{
+				DocID: c.docID, Title: c.title, SourceType: c.sourceType, SourceID: c.sourceID,
+				Content: truncateRunes(c.content, 700), Score: 0.5, UpdatedAt: c.updated,
+			})
 		}
-		return hits[i].UpdatedAt.After(hits[j].UpdatedAt)
+		return hits, nil
+	}
+
+	// 文档频率：一个块内命中一次即算一次，标题命中同样计入。
+	df := make(map[string]int, len(terms))
+	for _, c := range chunks {
+		text := strings.ToLower(c.content)
+		title := strings.ToLower(c.title)
+		for _, term := range terms {
+			if strings.Contains(text, term) || strings.Contains(title, term) {
+				df[term]++
+			}
+		}
+	}
+
+	const k1, b = 1.2, 0.75
+	avgLen := float64(totalLen) / float64(len(chunks))
+	total := float64(len(chunks))
+	lowerQuery := strings.ToLower(strings.TrimSpace(query))
+
+	type scored struct {
+		hit   KnowledgeHit
+		score float64
+	}
+	candidates := make([]scored, 0, 32)
+	for _, c := range chunks {
+		text := strings.ToLower(c.content)
+		title := strings.ToLower(c.title)
+		dl := float64(len([]rune(c.content)))
+		score := 0.0
+		matched := 0
+		for _, term := range terms {
+			tf := strings.Count(text, term)
+			titleHit := strings.Contains(title, term)
+			if tf == 0 && !titleHit {
+				continue
+			}
+			idf := math.Log(1 + (total-float64(df[term])+0.5)/(float64(df[term])+0.5))
+			if tf > 0 {
+				score += idf * (float64(tf) * (k1 + 1)) / (float64(tf) + k1*(1-b+b*dl/avgLen))
+			}
+			if titleHit {
+				score += idf * 2
+			}
+			matched++
+		}
+		if matched == 0 {
+			continue
+		}
+		score += float64(matched) / float64(len(terms)) * 2
+		if len([]rune(lowerQuery)) >= 2 && strings.Contains(text, lowerQuery) {
+			score += 3
+		}
+		if days := time.Since(c.updated).Hours() / 24; days > 0 {
+			score += 0.3 * math.Exp(-days/180)
+		}
+		candidates = append(candidates, scored{
+			hit: KnowledgeHit{
+				DocID: c.docID, Title: c.title, SourceType: c.sourceType, SourceID: c.sourceID,
+				Content: truncateRunes(c.content, 700), UpdatedAt: c.updated,
+			},
+			score: score,
+		})
+	}
+
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].score != candidates[j].score {
+			return candidates[i].score > candidates[j].score
+		}
+		return candidates[i].hit.UpdatedAt.After(candidates[j].hit.UpdatedAt)
 	})
-	if len(hits) > limit {
-		hits = hits[:limit]
+
+	// 同一份资料最多取 2 段，让上下文覆盖更多来源。
+	hits := make([]KnowledgeHit, 0, limit)
+	perDoc := make(map[string]int, limit)
+	for _, c := range candidates {
+		if perDoc[c.hit.DocID] >= 2 {
+			continue
+		}
+		perDoc[c.hit.DocID]++
+		c.hit.Score = math.Round(c.score*100) / 100
+		hits = append(hits, c.hit)
+		if len(hits) >= limit {
+			break
+		}
 	}
 	return hits, nil
 }
@@ -291,6 +386,8 @@ type EvalSummary struct {
 // GetEvalSummary 汇总复核、执行、门禁、决策与任务完成情况。
 func (s *Store) GetEvalSummary(ctx context.Context) (EvalSummary, error) {
 	var e EvalSummary
+	var evalTokens int64
+	var evalCost float64
 	if err := s.pool.QueryRow(ctx, `
 		SELECT count(*),
 			count(*) FILTER (WHERE verdict = '通过'),
@@ -307,6 +404,14 @@ func (s *Store) GetEvalSummary(ctx context.Context) (EvalSummary, error) {
 		FROM run`).Scan(&e.RunTotal, &e.RunSuccess, &e.RunFailed, &e.Tokens, &e.CostUSD); err != nil {
 		return e, err
 	}
+	// 评测消耗也计入模型用量，但不算进生产执行成功率。
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COALESCE(sum(prompt_tokens + completion_tokens), 0), COALESCE(sum(cost_usd), 0)
+		FROM eval_run`).Scan(&evalTokens, &evalCost); err != nil {
+		return e, err
+	}
+	e.Tokens += evalTokens
+	e.CostUSD += evalCost
 	if err := s.pool.QueryRow(ctx, `
 		SELECT count(*), count(*) FILTER (WHERE status = '通过') FROM gate`).
 		Scan(&e.GateTotal, &e.GatePassed); err != nil {

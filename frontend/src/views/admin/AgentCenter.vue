@@ -1,19 +1,27 @@
 <script setup lang="ts">
 /** 智能体中心：身份、流程定义、领域事件、提议与决策。 */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 
 import {
+    createEvalCase,
     decideProposal,
+    deleteEvalCase,
     getEvalSummary,
     getKnowledge,
     listAgents,
     listDecisions,
     listDomainEvents,
+    listEvalCases,
+    listEvalRuns,
     listPlaybooks,
+    runEvalCase,
     setAgentStatus,
+    setEvalCaseEnabled,
     type AgentItem,
     type DecisionItem,
     type DomainEvent,
+    type EvalCase,
+    type EvalRun,
     type EvalSummary,
     type EventSummary,
     type KnowledgeDoc,
@@ -47,6 +55,18 @@ const knowledgeQuery = ref("");
 const knowledgeLoading = ref(false);
 const evalSummary = ref<EvalSummary | null>(null);
 const evalLoading = ref(false);
+const evalCases = ref<EvalCase[]>([]);
+const evalRuns = ref<EvalRun[]>([]);
+const runningCase = ref("");
+const showCaseForm = ref(false);
+const caseSaving = ref(false);
+const newCase = reactive({
+    name: "",
+    kind: "weekly_report" as "weekly_report" | "review",
+    description: "",
+    input: "",
+    expectations: "",
+});
 
 const agents = ref<AgentItem[]>([]);
 const playbooks = ref<PlaybookItem[]>([]);
@@ -71,6 +91,9 @@ const EVENT_LABEL: Record<string, string> = {
     "milestone.updated": "里程碑更新",
     "timesheet.saved": "工时确认",
     "approval.status_changed": "审批状态",
+    "eval.started": "评测开始",
+    "eval.completed": "评测完成",
+    "eval.health_blocked": "评测拦截自动推进",
 };
 
 const pendingDecisions = computed(() => decisions.value.filter((d) => d.status === "提议").length);
@@ -126,12 +149,120 @@ async function loadKnowledge(): Promise<void> {
 async function loadEval(): Promise<void> {
     evalLoading.value = true;
     try {
-        evalSummary.value = await getEvalSummary();
+        const [summary, cases, runs] = await Promise.all([
+            getEvalSummary(),
+            listEvalCases(),
+            listEvalRuns("", 20),
+        ]);
+        evalSummary.value = summary;
+        evalCases.value = cases.items;
+        evalRuns.value = runs.items;
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "读取评测数据失败");
     } finally {
         evalLoading.value = false;
     }
+}
+
+async function runCase(item: EvalCase): Promise<void> {
+    runningCase.value = item.id;
+    try {
+        await runEvalCase(item.id);
+        toast.success(`已排入队列：${item.name}`);
+        window.setTimeout(() => void loadEval(), 15000);
+        await loadEval();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "排队失败");
+    } finally {
+        runningCase.value = "";
+    }
+}
+
+async function runAllCases(): Promise<void> {
+    const enabled = evalCases.value.filter((c) => c.enabled);
+    if (!enabled.length) {
+        toast.error("没有启用的用例");
+        return;
+    }
+    try {
+        for (const item of enabled) {
+            await runEvalCase(item.id);
+        }
+        toast.success(`已排入 ${enabled.length} 条用例`);
+        window.setTimeout(() => void loadEval(), 20000);
+        await loadEval();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "排队失败");
+    }
+}
+
+async function toggleCase(item: EvalCase): Promise<void> {
+    try {
+        await setEvalCaseEnabled(item.id, !item.enabled);
+        await loadEval();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    }
+}
+
+async function removeCase(item: EvalCase): Promise<void> {
+    if (!window.confirm(`删除用例「${item.name}」及其执行记录？`)) return;
+    try {
+        await deleteEvalCase(item.id);
+        toast.success("已删除");
+        await loadEval();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "删除失败");
+    }
+}
+
+async function saveCase(): Promise<void> {
+    if (!newCase.name.trim()) {
+        toast.error("请填写用例名称");
+        return;
+    }
+    let input: Record<string, unknown>;
+    let expectations: Record<string, unknown>;
+    try {
+        input = JSON.parse(newCase.input || "{}") as Record<string, unknown>;
+        expectations = JSON.parse(newCase.expectations || "{}") as Record<string, unknown>;
+    } catch {
+        toast.error("输入或预期不是合法 JSON");
+        return;
+    }
+    caseSaving.value = true;
+    try {
+        await createEvalCase({
+            name: newCase.name.trim(),
+            kind: newCase.kind,
+            description: newCase.description.trim(),
+            input,
+            expectations,
+        });
+        toast.success("用例已创建");
+        newCase.name = "";
+        newCase.description = "";
+        newCase.input = "";
+        newCase.expectations = "";
+        showCaseForm.value = false;
+        await loadEval();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "保存失败");
+    } finally {
+        caseSaving.value = false;
+    }
+}
+
+function caseKindLabel(kind: string): string {
+    return kind === "weekly_report" ? "周报生成" : kind === "review" ? "复核判断" : kind;
+}
+
+function failedChecks(run: EvalRun): string[] {
+    return (run.checks ?? []).filter((c) => !c.passed).map((c) => c.name + (c.detail ? `（${c.detail}）` : ""));
+}
+
+function fmtScore(value: number): string {
+    return Number.isFinite(value) ? value.toFixed(1) : "0.0";
 }
 
 function sourceLabel(type: string): string {
@@ -184,13 +315,13 @@ function fmtTime(value?: string | null): string {
 }
 
 function statusTone(status: string): string {
-    if (status === "启用" || status === "已批准" || status === "已执行" || status === "完成") {
+    if (status === "启用" || status === "已批准" || status === "已执行" || status === "完成" || status === "通过") {
         return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     }
-    if (status === "停用" || status === "已拒绝" || status === "失败") {
+    if (status === "停用" || status === "已拒绝" || status === "失败" || status === "错误") {
         return "border-accent/40 bg-accent-soft text-accent";
     }
-    if (status === "提议") return "border-amber-500/40 bg-amber-50 text-amber-700";
+    if (status === "提议" || status === "待执行" || status === "执行中") return "border-amber-500/40 bg-amber-50 text-amber-700";
     return "border-line bg-paper text-ink-faint";
 }
 
@@ -523,7 +654,7 @@ onMounted(() => {
                                     <span class="border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px]">[{{ hit.ref }}]</span>
                                     <span class="text-ink">{{ hit.title }}</span>
                                     <span class="text-[10.5px] text-ink-faint">{{ sourceLabel(hit.source_type) }}</span>
-                                    <span class="ml-auto text-[10.5px] text-ink-faint">score {{ hit.score }}</span>
+                                    <span class="ml-auto text-[10.5px] text-ink-faint">score {{ fmtScore(hit.score) }}</span>
                                 </div>
                                 <p class="mt-1 text-[11.5px] leading-relaxed text-ink-soft">{{ hit.content }}</p>
                             </li>
@@ -537,7 +668,7 @@ onMounted(() => {
 
             <!-- 评测 -->
             <div v-else-if="tab === 'eval'" class="mt-4">
-                <p class="text-[11px] text-ink-faint">数据来自复核、平台执行、门禁、提议和任务，实时汇总。</p>
+                <p class="text-[11px] text-ink-faint">生产经营指标来自复核、平台执行、门禁、提议和任务；回归用例按固定输入验证执行者与复核者，单独统计。</p>
                 <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div class="shell-card px-4 py-3">
                         <p class="text-[11px] text-ink-faint">复核通过率</p>
@@ -574,15 +705,176 @@ onMounted(() => {
                     <div class="shell-card px-4 py-3">
                         <p class="text-[11px] text-ink-faint">模型 token</p>
                         <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ (evalSummary?.tokens ?? 0).toLocaleString() }}</p>
-                        <p class="mt-1 text-[10.5px] text-ink-faint">prompt + completion</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">执行 + 评测</p>
                     </div>
                     <div class="shell-card px-4 py-3">
                         <p class="text-[11px] text-ink-faint">模型费用</p>
                         <p class="mt-1 font-display text-[24px] leading-none text-ink">${{ (evalSummary?.cost_usd ?? 0).toFixed(4) }}</p>
-                        <p class="mt-1 text-[10.5px] text-ink-faint">累计</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">执行 + 评测累计</p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">回归用例通过率</p>
+                        <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ evalSummary?.eval_pass_rate ?? 0 }}%</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">{{ evalSummary?.eval_passed ?? 0 }} / {{ evalSummary?.eval_total ?? 0 }} 次执行</p>
                     </div>
                 </div>
-                <p v-if="evalLoading" class="mt-2 text-[11px] text-ink-faint">正在汇总…</p>
+
+                <div class="mt-5 flex flex-wrap items-center gap-2">
+                    <h3 class="font-display text-[15px] text-ink">回归用例</h3>
+                    <span class="text-[11px] text-ink-faint">固定输入 + 预期；改模型、提示词、技能前先跑一遍</span>
+                    <div class="ml-auto flex items-center gap-2">
+                        <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="loadEval">刷新</button>
+                        <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="showCaseForm = !showCaseForm">
+                            {{ showCaseForm ? "收起" : "新增用例" }}
+                        </button>
+                        <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="evalLoading" @click="runAllCases">
+                            全部运行
+                        </button>
+                    </div>
+                </div>
+
+                <div v-if="showCaseForm" class="mt-2 shell-card px-4 py-3">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="flex flex-col gap-1">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">名称</span>
+                            <input v-model="newCase.name" class="field !py-1.5 !text-[12.5px]" placeholder="例如：周报 · 大额合同项目" />
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">类型</span>
+                            <select v-model="newCase.kind" class="field !py-1.5 !text-[12.5px]">
+                                <option value="weekly_report">周报生成</option>
+                                <option value="review">复核判断</option>
+                            </select>
+                        </label>
+                        <label class="flex flex-col gap-1 sm:col-span-2">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">说明</span>
+                            <input v-model="newCase.description" class="field !py-1.5 !text-[12.5px]" placeholder="这条用例验证什么" />
+                        </label>
+                        <label class="flex flex-col gap-1 sm:col-span-2">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">输入 JSON</span>
+                            <textarea
+                                v-model="newCase.input"
+                                class="field font-mono !text-[11px]"
+                                rows="6"
+                                placeholder='{"context":"## 项目\n...","knowledge":[{"ref":"K1","title":"...","content":"..."}]}'
+                            ></textarea>
+                        </label>
+                        <label class="flex flex-col gap-1 sm:col-span-2">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">预期 JSON</span>
+                            <textarea
+                                v-model="newCase.expectations"
+                                class="field font-mono !text-[11px]"
+                                rows="4"
+                                placeholder='{"required_sections":["本周概览"],"must_cite":true,"min_chars":600}'
+                            ></textarea>
+                        </label>
+                    </div>
+                    <div class="mt-3 flex justify-end gap-2">
+                        <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="showCaseForm = false">取消</button>
+                        <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="caseSaving" @click="saveCase">
+                            {{ caseSaving ? "保存中…" : "保存用例" }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-2 shell-card overflow-x-auto">
+                    <table class="w-full min-w-[860px] text-[12px]">
+                        <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                            <tr>
+                                <th class="px-4 py-2 font-medium">用例</th>
+                                <th class="px-4 py-2 font-medium">类型</th>
+                                <th class="px-4 py-2 font-medium">最近结果</th>
+                                <th class="px-4 py-2 font-medium">分数</th>
+                                <th class="px-4 py-2 font-medium">时间</th>
+                                <th class="px-4 py-2 font-medium">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-line">
+                            <tr v-for="item in evalCases" :key="item.id" :class="item.enabled ? '' : 'opacity-50'">
+                                <td class="px-4 py-2.5">
+                                    <p class="text-ink">{{ item.name }}</p>
+                                    <p class="mt-0.5 text-[10.5px] text-ink-faint">{{ item.description || "—" }}</p>
+                                </td>
+                                <td class="px-4 py-2.5 text-ink-soft">{{ caseKindLabel(item.kind) }}</td>
+                                <td class="px-4 py-2.5">
+                                    <span v-if="item.last_status" class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(item.last_status)">
+                                        {{ item.last_status }}
+                                    </span>
+                                    <span v-else class="text-ink-faint">未执行</span>
+                                </td>
+                                <td class="px-4 py-2.5">{{ item.last_status ? item.last_score : "—" }}</td>
+                                <td class="px-4 py-2.5 text-[10.5px] text-ink-faint">{{ fmtTime(item.last_run_at) }}</td>
+                                <td class="px-4 py-2.5">
+                                    <div class="flex items-center gap-1">
+                                        <button
+                                            class="btn-quiet !px-2 !py-0.5 text-[11px]"
+                                            type="button"
+                                            :disabled="runningCase === item.id || !item.enabled"
+                                            @click="runCase(item)"
+                                        >
+                                            运行
+                                        </button>
+                                        <button class="btn-quiet !px-2 !py-0.5 text-[11px]" type="button" @click="toggleCase(item)">
+                                            {{ item.enabled ? "停用" : "启用" }}
+                                        </button>
+                                        <button
+                                            class="btn-quiet !px-2 !py-0.5 text-[11px] !text-accent"
+                                            type="button"
+                                            @click="removeCase(item)"
+                                        >
+                                            删除
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr v-if="!evalCases.length">
+                                <td colspan="6" class="px-4 py-8 text-center text-[12px] text-ink-faint">
+                                    还没有用例；点「新增用例」或直接调用接口创建。
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-3 shell-card">
+                    <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
+                        <h3 class="font-display text-[14px] text-ink">最近执行</h3>
+                        <span class="text-[10.5px] text-ink-faint">
+                            {{ evalLoading ? "正在读取…" : `${evalRuns.length} 次` }}
+                        </span>
+                    </header>
+                    <ul class="divide-y divide-line">
+                        <li v-for="run in evalRuns" :key="run.id" class="px-4 py-2.5 text-[12px]">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(run.status)">{{ run.status }}</span>
+                                <span class="text-ink">{{ run.case_name }}</span>
+                                <span class="text-[10.5px] text-ink-faint">
+                                    {{ run.score }} 分 · {{ run.prompt_tokens + run.completion_tokens }} tokens · ${{ run.cost_usd.toFixed(4) }}
+                                </span>
+                                <span class="ml-auto text-[10.5px] text-ink-faint">{{ fmtTime(run.finished_at || run.created_at) }}</span>
+                            </div>
+                            <p v-if="run.detail" class="mt-1 text-[11px] text-ink-soft">{{ run.detail }}</p>
+                            <details v-if="run.checks?.length" class="mt-1">
+                                <summary class="cursor-pointer text-[10.5px] text-ink-faint">查看检查项与产出</summary>
+                                <ul class="mt-1 space-y-0.5">
+                                    <li
+                                        v-for="check in run.checks"
+                                        :key="check.name"
+                                        class="text-[11px]"
+                                        :class="check.passed ? 'text-ink-soft' : 'text-accent'"
+                                    >
+                                        {{ check.passed ? "✓" : "✗" }} {{ check.name
+                                        }}<span v-if="!check.passed && check.detail">：{{ check.detail }}</span>
+                                    </li>
+                                </ul>
+                                <pre class="mt-2 max-h-[260px] overflow-auto whitespace-pre-wrap border border-line bg-paper p-2 text-[10.5px] leading-relaxed text-ink-soft">{{ run.output }}</pre>
+                            </details>
+                        </li>
+                        <li v-if="!evalRuns.length" class="px-4 py-8 text-center text-[12px] text-ink-faint">
+                            还没有执行记录；点用例右侧「运行」。
+                        </li>
+                    </ul>
+                </div>
             </div>
         </template>
     </section>

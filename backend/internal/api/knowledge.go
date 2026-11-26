@@ -56,6 +56,11 @@ func (a *API) getEvalSummary(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取评测数据失败", err)
 		return
 	}
+	evalTotal, evalPassed, err := a.store.GetEvalCaseStats(r.Context())
+	if err != nil {
+		a.fail(w, "读取评测用例统计失败", err)
+		return
+	}
 	writeOK(w, map[string]any{
 		"review_total": sum.ReviewTotal, "review_passed": sum.ReviewPassed, "review_rework": sum.ReviewRework,
 		"review_pass_rate":   percent(sum.ReviewPassed, sum.ReviewTotal),
@@ -69,6 +74,8 @@ func (a *API) getEvalSummary(w http.ResponseWriter, r *http.Request) {
 		"auto_decision_rate": percent(sum.DecisionAuto, sum.DecisionTotal),
 		"task_done":          sum.TaskDone, "task_on_time": sum.TaskOnTime,
 		"task_on_time_rate": percent(sum.TaskOnTime, sum.TaskDone),
+		"eval_total":        evalTotal, "eval_passed": evalPassed,
+		"eval_pass_rate": percent(evalPassed, evalTotal),
 	})
 }
 

@@ -151,9 +151,9 @@ services:
       NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
     volumes:
       - ${MODEL_ENV_FILE:-/dev/null}:/run/secrets/model.env:ro
-    # 本地 DNS 可能返回不可达的 Cloudflare 地址，固定一个可用 IP 便于测试
+    # 本地 DNS 可能返回不可达的 Cloudflare 地址，用 MODEL_HOST_IP 固定一个可用 IP
     extra_hosts:
-      - "opencode.ai:104.18.10.66"
+      - "opencode.ai:${MODEL_HOST_IP:-104.18.11.66}"
     depends_on:
       db:
         condition: service_healthy

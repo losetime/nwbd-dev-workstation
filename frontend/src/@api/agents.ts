@@ -145,8 +145,86 @@ export interface EvalSummary {
     task_done: number;
     task_on_time: number;
     task_on_time_rate: number;
+    eval_total: number;
+    eval_passed: number;
+    eval_pass_rate: number;
 }
 
 export function getEvalSummary(): Promise<EvalSummary> {
     return request("/api/admin/eval/summary");
+}
+
+export interface EvalCase {
+    id: string;
+    name: string;
+    kind: "weekly_report" | "review";
+    description: string;
+    input: Record<string, unknown>;
+    expectations: Record<string, unknown>;
+    enabled: boolean;
+    last_status: string;
+    last_score: number;
+    last_run_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface EvalCheck {
+    name: string;
+    passed: boolean;
+    detail: string;
+}
+
+export interface EvalRun {
+    id: string;
+    case_id: string;
+    case_name: string;
+    kind: string;
+    status: string;
+    score: number;
+    checks: EvalCheck[];
+    output: string;
+    detail: string;
+    prompt_tokens: number;
+    completion_tokens: number;
+    cost_usd: number;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+}
+
+export interface EvalCaseInput {
+    name: string;
+    kind: "weekly_report" | "review";
+    description?: string;
+    input: Record<string, unknown>;
+    expectations: Record<string, unknown>;
+}
+
+export function listEvalCases(): Promise<{ items: EvalCase[] }> {
+    return request("/api/admin/eval/cases");
+}
+
+export function createEvalCase(payload: EvalCaseInput): Promise<EvalCase> {
+    return request("/api/admin/eval/cases", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateEvalCase(id: string, payload: EvalCaseInput): Promise<{ ok: boolean }> {
+    return request(`/api/admin/eval/cases/${id}`, { method: "PUT", body: JSON.stringify(payload) });
+}
+
+export function setEvalCaseEnabled(id: string, enabled: boolean): Promise<{ ok: boolean }> {
+    return request(`/api/admin/eval/cases/${id}`, { method: "PATCH", body: JSON.stringify({ enabled }) });
+}
+
+export function deleteEvalCase(id: string): Promise<{ ok: boolean }> {
+    return request(`/api/admin/eval/cases/${id}`, { method: "DELETE" });
+}
+
+export function runEvalCase(id: string): Promise<{ id: string; status: string }> {
+    return request(`/api/admin/eval/cases/${id}/run`, { method: "POST" });
+}
+
+export function listEvalRuns(caseId = "", limit = 20): Promise<{ items: EvalRun[] }> {
+    return request(`/api/admin/eval/runs${query({ case_id: caseId, limit })}`);
 }

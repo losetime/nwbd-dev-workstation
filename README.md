@@ -104,9 +104,9 @@ docker compose -f docker-compose.prod.yml up -d
 - 钉钉审批事件流只能有一个消费者：本地与线上不能同时启动 consumer；
 - 换域名时只改 Caddyfile 与 `PUBLIC_BASE_URL` / `LOGIN_REDIRECT`，不用重新构建镜像。
 
-## 2.2 智能体（M0–M3.3 + M4 第一版）
+## 2.2 智能体（M0–M4）
 
-平台内置智能体的地基、流程执行、平台执行、复核、门禁、自动推进与项目知识库。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后开启阶段、生成任务，M2 让平台自己执行任务，M3.1 加复核，M3.2 加阶段门禁，M3.3 按风险自动推进，M4 加项目知识和质量/成本看板：
+平台内置智能体的地基、流程执行、平台执行、复核、门禁、自动推进、项目知识库与回归评测。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后开启阶段、生成任务，M2 让平台自己执行任务，M3.1 加复核，M3.2 加阶段门禁，M3.3 按风险自动推进，M4 加项目知识、回归用例与质量/成本看板：
 
 - **actor**：人 / 智能体 / 系统统一身份；人的 ID 与 `app_user` 保持一致，内置三个智能体（流程管家、周报执行者、复核者）。
 - **playbook**：项目类型 → 阶段 → 门禁策略 → 任务模板，版本化；任务模板已覆盖合同实施、自研、售前的主要阶段。
@@ -117,8 +117,10 @@ docker compose -f docker-compose.prod.yml up -d
 - **复核**：执行完进入「待复核」；确定性检查 + 复核者 agent 给结论。低风险通过直接完成；高风险或关键阶段转「待确认」由项目经理确认；返工最多 2 轮，再不过升级。
 - **门禁**：任务完成时按 playbook 模板评估阶段出口条件——必需任务完成、交付物存在、复核通过；结果写 `gate`。通过后生成「开启下一阶段并生成任务」提议；最后一个阶段通过即关闭当前里程碑。
 - **自动推进**：L1 自动批准并执行（写 `decided_by=system`、`decision.auto_approved` 事件）；L2 项目详情「阶段推进待确认」卡片由项目经理批准；L3 只有部门经理能批。项目状态按阶段/任务派生：全部阶段完成 → 已结束，有阶段或任务开始 → 进行中，暂停/取消/售后保持人工。
-- **知识（M4）**：策划书、任务结果、周报自动索引成 `knowledge_doc` / `knowledge_chunk`；中文按二元组 + 标题匹配检索，返回带 `[K1]` 引用的片段。runner 写周报时带「项目资料」，复核者核对引用，防止编造。
-- **评测（M4）**：智能体中心「评测」页实时汇总复核通过/返工率、平台执行成功率、门禁通过率、按期完成率、自动批准占比、token 与费用；golden tasks/回归集是 M4 的下一小步。
+- **知识（M4）**：策划书、任务结果、复核结论、周报自动索引成 `knowledge_doc` / `knowledge_chunk`；检索用 BM25（词频、文档频率、长度归一化、标题/覆盖率/整句/时间加权），返回带 `[K1]` 引用的片段，同一资料最多取 2 段。生成时把引用和项目数据快照写进产出 `meta`，复核按同一编号核对。
+- **复核的硬校验（M4）**：产出里的 `[K#]` 必须命中生成时提供的资料，编号不存在直接返工；复核者同时看到生成时的项目数据，避免把真实日期/状态当成编造。
+- **回归用例（M4）**：`eval_case` / `eval_run` 保存固定输入、预期和执行结果；runner 用同一套提示词跑周报生成与复核判断，按确定性规则评分（章节、字数、关键事实、禁止内容、引用有效性、复核结论和意见关键词）。智能体中心「评测」页可新增、启停、运行用例，查看每次检查项与产出。启用用例最近一次未通过（含未执行、执行中、失败、错误）时，L1 自动推进降级为项目经理确认，写 `eval.health_blocked` 事件并在提议原因里注明。
+- **质量与成本（M4）**：评测页汇总复核通过/返工率、平台执行成功率、门禁通过率、按期完成率、自动批准占比、回归通过率、token 与费用（执行 + 评测）；改模型、提示词、技能前先跑回归用例。
 - **平台产出**：没有合同实例的项目也能保存产出（`task_artifact_blob`），下载走平台；有合同的项目后续再补归档到文件管理。
 
 配置：
@@ -134,12 +136,13 @@ docker compose -f docker-compose.prod.yml up -d
 | `NWBD_WS_MODEL_API_KEY` | 空 | 模型 API Key；优先于文件 |
 | `NWBD_WS_MODEL_API_KEY_FILE` | 空 | 密钥文件；本地 compose 挂载 `~/.config/nwbd-dev-workstation/model.env` |
 | `NWBD_WS_MODEL_TLS12` | `false` | 强制 TLS 1.2（某些 Docker 桥接网络下 TLS 1.3 握手超时） |
+| `MODEL_HOST_IP` | `104.18.11.66` | 本地 compose 固定 `opencode.ai` 的可用 IP（只影响本地 runner，生产不用） |
 
 本地 `deploy/.env` 里的 `MODEL_ENV_FILE` 指向用户目录的密钥文件；生产把 `NWBD_WS_MODEL_API_KEY` 放 `.env.server`（或同样挂载密钥文件），不要写进仓库。
 
-本地 runner 用 host 网络并固定 `opencode.ai` 的 IP，绕开 Docker Desktop 桥接网络访问 Cloudflare 的 TLS 超时；生产 runner 仍用 bridge 网络。
+本地 runner 用 host 网络并固定 `opencode.ai` 的 IP，绕开 Docker Desktop 桥接网络访问 Cloudflare 的 TLS 超时；IP 写在 `deploy/.env` 的 `MODEL_HOST_IP`，Cloudflare 地址不可用时改这里即可。生产 runner 仍用 bridge 网络。
 
-页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议 / 知识 / 评测）；任务详情的「复核」卡片；项目详情的「阶段推进待确认」和「门禁」列。
+页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议 / 知识 / 评测，评测页含回归用例）；任务详情的「复核」卡片；项目详情的「阶段推进待确认」和「门禁」列。
 
 演示链路：
 
@@ -233,7 +236,14 @@ http://127.0.0.1:8090/login
 | GET | `/api/admin/decisions` | 智能体提议 |
 | PATCH | `/api/admin/decisions/{id}` | 批准 / 拒绝提议（批准后由 worker 执行） |
 | GET | `/api/admin/knowledge?project_id=&q=` | 项目知识库资料与检索 |
-| GET | `/api/admin/eval/summary` | 质量与成本看板 |
+| GET | `/api/admin/eval/summary` | 质量与成本看板（含回归通过率） |
+| GET | `/api/admin/eval/cases` | 回归用例列表（带最近结果） |
+| POST | `/api/admin/eval/cases` | 新建回归用例 |
+| PUT | `/api/admin/eval/cases/{id}` | 更新回归用例 |
+| PATCH | `/api/admin/eval/cases/{id}` | 启用 / 停用回归用例 |
+| DELETE | `/api/admin/eval/cases/{id}` | 删除回归用例 |
+| POST | `/api/admin/eval/cases/{id}/run` | 运行用例（runner 异步执行） |
+| GET | `/api/admin/eval/runs?case_id=&limit=` | 最近的用例执行记录 |
 | PATCH | `/api/projects/{id}` | 编辑项目信息 |
 | PATCH | `/api/projects/{id}/status` | 改项目状态 |
 | PATCH | `/api/projects/{id}/risk-flag` | 标记风险标识 |
