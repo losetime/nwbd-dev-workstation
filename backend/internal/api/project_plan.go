@@ -159,56 +159,7 @@ func (a *API) applyPlanToProject(ctx context.Context, projectID string) (int, er
 	if err := json.Unmarshal(plan.Parsed, &doc); err != nil {
 		return 0, fmt.Errorf("策划书解析结果不合法: %w", err)
 	}
-
-	apply := store.ProjectPlanApply{Milestones: map[string]time.Time{}}
-	var earliest, latest time.Time
-	for _, row := range doc.Schedule {
-		stage := strings.TrimSpace(row.Stage)
-		if stage == "" {
-			continue
-		}
-		if start, ok := parsePlanDate(row.Start); ok {
-			if earliest.IsZero() || start.Before(earliest) {
-				earliest = start
-			}
-			if latest.IsZero() || start.After(latest) {
-				latest = start
-			}
-		}
-		if end, ok := parsePlanDate(row.End); ok {
-			apply.Milestones[stage] = end
-			if latest.IsZero() || end.After(latest) {
-				latest = end
-			}
-		}
-	}
-	if !earliest.IsZero() {
-		apply.PlanStart = &earliest
-	}
-	if !latest.IsZero() {
-		apply.PlanEnd = &latest
-	}
-
-	total, labor, hasAmount := 0.0, 0.0, false
-	for _, row := range doc.Budget {
-		amount, ok := parsePlanAmount(row.Amount)
-		if !ok {
-			continue
-		}
-		hasAmount = true
-		total += amount
-		if strings.Contains(row.Item, "直接人工") {
-			labor += amount
-		}
-	}
-	if hasAmount {
-		apply.Budget = wan(total)
-		// 直接人工为 0 时不动原值，避免把手工填的人力预算抹成 0
-		if labor > 0 {
-			apply.LaborBudget = wan(labor)
-		}
-	}
-
+	apply := store.PlanApplyFromDoc(doc)
 	if len(apply.Milestones) == 0 && apply.Budget == nil && apply.PlanStart == nil {
 		return 0, nil
 	}
@@ -343,10 +294,30 @@ func (a *API) downloadProjectPlan(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf("attachment; filename*=UTF-8''%s", url.PathEscape(file.FileName)))
-	w.Header().Set("Content-Length", strconv.FormatInt(int64(len(file.Content)), 10))
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if _, err := w.Write(file.Content); err != nil {
+
+	if len(file.Content) > 0 {
+		w.Header().Set("Content-Length", strconv.Itoa(len(file.Content)))
+		if _, err := w.Write(file.Content); err != nil {
+			a.log.Warn("策划书下载输出中断", "project", project.ID, "error", err)
+		}
+		return
+	}
+	if file.FMFileID == "" || !a.files.Enabled() {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "策划书文件不存在", nil)
+		return
+	}
+	body, _, size, err := a.files.Download(r.Context(), file.FMFileID)
+	if err != nil {
+		a.failArchive(w, "下载策划书失败", err)
+		return
+	}
+	defer body.Close()
+	if size > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	}
+	if _, err := io.Copy(w, body); err != nil {
 		a.log.Warn("策划书下载输出中断", "project", project.ID, "error", err)
 	}
 }

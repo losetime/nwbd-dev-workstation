@@ -67,6 +67,9 @@ export interface BoardTask {
     reviewer_actor_id: string;
     /** 上一轮复核反馈，返工时写给执行者。 */
     executor_feedback: string;
+    /** 归档状态：'' / 待审批 / 待归档 / 已归档 / 平台存储。 */
+    archive_status: string;
+    archive_error: string;
 }
 
 export interface TaskStats {

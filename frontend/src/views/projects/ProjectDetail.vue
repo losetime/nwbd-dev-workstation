@@ -7,7 +7,6 @@ import {
     addMembers,
     createRisk,
     createTask,
-    createWeeklyReport,
     decideProjectDecision,
     deleteProject,
     getProject,
@@ -56,7 +55,6 @@ const detail = ref<ProjectDetail | null>(null);
 
 const modal = ref("");
 const saving = ref(false);
-const weeklyLoading = ref(false);
 const deciding = ref("");
 const modalError = ref("");
 
@@ -91,21 +89,6 @@ function closeModal(): void {
     modal.value = "";
     modalError.value = "";
     saving.value = false;
-}
-
-/** 生成本周周报任务，交给平台执行者。 */
-async function generateWeeklyReport(): Promise<void> {
-    if (weeklyLoading.value) return;
-    weeklyLoading.value = true;
-    try {
-        const result = await createWeeklyReport(projectId.value);
-        toast.success(result.existed ? "本周周报任务已存在" : "周报任务已创建，智能体正在生成");
-        await load();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "生成周报失败");
-    } finally {
-        weeklyLoading.value = false;
-    }
 }
 
 interface DecisionDraft {
@@ -712,15 +695,6 @@ onMounted(load);
                     </button>
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPlan">填写节点计划</button>
                     <button v-if="canManage" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
-                    <button
-                        v-if="canManage"
-                        class="btn-quiet !py-1.5 text-[12px]"
-                        type="button"
-                        :disabled="weeklyLoading"
-                        @click="generateWeeklyReport"
-                    >
-                        {{ weeklyLoading ? "创建中…" : "生成周报" }}
-                    </button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openMembers">+ 增加成员</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openManagers">更换项目经理</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRisk">标记风险</button>
@@ -1249,7 +1223,7 @@ onMounted(load);
                 <label class="flex flex-col gap-1">
                     <span class="label !mb-0">里程碑状态</span>
                     <select v-model="msForm.status" class="field">
-                        <option v-for="s in ['未开始', '进行中', '已完成', '已延期']" :key="s" :value="s">{{ s }}</option>
+                        <option v-for="s in ['未开始', '进行中', '已完成', '已延期', '不适用']" :key="s" :value="s">{{ s }}</option>
                     </select>
                 </label>
                 <label class="flex flex-col gap-1">

@@ -20,11 +20,6 @@ type evalKnowledge struct {
 	Content    string `json:"content"`
 }
 
-type evalWeeklyInput struct {
-	Context   string          `json:"context"`
-	Knowledge []evalKnowledge `json:"knowledge"`
-}
-
 type evalReviewInput struct {
 	Context    string          `json:"context"`
 	TaskName   string          `json:"task_name"`
@@ -65,8 +60,6 @@ func runEval(ctx context.Context, st *store.Store, log *slog.Logger, client *mod
 		err    error
 	)
 	switch run.Kind {
-	case "weekly_report":
-		output, checks, usage, err = execWeeklyEval(ctx, client, run)
 	case "review":
 		output, checks, usage, err = execReviewEval(ctx, client, run)
 	default:
@@ -94,29 +87,6 @@ func runEval(ctx context.Context, st *store.Store, log *slog.Logger, client *mod
 	})
 	log.Info("评测完成", "case", run.CaseName, "status", status, "score", score,
 		"cost_ms", time.Since(started).Milliseconds())
-}
-
-func execWeeklyEval(ctx context.Context, client *model.Client, run *store.EvalRun) (string, []evalCheck, model.Usage, error) {
-	var in evalWeeklyInput
-	var exp evalExpectations
-	if err := json.Unmarshal(run.Input, &in); err != nil {
-		return "", nil, model.Usage{}, fmt.Errorf("用例输入格式错误：%w", err)
-	}
-	if err := json.Unmarshal(run.Expectations, &exp); err != nil {
-		return "", nil, model.Usage{}, fmt.Errorf("用例预期格式错误：%w", err)
-	}
-	if strings.TrimSpace(in.Context) == "" {
-		return "", nil, model.Usage{}, fmt.Errorf("用例缺少项目上下文")
-	}
-	result, err := client.Chat(ctx, run.ID, []model.Message{
-		{Role: "system", Content: weeklySystemPrompt},
-		{Role: "user", Content: in.Context + "\n\n请生成本周项目周报。"},
-	}, 8192)
-	if err != nil {
-		return "", nil, model.Usage{}, err
-	}
-	refs := evalRefs(in.Knowledge)
-	return result.Content, gradeWeeklyOutput(result.Content, refs, exp), result.Usage, nil
 }
 
 func execReviewEval(ctx context.Context, client *model.Client, run *store.EvalRun) (string, []evalCheck, model.Usage, error) {
@@ -173,57 +143,6 @@ func evalRefs(items []evalKnowledge) []store.KnowledgeRef {
 		})
 	}
 	return refs
-}
-
-func gradeWeeklyOutput(output string, refs []store.KnowledgeRef, exp evalExpectations) []evalCheck {
-	checks := make([]evalCheck, 0, len(exp.RequiredSections)+6)
-	for _, section := range exp.RequiredSections {
-		ok := strings.Contains(output, section)
-		check := evalCheck{Name: "包含章节：" + section, Passed: ok}
-		if !ok {
-			check.Detail = "未找到章节「" + section + "」"
-		}
-		checks = append(checks, check)
-	}
-	if exp.MinChars > 0 {
-		length := len([]rune(output))
-		check := evalCheck{Name: fmt.Sprintf("正文不少于 %d 字", exp.MinChars), Passed: length >= exp.MinChars}
-		if length < exp.MinChars {
-			check.Detail = fmt.Sprintf("实际 %d 字", length)
-		}
-		checks = append(checks, check)
-	}
-	for _, keyword := range exp.MustInclude {
-		ok := strings.Contains(output, keyword)
-		check := evalCheck{Name: "包含事实：" + keyword, Passed: ok}
-		if !ok {
-			check.Detail = "未出现「" + keyword + "」"
-		}
-		checks = append(checks, check)
-	}
-	for _, keyword := range exp.MustNotInclude {
-		ok := !strings.Contains(output, keyword)
-		check := evalCheck{Name: "不得出现：" + keyword, Passed: ok}
-		if !ok {
-			check.Detail = "出现了不应出现的内容「" + keyword + "」"
-		}
-		checks = append(checks, check)
-	}
-	if len(refs) > 0 {
-		issues := citationChecks(output, refs)
-		checks = append(checks, evalCheck{
-			Name: "引用编号有效", Passed: len(issues) == 0, Detail: strings.Join(issues, "；"),
-		})
-		if exp.MustCite {
-			hasCite := len(citationPattern.FindAllString(output, -1)) > 0
-			check := evalCheck{Name: "引用项目资料", Passed: hasCite}
-			if !hasCite {
-				check.Detail = "正文没有 [K#] 引用"
-			}
-			checks = append(checks, check)
-		}
-	}
-	return checks
 }
 
 func gradeEval(checks []evalCheck) (string, int, string) {

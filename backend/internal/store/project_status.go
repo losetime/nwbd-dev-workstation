@@ -39,9 +39,11 @@ func (s *Store) DeriveProjectStatus(ctx context.Context, projectID string) (stri
 		}
 		total++
 		switch status {
-		case "已完成":
+		case "已完成", "不适用":
 			done++
-			started = true
+			if status == "已完成" {
+				started = true
+			}
 		case "进行中", "已延期":
 			started = true
 		}

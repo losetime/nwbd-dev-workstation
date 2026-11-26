@@ -22,6 +22,8 @@ type PlaybookStage struct {
 	Key       string
 	Name      string
 	SortOrder int
+	Optional  bool
+	SkipOnly  bool
 }
 
 // ListPlaybooks 返回全部 playbook 及阶段，按类型与版本倒序。
@@ -59,7 +61,7 @@ func (s *Store) ListPlaybooks(ctx context.Context) ([]Playbook, error) {
 // ListPlaybookStages 取某个 playbook 的阶段。
 func (s *Store) ListPlaybookStages(ctx context.Context, playbookID string) ([]PlaybookStage, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT stage_key, name, sort_order FROM playbook_stage
+		SELECT stage_key, name, sort_order, optional, skip_only FROM playbook_stage
 		WHERE playbook_id = $1 ORDER BY sort_order`, playbookID)
 	if err != nil {
 		return nil, err
@@ -69,7 +71,7 @@ func (s *Store) ListPlaybookStages(ctx context.Context, playbookID string) ([]Pl
 	out := make([]PlaybookStage, 0, 12)
 	for rows.Next() {
 		var st PlaybookStage
-		if err := rows.Scan(&st.Key, &st.Name, &st.SortOrder); err != nil {
+		if err := rows.Scan(&st.Key, &st.Name, &st.SortOrder, &st.Optional, &st.SkipOnly); err != nil {
 			return nil, err
 		}
 		out = append(out, st)

@@ -3,22 +3,18 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"math"
 	"strconv"
-	"time"
 
 	"nwbd-dev-workstation/internal/store"
 )
 
 const (
-	autonomyWeeklyReportCreate = "weekly_report.create"
-	autonomyTaskMarkDelayed    = "task.mark_delayed"
-	autonomyTaskAutoAssign     = "task.auto_assign"
-	autonomyTaskAutoSplit      = "task.auto_split"
-	autonomyTemplateCalibrate  = "template.calibrate_estimate"
-	weeklyReportTypeCode       = "TT34"
+	autonomyTaskMarkDelayed   = "task.mark_delayed"
+	autonomyTaskAutoAssign    = "task.auto_assign"
+	autonomyTaskAutoSplit     = "task.auto_split"
+	autonomyTemplateCalibrate = "template.calibrate_estimate"
 )
 
 // autonomyActionEnabled 三级开关都开启时返回 true。
@@ -147,7 +143,7 @@ func runAutonomySweep(ctx context.Context, st *store.Store, log *slog.Logger) {
 	if !global.Enabled {
 		return
 	}
-	if !global.Actions[autonomyWeeklyReportCreate] && !global.Actions[autonomyTaskMarkDelayed] &&
+	if !global.Actions[autonomyTaskMarkDelayed] &&
 		!global.Actions[autonomyTemplateCalibrate] {
 		return
 	}
@@ -176,9 +172,6 @@ func runAutonomySweep(ctx context.Context, st *store.Store, log *slog.Logger) {
 		}
 		if global.Actions[autonomyTaskMarkDelayed] {
 			total += markOverdueTasks(ctx, st, log, project, actorID, actorName)
-		}
-		if global.Actions[autonomyWeeklyReportCreate] {
-			total += createWeeklyReportTask(ctx, st, log, project, actorID, actorName)
 		}
 		if total >= 40 {
 			break
@@ -244,98 +237,4 @@ func markOverdueTasks(
 		count++
 	}
 	return count
-}
-
-// createWeeklyReportTask 为项目补建本周周报任务；已有同名任务则跳过。
-func createWeeklyReportTask(
-	ctx context.Context, st *store.Store, log *slog.Logger,
-	project *store.Project, actorID, actorName string,
-) int {
-	start, end := currentWeek()
-	name := fmt.Sprintf("项目周报（%s ~ %s）",
-		start.Format("2006-01-02"), end.AddDate(0, 0, -1).Format("2006-01-02"))
-
-	// 本周已经自动创建过（哪怕回滚了）就不再重建。
-	if done, err := st.HasRecentAutonomyAction(ctx, project.ID, autonomyWeeklyReportCreate, start); err != nil {
-		log.Warn("检查本周周报动作失败", "project", project.ID, "error", err)
-		return 0
-	} else if done {
-		return 0
-	}
-
-	existing, err := st.FindTaskByTypeName(ctx, project.ID, weeklyReportTypeCode, name)
-	if err != nil {
-		log.Warn("检查周报任务失败", "project", project.ID, "error", err)
-		return 0
-	}
-	if existing != "" {
-		return 0
-	}
-	executor, err := st.AgentByRole(ctx, "executor")
-	if err != nil || executor == nil {
-		return 0
-	}
-	taskType, err := st.GetTaskType(ctx, weeklyReportTypeCode)
-	if err != nil || taskType == nil {
-		return 0
-	}
-	ownerID, ownerJobType, ownerName, err := pickOwner(ctx, st, project.ID, "")
-	if err != nil {
-		log.Debug("项目没有在任项目经理，跳过自动周报", "project", project.ID)
-		return 0
-	}
-
-	due := end.AddDate(0, 0, -1)
-	id, err := st.CreateTask(ctx, project.ID, store.TaskInput{
-		Name: name, Stage: project.CurrentStage, OwnerID: ownerID, JobType: ownerJobType,
-		PlanStart: &start, PlanDue: &due, EstimateHours: 2, CreatedBy: ownerID,
-		TaskType: taskType.Name, TaskTypeCode: taskType.Code,
-		ArchiveFolder: taskType.ArchiveFolder, ArchiveTarget: taskType.ArchiveTarget,
-		RecommendedPlatform: taskType.RecommendedPlatform, RecommendedModel: taskType.RecommendedModel,
-		ExecutorActorID: executor.ID,
-		Acceptance: []string{
-			"包含七个规定章节", "日期、里程碑和任务状态与项目数据一致", "引用项目资料时使用 [K] 编号",
-		},
-	})
-	if err != nil {
-		log.Warn("自动创建周报任务失败", "project", project.ID, "error", err)
-		return 0
-	}
-
-	afterJSON, _ := json.Marshal(map[string]any{
-		"task_id": id, "name": name, "owner_id": ownerID, "owner_name": ownerName,
-		"week_start": start.Format("2006-01-02"), "week_end": due.Format("2006-01-02"),
-	})
-	_, inserted, err := st.RecordAutonomyAction(ctx, store.AutonomyActionInput{
-		ProjectID: project.ID, Action: autonomyWeeklyReportCreate,
-		TargetType: "task", TargetID: id,
-		Summary: "自动创建本周周报任务（" + ownerName + "，" +
-			start.Format("01-02") + " ~ " + due.Format("01-02") + "）",
-		Before: []byte("{}"), After: afterJSON, Reversible: true,
-	})
-	if err != nil || !inserted {
-		log.Warn("记录自动周报动作失败", "task", id, "error", err)
-	}
-	_ = st.AddTaskEvent(ctx, id, "autonomy",
-		"由平台按自治策略自动创建并派给平台执行者", actorID, actorName, "info", 0)
-	emit(ctx, st, log, "system", actorID, "task.created", "task", id, project.ID, map[string]any{
-		"name": name, "stage": project.CurrentStage, "task_type_code": taskType.Code,
-		"owner_id": ownerID, "automatic": true,
-	})
-	notifyAssigned(ctx, st, log, ownerID, id, name, project.Name, project.CurrentStage,
-		due.Format("2006-01-02"))
-	emit(ctx, st, log, "system", actorID, "autonomy.weekly_report_created", "task", id, project.ID, map[string]any{
-		"name": name, "owner": ownerName, "executor": executor.Name,
-		"week_start": start.Format("2006-01-02"), "week_end": due.Format("2006-01-02"),
-	})
-	log.Info("已自动创建周报任务", "project", project.ID, "task", id, "owner", ownerName)
-	return 1
-}
-
-// currentWeek 返回本周周一与下周一。
-func currentWeek() (time.Time, time.Time) {
-	now := time.Now()
-	offset := (int(now.Weekday()) + 6) % 7
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -offset)
-	return start, start.AddDate(0, 0, 7)
 }

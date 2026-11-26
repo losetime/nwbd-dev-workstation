@@ -36,6 +36,8 @@ const KIND_LABEL: Record<string, string> = {
     overdue: "逾期",
     task_assigned: "新任务",
     task_rework: "返工",
+    plan_archive: "归档",
+    stage_skipped: "阶段跳过",
 };
 
 async function loadNotifications(): Promise<void> {

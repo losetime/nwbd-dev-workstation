@@ -30,6 +30,7 @@ type TaskType struct {
 	Description         string          `json:"description"`
 	RecommendedPlatform string          `json:"recommended_platform"`
 	RecommendedModel    string          `json:"recommended_model"`
+	ExecutorActorID     string          `json:"executor_actor_id"`
 	SortOrder           int             `json:"sort_order"`
 	Enabled             bool            `json:"enabled"`
 	UpdatedAt           time.Time       `json:"updated_at"`
@@ -37,13 +38,14 @@ type TaskType struct {
 }
 
 const taskTypeColumns = `code, name, group_name, archive_stage, archive_folder, archive_target,
-	archive_note, description, recommended_platform, recommended_model, sort_order, enabled, updated_at`
+	archive_note, description, recommended_platform, recommended_model,
+	COALESCE(executor_actor_id, ''), sort_order, enabled, updated_at`
 
 func scanTaskType(row pgx.Row) (*TaskType, error) {
 	var t TaskType
 	err := row.Scan(&t.Code, &t.Name, &t.GroupName, &t.ArchiveStage, &t.ArchiveFolder,
 		&t.ArchiveTarget, &t.ArchiveNote, &t.Description, &t.RecommendedPlatform, &t.RecommendedModel,
-		&t.SortOrder, &t.Enabled, &t.UpdatedAt)
+		&t.ExecutorActorID, &t.SortOrder, &t.Enabled, &t.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -142,6 +144,7 @@ type TaskTypeInput struct {
 	Description         string
 	RecommendedPlatform string
 	RecommendedModel    string
+	ExecutorActorID     string
 	SortOrder           int
 }
 
@@ -160,10 +163,10 @@ func (s *Store) CreateTaskType(ctx context.Context, in TaskTypeInput) (*TaskType
 	code := fmt.Sprintf("%s%02d", prefix, next)
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO task_type (code, name, group_name, archive_stage, archive_folder, archive_target,
-			archive_note, description, recommended_platform, recommended_model, sort_order, enabled)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE)`,
+			archive_note, description, recommended_platform, recommended_model, executor_actor_id, sort_order, enabled)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),$12,TRUE)`,
 		code, in.Name, in.GroupName, in.ArchiveStage, in.ArchiveFolder, in.ArchiveTarget,
-		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel, in.SortOrder)
+		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel, in.ExecutorActorID, in.SortOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -175,10 +178,12 @@ func (s *Store) UpdateTaskType(ctx context.Context, code string, in TaskTypeInpu
 	_, err := s.pool.Exec(ctx, `
 		UPDATE task_type SET name = $2, group_name = $3, archive_stage = $4, archive_folder = $5,
 			archive_target = $6, archive_note = $7, description = $8,
-			recommended_platform = $9, recommended_model = $10, sort_order = $11, updated_at = now()
+			recommended_platform = $9, recommended_model = $10, executor_actor_id = NULLIF($11,''),
+			sort_order = $12, updated_at = now()
 		WHERE code = $1`,
 		code, in.Name, in.GroupName, in.ArchiveStage, in.ArchiveFolder, in.ArchiveTarget,
-		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel, in.SortOrder)
+		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel,
+		in.ExecutorActorID, in.SortOrder)
 	if err != nil {
 		return nil, err
 	}

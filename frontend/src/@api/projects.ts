@@ -165,11 +165,6 @@ export function projectPlanURL(id: string): string {
     return `/api/projects/${id}/plan/file`;
 }
 
-/** 生成本周项目周报任务，交给平台执行者。 */
-export function createWeeklyReport(id: string): Promise<{ id: string; existed?: boolean }> {
-    return request(`/api/projects/${id}/weekly-report`, { method: "POST", body: JSON.stringify({}) });
-}
-
 /** 项目经理 / 部门经理确认阶段推进提议。 */
 export function decideProjectDecision(
     projectId: string,

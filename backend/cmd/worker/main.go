@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nwbd-dev-workstation/internal/config"
+	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -44,6 +45,7 @@ func main() {
 	}
 	defer pool.Close()
 	st := store.New(pool)
+	modelClient := model.New(cfg.ModelBaseURL, cfg.ModelKey(), cfg.ModelName, cfg.ModelTimeout, cfg.ModelTLS12)
 
 	interval := time.Duration(cfg.AgentIntervalSeconds) * time.Second
 	if interval < time.Second {
@@ -66,7 +68,7 @@ func main() {
 	lastNotify := time.Time{}
 
 	for {
-		if n, err := processBatch(ctx, st, log); err != nil {
+		if n, err := processBatch(ctx, st, log, modelClient); err != nil {
 			log.Error("处理领域事件失败", "error", err)
 		} else if n > 0 {
 			log.Info("已处理领域事件", "count", n)
@@ -88,11 +90,11 @@ func main() {
 	}
 }
 
-func processBatch(ctx context.Context, st *store.Store, log *slog.Logger) (int, error) {
+func processBatch(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client) (int, error) {
 	return st.ProcessEvents(ctx, "orchestrator.v1", 20, func(ctx context.Context, e store.Event) error {
 		switch e.Type {
 		case "task.completed":
-			return handleTaskCompleted(ctx, st, log, e)
+			return handleTaskCompleted(ctx, st, log, client, e)
 		case "decision.approved":
 			return handleDecisionApproved(ctx, st, log, e)
 		default:
@@ -102,7 +104,7 @@ func processBatch(ctx context.Context, st *store.Store, log *slog.Logger) (int, 
 }
 
 // handleTaskCompleted 任务完成 → 评估所属阶段门禁；通过则提议开启下一阶段。
-func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger, e store.Event) error {
+func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, e store.Event) error {
 	var payload struct {
 		Stage string `json:"stage"`
 	}
@@ -112,12 +114,12 @@ func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger,
 	if strings.TrimSpace(e.ProjectID) == "" || strings.TrimSpace(payload.Stage) == "" {
 		return nil
 	}
-	return evaluateStageGate(ctx, st, log, e.ProjectID, payload.Stage, e.ID)
+	return evaluateStageGate(ctx, st, log, client, e.ProjectID, payload.Stage, e.ID)
 }
 
 // evaluateStageGate 按 playbook 模板评估阶段出口条件：
 // 必需任务完成 + 交付物存在 + 复核通过；通过后为下一阶段生成提议。
-func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, projectID, stage, eventID string) error {
+func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, projectID, stage, eventID string) error {
 	project, err := st.GetProject(ctx, projectID)
 	if err != nil {
 		return err
@@ -254,6 +256,12 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, p
 		deriveAndEmit(ctx, st, log, projectID)
 		return nil
 	}
+
+	resolved, err := resolveNextStage(ctx, st, log, client, project, book, nextStage)
+	if err != nil {
+		return err
+	}
+	nextStage = resolved
 
 	// 最后一个阶段：门禁通过即完成当前里程碑，项目状态派生为已结束
 	if nextStage == "" {
@@ -486,6 +494,9 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 	if target.Status == "已完成" {
 		return decisionError{"阶段「" + stage + "」已完成，无需再开启"}
 	}
+	if target.Status == "不适用" {
+		return decisionError{"阶段「" + stage + "」已被跳过，需先走变更重新启用"}
+	}
 
 	book, err := st.PlaybookForProjectType(ctx, project.Type)
 	if err != nil {
@@ -522,7 +533,7 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 
 	today := time.Now()
 	// 前一阶段未完成时，先补成已完成
-	if targetIdx > 0 && milestones[targetIdx-1].Status != "已完成" {
+	if targetIdx > 0 && milestones[targetIdx-1].Status != "已完成" && milestones[targetIdx-1].Status != "不适用" {
 		done := "已完成"
 		actual := today
 		if err := st.UpdateMilestone(ctx, project.ID, milestones[targetIdx-1].ID,
@@ -569,9 +580,10 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			CreatedBy: createdBy, TaskType: tt.Name, TaskTypeCode: tt.Code,
 			ArchiveFolder: tt.ArchiveFolder, ArchiveTarget: tt.ArchiveTarget,
 			RecommendedPlatform: tt.RecommendedPlatform, RecommendedModel: tt.RecommendedModel,
-			DecisionID: d.ID,
-			Acceptance: parseStringList(tpl.Acceptance),
-			Skills:     parseSkills(tpl.Skills),
+			DecisionID:      d.ID,
+			Acceptance:      parseStringList(tpl.Acceptance),
+			Skills:          parseSkills(tpl.Skills),
+			ExecutorActorID: tt.ExecutorActorID,
 		})
 		if err != nil {
 			var pgErr *pgconn.PgError

@@ -30,6 +30,8 @@ import {
 } from "@/@api/tasks";
 import { getProject } from "@/@api/projects";
 import { getTaskApproval, type TaskApproval } from "@/@api/approvals";
+import { retryTaskArchive } from "@/@api/agents";
+import { useAuth } from "@/store/auth";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
 import { acceptanceText, emptyTaskForm, parseAcceptance, type MemberOption, type TaskFormModel } from "@/components/task/types";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
@@ -41,6 +43,7 @@ const route = useRoute();
 const router = useRouter();
 
 const toast = useToast();
+const auth = useAuth();
 const loading = ref(true);
 const error = ref("");
 const task = ref<BoardTask | null>(null);
@@ -354,6 +357,16 @@ async function decideReview(decision: "通过" | "返工"): Promise<void> {
     }
 }
 
+async function retryArchive(): Promise<void> {
+    try {
+        await retryTaskArchive(taskId.value);
+        toast.success("已重新排队归档");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "重试归档失败");
+    }
+}
+
 async function openEdit(): Promise<void> {
     const t = task.value;
     if (!t) return;
@@ -509,6 +522,27 @@ onUnmounted(() => {
                             <li v-for="item in task.acceptance" :key="item">{{ item }}</li>
                         </ul>
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未设置验收标准</p>
+                    </section>
+
+                    <section v-if="task.archive_status" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-display text-[15px] text-ink">归档</h3>
+                            <span class="border px-2 py-0.5 text-[10.5px] border-line bg-paper text-ink-soft">
+                                {{ task.archive_status }}
+                            </span>
+                        </div>
+                        <p v-if="task.archive_status === '待审批'" class="mt-2 text-[12px] leading-6 text-ink-soft">
+                            复核已通过，等待 04 项目策划审批通过后上传文件管理并回填项目。
+                        </p>
+                        <p v-else-if="task.archive_status === '待归档'" class="mt-2 text-[12px] leading-6 text-ink-soft">
+                            文件管理上传失败，草稿已保留：{{ task.archive_error || "未返回原因" }}
+                        </p>
+                        <p v-else-if="task.archive_status === '已归档'" class="mt-2 text-[12px] leading-6 text-ink-soft">
+                            已上传文件管理，回填项目计划，本地草稿已删除。
+                        </p>
+                        <div v-if="task.archive_status === '待归档' && auth.can('sysadmin')" class="mt-2">
+                            <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="retryArchive">重试归档</button>
+                        </div>
                     </section>
 
                     <section v-if="task.review_status || task.executor_feedback || review" class="shell-card px-5 py-4">

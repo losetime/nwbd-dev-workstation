@@ -118,6 +118,7 @@ func (s *Store) ApplyReviewPendingConfirm(ctx context.Context, taskID, comments 
 
 // ArtifactDetail 是一次执行产出的完整信息（正文 + 生成时的知识引用）。
 type ArtifactDetail struct {
+	ID          string
 	Name        string
 	ContentType string
 	Content     []byte
@@ -128,11 +129,11 @@ type ArtifactDetail struct {
 func (s *Store) LatestArtifact(ctx context.Context, taskID string, attempt int) (*ArtifactDetail, error) {
 	var a ArtifactDetail
 	err := s.pool.QueryRow(ctx, `
-		SELECT a.name, COALESCE(a.content_type, ''), b.content, a.meta
+		SELECT a.id, a.name, COALESCE(a.content_type, ''), b.content, a.meta
 		FROM task_artifact a JOIN task_artifact_blob b ON b.artifact_id = a.id
 		WHERE a.task_id = $1 AND a.attempt = $2
 		ORDER BY a.created_at DESC LIMIT 1`, taskID, attempt).
-		Scan(&a.Name, &a.ContentType, &a.Content, &a.Meta)
+		Scan(&a.ID, &a.Name, &a.ContentType, &a.Content, &a.Meta)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

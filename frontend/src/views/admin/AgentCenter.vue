@@ -4,11 +4,13 @@ import { computed, onMounted, reactive, ref } from "vue";
 
 import {
     createEvalCase,
+    createExecutor,
     decideProposal,
     deleteEvalCase,
     getAutonomy,
     getEvalSummary,
     getExceptions,
+    getExecutorConfig,
     getInsights,
     getKnowledge,
     listAgents,
@@ -19,12 +21,16 @@ import {
     listPlaybooks,
     rollbackAutonomyAction,
     retryAgentTask,
+    retryTaskArchive,
     runEvalCase,
     saveAutonomyGlobal,
     setAgentStatus,
     setEvalCaseEnabled,
     setProjectAutonomy,
+    updateAgentSkill,
+    updateExecutor,
     type AgentItem,
+    type AgentSkillConfig,
     type AutonomyOverview,
     type DecisionItem,
     type DomainEvent,
@@ -34,6 +40,8 @@ import {
     type EventSummary,
     type ExceptionBoard,
     type ExceptionItem,
+    type ExecutorConfig,
+    type ExecutorConfigResponse,
     type Insights,
     type KnowledgeDoc,
     type KnowledgeHit,
@@ -45,9 +53,19 @@ import { useToast } from "@/composables/useToast";
 
 const toast = useToast();
 
-type TabKey = "agents" | "playbooks" | "events" | "decisions" | "exceptions" | "knowledge" | "eval" | "autonomy";
+type TabKey =
+    | "agents"
+    | "executors"
+    | "playbooks"
+    | "events"
+    | "decisions"
+    | "exceptions"
+    | "knowledge"
+    | "eval"
+    | "autonomy";
 const TABS: { key: TabKey; label: string }[] = [
     { key: "agents", label: "智能体" },
+    { key: "executors", label: "执行者" },
     { key: "playbooks", label: "流程" },
     { key: "events", label: "事件" },
     { key: "decisions", label: "提议" },
@@ -90,17 +108,115 @@ const rollingBack = ref("");
 const exceptions = ref<ExceptionBoard | null>(null);
 const exceptionLoading = ref(false);
 const insights = ref<Insights | null>(null);
+const executorConfig = ref<ExecutorConfigResponse | null>(null);
+const executorLoading = ref(false);
+const executorSaving = ref(false);
+const executorFormOpen = ref(false);
+const executorForm = reactive({
+    id: "",
+    name: "",
+    model_name: "deepseek-v4.1-flash",
+    concurrency: 1,
+    task_types: [] as string[],
+});
+const skillDrafts = ref<Record<string, { prompt: string; enabled: boolean }>>({});
+
+async function loadExecutors(): Promise<void> {
+    executorLoading.value = true;
+    try {
+        const data = await getExecutorConfig();
+        executorConfig.value = data;
+        const drafts: Record<string, { prompt: string; enabled: boolean }> = {};
+        for (const sk of data.skills) {
+            drafts[sk.id] = { prompt: sk.prompt, enabled: sk.enabled };
+        }
+        skillDrafts.value = drafts;
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "读取执行者配置失败");
+    } finally {
+        executorLoading.value = false;
+    }
+}
+
+function openExecutorForm(item?: ExecutorConfig): void {
+    if (item) {
+        executorForm.id = item.id;
+        executorForm.name = item.name;
+        executorForm.model_name = item.model_name;
+        executorForm.concurrency = item.concurrency;
+        executorForm.task_types = [...item.task_types];
+    } else {
+        executorForm.id = "";
+        executorForm.name = "";
+        executorForm.model_name = "deepseek-v4.1-flash";
+        executorForm.concurrency = 1;
+        executorForm.task_types = [];
+    }
+    executorFormOpen.value = true;
+}
+
+function toggleExecutorTaskType(code: string): void {
+    const idx = executorForm.task_types.indexOf(code);
+    if (idx >= 0) executorForm.task_types.splice(idx, 1);
+    else executorForm.task_types.push(code);
+}
+
+async function saveExecutorForm(): Promise<void> {
+    executorSaving.value = true;
+    try {
+        const payload = {
+            name: executorForm.name.trim(),
+            model_name: executorForm.model_name.trim(),
+            concurrency: Number(executorForm.concurrency) || 1,
+            task_types: executorForm.task_types,
+        };
+        if (!payload.name || !payload.model_name) {
+            toast.error("名称和模型名必填");
+            return;
+        }
+        if (executorForm.id) {
+            await updateExecutor(executorForm.id, payload);
+        } else {
+            await createExecutor(payload);
+        }
+        toast.success("执行者已保存");
+        executorFormOpen.value = false;
+        await loadExecutors();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "保存失败");
+    } finally {
+        executorSaving.value = false;
+    }
+}
+
+async function saveSkill(sk: AgentSkillConfig): Promise<void> {
+    const draft = skillDrafts.value[sk.id];
+    if (!draft) return;
+    try {
+        await updateAgentSkill(sk.id, {
+            name: sk.name,
+            task_type_code: sk.task_type_code,
+            output_kind: sk.output_kind,
+            prompt: draft.prompt,
+            enabled: draft.enabled,
+        });
+        toast.success("技能模板已保存");
+        await loadExecutors();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "保存失败");
+    }
+}
 
 const autonomyLabels = computed(() =>
     [...(autonomy.value?.action_labels ?? [])].sort((a, b) => a.key.localeCompare(b.key)),
 );
 
 const AUTONOMY_ACTION_LABEL: Record<string, string> = {
-    "weekly_report.create": "自动创建周报",
     "task.mark_delayed": "标记逾期",
     "task.auto_assign": "自动派单",
     "task.auto_split": "自动拆任务",
     "template.calibrate_estimate": "校准估算",
+    "stage.skip": "跳过阶段",
 };
 
 const exceptionSections = computed(() => {
@@ -111,6 +227,7 @@ const exceptionSections = computed(() => {
         { key: "gates", title: "门禁驳回", hint: "阶段出口条件未满足", items: board.gates },
         { key: "reviews", title: "复核待确认", hint: "两次不过或高风险", items: board.reviews },
         { key: "executions", title: "执行失败", hint: "平台执行报错", items: board.executions },
+        { key: "archives", title: "待归档", hint: "文件管理失败或待审批", items: board.archives ?? [] },
         { key: "decisions", title: "待确认提议", hint: "L2 / L3 需要人批准", items: board.decisions },
     ];
 });
@@ -144,10 +261,17 @@ const EVENT_LABEL: Record<string, string> = {
     "autonomy.setting_changed": "自治设置",
     "autonomy.project_changed": "项目自治开关",
     "autonomy.task_delayed": "自动标记逾期",
-    "autonomy.weekly_report_created": "自动建周报",
     "autonomy.task_assigned": "自动派单",
     "autonomy.task_split": "自动拆任务",
     "autonomy.estimate_calibrated": "校准估算",
+    "stage.skipped": "阶段跳过",
+    "stage.optional_review": "可选阶段待确认",
+    "task.plan_waiting_approval": "策划待审批",
+    "task.plan_published": "策划已归档",
+    "task.archive_failed": "归档失败",
+    "task.archive_retry_requested": "重试归档",
+    "agent.executor_created": "新增执行者",
+    "agent.executor_updated": "更新执行者",
     "task.execution_retry_requested": "重新执行",
     "autonomy.rolled_back": "自动动作回滚",
 };
@@ -188,6 +312,7 @@ async function selectTab(key: TabKey): Promise<void> {
     if (key === "eval") await loadEval();
     if (key === "exceptions") await loadExceptions();
     if (key === "autonomy") await loadAutonomy();
+    if (key === "executors") await loadExecutors();
 }
 
 async function loadKnowledge(): Promise<void> {
@@ -420,6 +545,16 @@ async function retryExecution(item: ExceptionItem): Promise<void> {
     }
 }
 
+async function retryArchive(item: ExceptionItem): Promise<void> {
+    try {
+        await retryTaskArchive(item.id);
+        toast.success("已重新排队归档");
+        await loadExceptions();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "重试归档失败");
+    }
+}
+
 function fmtRatio(value: number): string {
     return value > 0 ? `${value.toFixed(2)}x` : "—";
 }
@@ -614,6 +749,118 @@ onMounted(() => {
                 </div>
             </div>
 
+            <!-- 执行者 -->
+            <div v-else-if="tab === 'executors'" class="mt-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <p class="text-[11px] text-ink-faint">
+                        执行者从数据库加载；任务类型指定默认执行者后，下发任务会自动挂上该执行者，runner 按它的模型执行。
+                    </p>
+                    <button class="btn-solid ml-auto !py-1.5 text-[12px]" type="button" @click="openExecutorForm()">
+                        + 新增执行者
+                    </button>
+                </div>
+
+                <div v-if="executorFormOpen" class="mt-2 shell-card px-4 py-3">
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <label class="flex flex-col gap-1">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">名称</span>
+                            <input v-model="executorForm.name" class="field !py-1.5 !text-[12.5px]" placeholder="例如：项目策划执行者" />
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">模型名</span>
+                            <input v-model="executorForm.model_name" class="field !py-1.5 !text-[12.5px]" placeholder="deepseek-v4.1-flash" />
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">并发</span>
+                            <input v-model.number="executorForm.concurrency" class="field !py-1.5 !text-[12.5px]" type="number" min="1" max="4" />
+                        </label>
+                    </div>
+                    <div class="mt-3 border-t border-line pt-3">
+                        <p class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">默认执行任务类型</p>
+                        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+                            <label v-for="t in executorConfig?.task_types ?? []" :key="t.code" class="flex items-center gap-1.5 text-[12px] text-ink-soft">
+                                <input
+                                    type="checkbox"
+                                    :checked="executorForm.task_types.includes(t.code)"
+                                    @change="toggleExecutorTaskType(t.code)"
+                                />
+                                {{ t.code }} · {{ t.name }}
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex justify-end gap-2">
+                        <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="executorFormOpen = false">取消</button>
+                        <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="executorSaving" @click="saveExecutorForm">
+                            {{ executorSaving ? "保存中…" : "保存" }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-2 shell-card overflow-x-auto">
+                    <table class="w-full min-w-[760px] text-[12px]">
+                        <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                            <tr>
+                                <th class="px-4 py-2 font-medium">执行者</th>
+                                <th class="px-4 py-2 font-medium">模型</th>
+                                <th class="px-4 py-2 font-medium">并发</th>
+                                <th class="px-4 py-2 font-medium">任务类型</th>
+                                <th class="px-4 py-2 font-medium">状态</th>
+                                <th class="px-4 py-2 font-medium">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-line">
+                            <tr v-for="item in executorConfig?.executors ?? []" :key="item.id">
+                                <td class="px-4 py-2.5 text-ink">{{ item.name }}</td>
+                                <td class="px-4 py-2.5 font-mono text-[11px] text-ink-soft">{{ item.model_name }}</td>
+                                <td class="px-4 py-2.5 text-ink-soft">{{ item.concurrency }}</td>
+                                <td class="px-4 py-2.5 text-ink-soft">
+                                    <span v-if="item.task_types.length">{{ item.task_types.join("、") }}</span>
+                                    <span v-else class="text-ink-faint">未分配</span>
+                                </td>
+                                <td class="px-4 py-2.5">
+                                    <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(item.status)">{{ item.status }}</span>
+                                </td>
+                                <td class="px-4 py-2.5">
+                                    <button class="btn-quiet !px-2 !py-0.5 text-[11px]" type="button" @click="openExecutorForm(item)">配置</button>
+                                </td>
+                            </tr>
+                            <tr v-if="!(executorConfig?.executors.length)">
+                                <td colspan="6" class="px-4 py-8 text-center text-[12px] text-ink-faint">还没有执行者。</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-5 flex flex-wrap items-center gap-2">
+                    <h3 class="font-display text-[15px] text-ink">技能模板</h3>
+                    <span class="text-[11px] text-ink-faint">任务类型 → 提示词与输出格式；保存后新任务使用新版本</span>
+                    <button class="btn-quiet ml-auto !py-1.5 text-[12px]" type="button" @click="loadExecutors">刷新</button>
+                </div>
+                <div class="mt-2 space-y-3">
+                    <div v-for="sk in executorConfig?.skills ?? []" :key="sk.id" class="shell-card px-4 py-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-[13px] text-ink">{{ sk.name }}</span>
+                            <span class="font-mono text-[10px] text-ink-faint">{{ sk.code }}</span>
+                            <span class="border border-line bg-paper px-1.5 py-0.5 text-[10px] text-ink-faint">
+                                {{ sk.task_type_code || "未绑定" }} · {{ sk.output_kind }} · v{{ sk.version }}
+                            </span>
+                            <label class="ml-auto flex items-center gap-1.5 text-[11px] text-ink-soft">
+                                <input v-model="skillDrafts[sk.id].enabled" type="checkbox" />
+                                启用
+                            </label>
+                            <button class="btn-solid !py-1 text-[11px]" type="button" @click="saveSkill(sk)">保存</button>
+                        </div>
+                        <textarea
+                            v-model="skillDrafts[sk.id].prompt"
+                            class="field mt-2 font-mono !text-[11px]"
+                            rows="8"
+                        ></textarea>
+                    </div>
+                    <p v-if="executorLoading" class="text-[11px] text-ink-faint">正在读取…</p>
+                    <p v-if="!(executorConfig?.skills.length)" class="text-[11px] text-ink-faint">还没有技能模板。</p>
+                </div>
+            </div>
+
             <!-- 流程 -->
             <div v-else-if="tab === 'playbooks'" class="mt-4 grid gap-3 lg:grid-cols-2">
                 <article v-for="book in playbooks" :key="book.id" class="shell-card px-5 py-4">
@@ -775,7 +1022,7 @@ onMounted(() => {
                     <p class="text-[11px] text-ink-faint">需要人处理的异常集中在这里；只有低风险动作交给自治。</p>
                     <button class="btn-quiet ml-auto !py-1.5 text-[12px]" type="button" @click="loadExceptions">刷新</button>
                 </div>
-                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                     <div class="shell-card px-4 py-3">
                         <p class="text-[11px] text-ink-faint">逾期任务</p>
                         <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.overdue ?? 0) > 0 ? 'text-accent' : 'text-ink'">
@@ -798,6 +1045,12 @@ onMounted(() => {
                         <p class="text-[11px] text-ink-faint">执行失败</p>
                         <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.executions ?? 0) > 0 ? 'text-accent' : 'text-ink'">
                             {{ exceptions?.summary.executions ?? 0 }}
+                        </p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">待归档</p>
+                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.archives ?? 0) > 0 ? 'text-accent' : 'text-ink'">
+                            {{ exceptions?.summary.archives ?? 0 }}
                         </p>
                     </div>
                     <div class="shell-card px-4 py-3">
@@ -866,6 +1119,15 @@ onMounted(() => {
                                         @click="retryExecution(item)"
                                     >
                                         重新执行
+                                    </button>
+                                </div>
+                                <div v-else-if="section.key === 'archives'" class="mt-1">
+                                    <button
+                                        class="btn-quiet !px-2 !py-0.5 text-[11px]"
+                                        type="button"
+                                        @click="retryArchive(item)"
+                                    >
+                                        重试归档
                                     </button>
                                 </div>
                             </li>

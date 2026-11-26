@@ -18,6 +18,7 @@ type taskTypePayload struct {
 	ArchiveNote         string                `json:"archive_note"`
 	RecommendedPlatform string                `json:"recommended_platform"`
 	RecommendedModel    string                `json:"recommended_model"`
+	ExecutorActorID     string                `json:"executor_actor_id"`
 	SortOrder           int                   `json:"sort_order"`
 	Skills              []store.TaskTypeSkill `json:"skills"`
 }
@@ -33,6 +34,7 @@ func (p taskTypePayload) input() (store.TaskTypeInput, string) {
 		ArchiveNote:         strings.TrimSpace(p.ArchiveNote),
 		RecommendedPlatform: strings.TrimSpace(p.RecommendedPlatform),
 		RecommendedModel:    strings.TrimSpace(p.RecommendedModel),
+		ExecutorActorID:     strings.TrimSpace(p.ExecutorActorID),
 		SortOrder:           p.SortOrder,
 	}
 	if in.GroupName != "日常任务" && in.GroupName != "项目任务" {

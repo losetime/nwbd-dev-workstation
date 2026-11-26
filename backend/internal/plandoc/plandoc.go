@@ -27,6 +27,10 @@ type Document struct {
 	ProjectName string `json:"project_name"`
 	ProjectCode string `json:"project_code"`
 
+	Overview     string `json:"overview"`
+	Identifiers  string `json:"identifiers"`
+	Requirements string `json:"requirements"`
+
 	Standards  []string `json:"standards"`
 	Indicators string   `json:"indicators"`
 

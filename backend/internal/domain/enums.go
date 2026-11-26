@@ -8,7 +8,7 @@ var ProjectTypes = []string{"合同实施项目", "售前项目", "自研项目"
 
 // StageTemplates 项目类型 → 阶段序列。顺序与名称是业务固定枚举，不可增删改。
 var StageTemplates = map[string][]string{
-	"合同实施项目": {"项目策划", "需求分析", "系统设计", "开发实现", "测试定版", "交付试用", "合同验收", "整改结项"},
+	"合同实施项目": {"项目策划", "需求分析", "系统设计", "硬件设计", "采购生产", "开发实现", "测试出厂", "现场调试", "交付试用", "合同验收", "整改结项"},
 	"自研项目":   {"项目策划", "需求分析", "系统设计", "开发实现", "测试定版", "交付试用"},
 	"售前项目":   {"需求对接", "评估验证", "持续跟进"},
 	"售后项目":   {},
@@ -17,8 +17,8 @@ var StageTemplates = map[string][]string{
 // ProjectStatuses 项目状态六值。
 var ProjectStatuses = []string{"未开始", "进行中", "暂停中", "已结束", "已取消", "售后中"}
 
-// MilestoneStatuses 里程碑状态四值。
-var MilestoneStatuses = []string{"未开始", "进行中", "已完成", "已延期"}
+// MilestoneStatuses 里程碑状态五值。
+var MilestoneStatuses = []string{"未开始", "进行中", "已完成", "已延期", "不适用"}
 
 // TaskStatuses 任务状态五值。
 var TaskStatuses = []string{"未开始", "进行中", "已完成", "已延期", "已取消"}

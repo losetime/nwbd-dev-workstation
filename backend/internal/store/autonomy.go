@@ -600,7 +600,37 @@ func (s *Store) ListExecutionFailures(ctx context.Context, limit int) ([]Excepti
 	return out, rows.Err()
 }
 
-// ListPendingDecisions 等待人工确认的提议。
+// ListArchivePending 复核通过但文件管理归档失败/待审批的任务。
+func (s *Store) ListArchivePending(ctx context.Context, limit int) ([]ExceptionRow, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id, t.project_id, p.name, t.name, t.archive_status,
+			COALESCE(t.archive_error, ''), t.updated_at
+		FROM task t JOIN project p ON p.id = t.project_id
+		WHERE t.archive_status IN ('待归档', '待审批') AND p.deleted_at IS NULL
+		ORDER BY t.updated_at DESC LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]ExceptionRow, 0, limit)
+	for rows.Next() {
+		var id, projectID, projectName, name, status, errText string
+		var at time.Time
+		if err := rows.Scan(&id, &projectID, &projectName, &name, &status, &errText, &at); err != nil {
+			return nil, err
+		}
+		out = append(out, ExceptionRow{
+			ID: id, ProjectID: projectID, ProjectName: projectName, Kind: "archive",
+			Title: name + "（" + status + "）", Detail: truncateText(errText, 200),
+			OccurredAt: at, TargetType: "task", TargetID: id,
+		})
+	}
+	return out, rows.Err()
+}
 func (s *Store) ListPendingDecisions(ctx context.Context, limit int) ([]ExceptionRow, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20

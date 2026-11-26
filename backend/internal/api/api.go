@@ -99,7 +99,14 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/admin/autonomy/actions/{id}/rollback", a.rollbackAutonomyAction)
 	mux.HandleFunc("GET /api/admin/exceptions", a.listExceptions)
 	mux.HandleFunc("POST /api/admin/exceptions/tasks/{id}/retry", a.retryAgentTask)
+	mux.HandleFunc("POST /api/admin/exceptions/tasks/{id}/retry-archive", a.retryTaskArchive)
 	mux.HandleFunc("GET /api/admin/insights", a.getInsights)
+	mux.HandleFunc("GET /api/admin/executors", a.listExecutors)
+	mux.HandleFunc("POST /api/admin/executors", a.createExecutor)
+	mux.HandleFunc("PATCH /api/admin/executors/{id}", a.updateExecutor)
+	mux.HandleFunc("GET /api/admin/skills-config", a.listAgentSkills)
+	mux.HandleFunc("PATCH /api/admin/skills-config/{id}", a.updateAgentSkill)
+	mux.HandleFunc("POST /api/admin/contracts/{instanceID}/sync", a.syncContractProject)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)
@@ -119,7 +126,6 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/milestones/plan", a.saveMilestonePlan)
 	mux.HandleFunc("PATCH /api/projects/{id}/milestones/{milestoneID}", a.updateMilestone)
 	mux.HandleFunc("POST /api/projects/{id}/tasks", a.createTask)
-	mux.HandleFunc("POST /api/projects/{id}/weekly-report", a.createWeeklyReport)
 	mux.HandleFunc("PATCH /api/projects/{id}/decisions/{decisionId}", a.decideProjectDecision)
 	mux.HandleFunc("PATCH /api/tasks/{id}/status", a.updateTaskStatus)
 

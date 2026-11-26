@@ -672,7 +672,7 @@ func (s *Store) RecalcProjectStage(ctx context.Context, projectID string) error 
 	var stage, milestone, status string
 	err := s.pool.QueryRow(ctx, `
 		SELECT stage, name, status FROM milestone
-		WHERE project_id = $1 AND status <> '已完成'
+		WHERE project_id = $1 AND status NOT IN ('已完成', '不适用')
 		ORDER BY sort_order LIMIT 1`, projectID).Scan(&stage, &milestone, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_, err = s.pool.Exec(ctx, `

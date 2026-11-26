@@ -128,7 +128,7 @@ func (s *Store) ProjectManagerIDs(ctx context.Context, projectID string) ([]stri
 func (s *Store) AdminUserIDs(ctx context.Context) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id FROM app_user
-		WHERE status = '在职' AND (role IN ('admin', 'sub_admin') OR job_type = '部门经理')`)
+		WHERE status = '在职' AND job_type = '部门经理'`)
 	if err != nil {
 		return nil, err
 	}

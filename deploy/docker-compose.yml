@@ -112,19 +112,27 @@ services:
     entrypoint: ["/usr/local/bin/worker"]
     healthcheck:
       disable: true
+    # 本地 worker 也要调模型判断可选阶段；用 host 网络绕开 Docker Desktop 的 TLS 超时。
+    network_mode: host
     environment:
       NWBD_WS_ENVIRONMENT: ${NWBD_WS_ENVIRONMENT:-local}
       NWBD_WS_LOG_LEVEL: ${NWBD_WS_LOG_LEVEL:-INFO}
-      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-dev_workstation}
+      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@host.docker.internal:5434/${POSTGRES_DB:-dev_workstation}
       NWBD_WS_AGENT_ENABLED: ${AGENT_ENABLED:-true}
       NWBD_WS_AGENT_INTERVAL_SECONDS: ${AGENT_INTERVAL_SECONDS:-5}
       NWBD_WS_AUTONOMY_INTERVAL_SECONDS: ${AUTONOMY_INTERVAL_SECONDS:-300}
       NWBD_WS_NOTIFY_INTERVAL_SECONDS: ${NOTIFY_INTERVAL_SECONDS:-60}
+      NWBD_WS_MODEL_BASE: ${MODEL_BASE:-https://opencode.ai/inference/go}
+      NWBD_WS_MODEL_NAME: ${MODEL_NAME:-deepseek-v4.1-flash}
+      NWBD_WS_MODEL_TLS12: ${MODEL_TLS12:-false}
+      NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
+    volumes:
+      - ${MODEL_ENV_FILE:-/dev/null}:/run/secrets/model.env:ro
+    extra_hosts:
+      - "opencode.ai:${MODEL_HOST_IP:-104.18.11.66}"
     depends_on:
       db:
         condition: service_healthy
-    networks:
-      - nwbd-dev-workstation-net
     logging:
       driver: json-file
       options:
@@ -151,6 +159,10 @@ services:
       NWBD_WS_MODEL_NAME: ${MODEL_NAME:-deepseek-v4.1-flash}
       NWBD_WS_MODEL_TLS12: ${MODEL_TLS12:-false}
       NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
+      # runner 本地用 host 网络，文件管理走宿主机映射端口；生产用 bridge 可直连 nwbd-fm-api
+      NWBD_WS_FILE_MANAGE_BASE: ${RUNNER_FILE_MANAGE_BASE:-http://127.0.0.1:8082}
+      NWBD_WS_FILE_MANAGE_TOKEN: ${FILE_MANAGE_TOKEN:-}
+      NWBD_WS_FILE_MANAGE_TIMEOUT_SECONDS: ${FILE_MANAGE_TIMEOUT_SECONDS:-300}
     volumes:
       - ${MODEL_ENV_FILE:-/dev/null}:/run/secrets/model.env:ro
     # 本地 DNS 可能返回不可达的 Cloudflare 地址，用 MODEL_HOST_IP 固定一个可用 IP

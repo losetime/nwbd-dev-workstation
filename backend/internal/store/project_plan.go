@@ -95,15 +95,16 @@ type ProjectPlanFile struct {
 	ContentType string
 	SizeBytes   int64
 	Content     []byte
+	FMFileID    string
 }
 
 // GetProjectPlanFile 取策划书原文（下载用）。
 func (s *Store) GetProjectPlanFile(ctx context.Context, projectID string) (*ProjectPlanFile, error) {
 	var f ProjectPlanFile
 	err := s.pool.QueryRow(ctx, `
-		SELECT file_name, COALESCE(content_type, ''), size_bytes, content
+		SELECT file_name, COALESCE(content_type, ''), size_bytes, content, COALESCE(fm_file_id, '')
 		FROM project_plan WHERE project_id = $1`, projectID).
-		Scan(&f.FileName, &f.ContentType, &f.SizeBytes, &f.Content)
+		Scan(&f.FileName, &f.ContentType, &f.SizeBytes, &f.Content, &f.FMFileID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

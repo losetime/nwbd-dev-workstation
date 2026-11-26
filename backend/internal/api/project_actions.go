@@ -530,6 +530,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		ArchiveTarget:       taskType.ArchiveTarget,
 		RecommendedPlatform: taskType.RecommendedPlatform, RecommendedModel: taskType.RecommendedModel,
 		ApprovalInstanceID: instanceID, ApprovalStatus: approvalStatus,
+		ExecutorActorID: taskType.ExecutorActorID,
 	})
 	if err != nil {
 		// 钉钉单已发起但本地落库失败：撤销审批，避免孤儿单

@@ -302,12 +302,20 @@ export interface ExceptionItem {
 }
 
 export interface ExceptionBoard {
-    summary: { overdue: number; gates: number; reviews: number; executions: number; decisions: number };
+    summary: {
+        overdue: number;
+        gates: number;
+        reviews: number;
+        executions: number;
+        decisions: number;
+        archives: number;
+    };
     overdue: ExceptionItem[];
     gates: ExceptionItem[];
     reviews: ExceptionItem[];
     executions: ExceptionItem[];
     decisions: ExceptionItem[];
+    archives: ExceptionItem[];
 }
 
 export function getExceptions(): Promise<ExceptionBoard> {
@@ -316,6 +324,10 @@ export function getExceptions(): Promise<ExceptionBoard> {
 
 export function retryAgentTask(id: string): Promise<{ ok: boolean }> {
     return request(`/api/admin/exceptions/tasks/${id}/retry`, { method: "POST" });
+}
+
+export function retryTaskArchive(id: string): Promise<{ ok: boolean }> {
+    return request(`/api/admin/exceptions/tasks/${id}/retry-archive`, { method: "POST" });
 }
 
 export interface TaskTypeStat {
@@ -347,4 +359,65 @@ export interface Insights {
 
 export function getInsights(): Promise<Insights> {
     return request("/api/admin/insights");
+}
+
+export interface ExecutorConfig {
+    id: string;
+    name: string;
+    status: string;
+    model_name: string;
+    concurrency: number;
+    capabilities: string[];
+    task_types: string[];
+}
+
+export interface AgentSkillConfig {
+    id: string;
+    code: string;
+    name: string;
+    kind: string;
+    task_type_code: string;
+    output_kind: "markdown" | "docx_plan";
+    prompt: string;
+    version: number;
+    enabled: boolean;
+}
+
+export interface ExecutorConfigResponse {
+    executors: ExecutorConfig[];
+    skills: AgentSkillConfig[];
+    task_types: { code: string; name: string; executor_actor_id: string }[];
+}
+
+export function getExecutorConfig(): Promise<ExecutorConfigResponse> {
+    return request("/api/admin/executors");
+}
+
+export function createExecutor(payload: {
+    name: string;
+    model_name: string;
+    concurrency: number;
+    task_types: string[];
+}): Promise<{ id: string }> {
+    return request("/api/admin/executors", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateExecutor(
+    id: string,
+    payload: { name: string; model_name: string; concurrency: number; task_types: string[] },
+): Promise<{ ok: boolean }> {
+    return request(`/api/admin/executors/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function updateAgentSkill(
+    id: string,
+    payload: {
+        name: string;
+        task_type_code: string;
+        output_kind: string;
+        prompt: string;
+        enabled: boolean;
+    },
+): Promise<{ ok: boolean }> {
+    return request(`/api/admin/skills-config/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
 }

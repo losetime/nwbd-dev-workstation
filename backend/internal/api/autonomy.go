@@ -12,11 +12,11 @@ import (
 )
 
 var autonomyActions = map[string]string{
-	"weekly_report.create":        "自动创建本周周报任务",
 	"task.mark_delayed":           "逾期任务标记为已延期",
 	"task.auto_assign":            "按能力与负载自动派单",
 	"task.auto_split":             "按模板自动拆子任务",
 	"template.calibrate_estimate": "按历史工时校准估算",
+	"stage.skip":                  "跳过不适用阶段",
 }
 
 // GET /api/admin/autonomy 自治开关、项目开关与最近自动动作。
@@ -246,6 +246,36 @@ func (a *API) rollbackAutonomyAction(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{"ok": true, "note": note})
 }
 
+// POST /api/admin/exceptions/tasks/{id}/retry-archive 重新尝试归档。
+func (a *API) retryTaskArchive(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.requirePerm(w, r, "sysadmin")
+	if !ok {
+		return
+	}
+	task, err := a.store.GetBoardTask(r.Context(), r.PathValue("id"))
+	if err != nil || task == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
+		return
+	}
+	if task.ReviewStatus != "通过" || task.ArchiveStatus != "待归档" {
+		writeError(w, http.StatusConflict, "NOT_RETRYABLE", "任务不在待归档状态", nil)
+		return
+	}
+	if task.ApprovalInstanceID != "" && task.ApprovalStatus != "已通过" {
+		writeError(w, http.StatusConflict, "APPROVAL_PENDING", "04 项目策划审批尚未通过，不能归档", nil)
+		return
+	}
+	if err := a.store.SetTaskArchive(r.Context(), task.ID, "待归档", ""); err != nil {
+		a.fail(w, "重新排队归档失败", err)
+		return
+	}
+	_ = a.store.AddTaskEvent(r.Context(), task.ID, "plan", "手动重试归档，已重新排队", user.ID, user.Name, "info", task.AttemptCount)
+	a.emitEvent(r, "task.archive_retry_requested", "task", task.ID, task.ProjectID, map[string]any{
+		"name": task.Name, "by": user.Name,
+	})
+	writeOK(w, map[string]any{"ok": true})
+}
+
 // GET /api/admin/exceptions 例外看板：逾期、门禁驳回、复核升级、执行失败、待确认提议。
 func (a *API) listExceptions(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
@@ -277,6 +307,11 @@ func (a *API) listExceptions(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取待确认提议失败", err)
 		return
 	}
+	archives, err := a.store.ListArchivePending(ctx, 20)
+	if err != nil {
+		a.fail(w, "读取待归档任务失败", err)
+		return
+	}
 
 	overdueItems := make([]map[string]any, 0, len(overdue))
 	for _, t := range overdue {
@@ -293,13 +328,14 @@ func (a *API) listExceptions(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{
 		"summary": map[string]any{
 			"overdue": len(overdue), "gates": len(gates), "reviews": len(reviews),
-			"executions": len(failures), "decisions": len(decisions),
+			"executions": len(failures), "decisions": len(decisions), "archives": len(archives),
 		},
 		"overdue":    overdueItems,
 		"gates":      exceptionViews(gates),
 		"reviews":    exceptionViews(reviews),
 		"executions": exceptionViews(failures),
 		"decisions":  exceptionViews(decisions),
+		"archives":   exceptionViews(archives),
 	})
 }
 

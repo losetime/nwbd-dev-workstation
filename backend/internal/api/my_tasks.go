@@ -76,6 +76,8 @@ func taskView(t *store.BoardTask) map[string]any {
 		"review_rounds":        t.ReviewRounds,
 		"reviewer_actor_id":    t.ReviewerActorID,
 		"executor_feedback":    t.ExecutorFeedback,
+		"archive_status":       t.ArchiveStatus,
+		"archive_error":        t.ArchiveError,
 	}
 }
 
