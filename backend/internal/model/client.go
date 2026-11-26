@@ -7,6 +7,7 @@ package model
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -44,15 +45,20 @@ type Client struct {
 }
 
 // New 构造客户端；base 例如 https://opencode.ai/inference/go。
-func New(base, key, model string, timeout time.Duration) *Client {
+// forceTLS12 用于某些 Docker 桥接网络下 TLS 1.3 握手超时的环境。
+func New(base, key, model string, timeout time.Duration, forceTLS12 bool) *Client {
 	if timeout <= 0 {
 		timeout = 120 * time.Second
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if forceTLS12 {
+		transport.TLSClientConfig = &tls.Config{MaxVersion: tls.VersionTLS12}
 	}
 	return &Client{
 		base:  strings.TrimRight(base, "/"),
 		key:   strings.TrimSpace(key),
 		model: strings.TrimSpace(model),
-		http:  &http.Client{Timeout: timeout},
+		http:  &http.Client{Timeout: timeout, Transport: transport},
 	}
 }
 

@@ -6,6 +6,7 @@ import { useRoute, useRouter } from "vue-router";
 import {
     artifactURL,
     completeMyTask,
+    confirmTaskReview,
     createSubtask,
     deleteSubtask,
     getMyTask,
@@ -24,6 +25,7 @@ import {
     type Subtask,
     type TaskArtifact,
     type TaskEvent,
+    type TaskReview,
     type TimesheetInfo,
 } from "@/@api/tasks";
 import { getProject } from "@/@api/projects";
@@ -53,6 +55,10 @@ const delayConfirmOpen = ref(false);
 const subtaskDeleteOpen = ref(false);
 const subtaskDeleteTarget = ref<Subtask | null>(null);
 const approval = ref<TaskApproval | null>(null);
+const review = ref<TaskReview | null>(null);
+const canReview = ref(false);
+const reviewComments = ref("");
+const reviewSaving = ref(false);
 const canEdit = ref(false);
 const canOperate = ref(false);
 const isOwner = ref(false);
@@ -78,6 +84,26 @@ const tsTotal = computed(() =>
 const typeSkillNames = computed(
     () => task.value?.skills.filter((s) => s.source === "type").map((s) => s.name) ?? [],
 );
+
+const reviewStatusText = computed(() => {
+    const status = task.value?.review_status ?? "";
+    if (status === "待复核") return "复核中";
+    if (status === "待确认") {
+        return review.value?.verdict === "通过" ? "复核通过，待确认" : "复核未通过，待确认";
+    }
+    if (status === "通过") return "复核通过";
+    if (status === "返工") return "返工中";
+    if (status === "" && task.value?.executor_feedback) return "返工中";
+    return "";
+});
+
+const reviewTone = computed(() => {
+    const status = task.value?.review_status ?? "";
+    if (status === "通过") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+    if (status === "待确认") return "border-amber-500/40 bg-amber-50 text-amber-700";
+    if (status === "返工") return "border-accent/40 bg-accent-soft text-accent";
+    return "border-line bg-paper text-ink-soft";
+});
 const subtaskDone = computed(() => subtasks.value.filter((s) => s.done).length);
 const subtaskPending = computed(() => subtasks.value.length - subtaskDone.value);
 const isRunning = computed(() => task.value?.status === "进行中");
@@ -122,6 +148,8 @@ async function load(silent = false): Promise<void> {
         artifacts.value = data.artifacts;
         skillsBase.value = data.skills_base || "";
         subtasks.value = data.subtasks ?? [];
+        review.value = data.review;
+        canReview.value = data.can_review;
         canEdit.value = data.can_edit;
         canOperate.value = data.can_operate;
         isOwner.value = data.is_owner;
@@ -310,6 +338,22 @@ async function submitComplete(): Promise<void> {
     }
 }
 
+/** 项目经理确认复核：通过 / 返工。 */
+async function decideReview(decision: "通过" | "返工"): Promise<void> {
+    if (reviewSaving.value) return;
+    reviewSaving.value = true;
+    try {
+        await confirmTaskReview(taskId.value, decision, reviewComments.value.trim());
+        toast.success(decision === "通过" ? "已确认通过" : "已退回返工");
+        reviewComments.value = "";
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    } finally {
+        reviewSaving.value = false;
+    }
+}
+
 async function openEdit(): Promise<void> {
     const t = task.value;
     if (!t) return;
@@ -465,6 +509,47 @@ onUnmounted(() => {
                             <li v-for="item in task.acceptance" :key="item">{{ item }}</li>
                         </ul>
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未设置验收标准</p>
+                    </section>
+
+                    <section v-if="task.review_status || task.executor_feedback || review" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-display text-[15px] text-ink">复核</h3>
+                            <span class="border px-2 py-0.5 text-[10.5px]" :class="reviewTone">
+                                {{ reviewStatusText || "复核" }}
+                            </span>
+                        </div>
+                        <p v-if="review?.comments" class="mt-2 whitespace-pre-wrap text-[12px] leading-6 text-ink-soft">
+                            {{ review.comments }}
+                        </p>
+                        <p v-else-if="task.executor_feedback" class="mt-2 whitespace-pre-wrap text-[12px] leading-6 text-ink-soft">
+                            上轮意见：{{ task.executor_feedback }}
+                        </p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">
+                            <template v-if="review?.reviewer_name">
+                                {{ review.reviewer_name }} · 第 {{ review.round }} 轮 · {{ formatTime(review.created_at) }}
+                            </template>
+                            <template v-else-if="task.review_status === '待复核'">复核者正在检查产出，完成后自动更新。</template>
+                            <template v-else>执行完成后的复核记录。</template>
+                        </p>
+                        <div v-if="task.review_status === '待确认' && canReview" class="mt-3 border-t border-line pt-3">
+                            <textarea
+                                v-model="reviewComments"
+                                class="field h-20 resize-none"
+                                placeholder="返工意见（通过可留空）"
+                            ></textarea>
+                            <div class="mt-2 flex gap-2">
+                                <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="reviewSaving" @click="decideReview('通过')">
+                                    确认通过
+                                </button>
+                                <button class="btn-quiet !py-1.5 text-[12px]" type="button" :disabled="reviewSaving" @click="decideReview('返工')">
+                                    退回返工
+                                </button>
+                            </div>
+                        </div>
+                        <p v-else-if="task.review_status === '待确认'" class="mt-2 text-[11px] text-ink-faint">等待项目经理确认。</p>
+                        <p v-else-if="task.review_status === '待复核'" class="mt-2 text-[11px] text-ink-faint">
+                            低风险任务复核通过后直接完成；高风险任务会转项目经理确认。
+                        </p>
                     </section>
 
                     <!-- 子任务：研发自己拆的执行步骤 -->

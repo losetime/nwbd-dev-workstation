@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -50,7 +51,7 @@ func main() {
 	defer pool.Close()
 	st := store.New(pool)
 
-	client := model.New(cfg.ModelBaseURL, key, cfg.ModelName, cfg.ModelTimeout)
+	client := model.New(cfg.ModelBaseURL, key, cfg.ModelName, cfg.ModelTimeout, cfg.ModelTLS12)
 	agent, err := st.AgentByRole(ctx, "executor")
 	if err != nil {
 		log.Error("读取执行者失败", "error", err)
@@ -58,6 +59,11 @@ func main() {
 	}
 	if agent == nil {
 		log.Error("没有启用的执行者智能体")
+		os.Exit(1)
+	}
+	reviewer, err := st.AgentByRole(ctx, "reviewer")
+	if err != nil {
+		log.Error("读取复核者失败", "error", err)
 		os.Exit(1)
 	}
 
@@ -70,10 +76,18 @@ func main() {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
+		if reviewer != nil {
+			if task, err := st.ClaimReviewTask(ctx, reviewer.ID); err != nil {
+				log.Error("认领复核任务失败", "error", err)
+			} else if task != nil {
+				reviewTask(ctx, st, log, client, reviewer, task)
+				continue
+			}
+		}
 		if task, err := st.ClaimAgentTask(ctx, agent.ID); err != nil {
 			log.Error("认领任务失败", "error", err)
 		} else if task != nil {
-			runTask(ctx, st, log, client, agent, task)
+			runTask(ctx, st, log, client, agent, reviewer, task)
 		}
 		select {
 		case <-ctx.Done():
@@ -84,7 +98,7 @@ func main() {
 	}
 }
 
-func runTask(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, agent *store.Actor, task *store.BoardTask) {
+func runTask(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, agent, reviewer *store.Actor, task *store.BoardTask) {
 	runID, err := st.StartRun(ctx, store.RunInput{
 		TaskID: task.ID, Attempt: task.AttemptCount, ExecutorActorID: agent.ID,
 		ModelProvider: "opencode-go", ModelName: client.ModelName(),
@@ -122,6 +136,27 @@ func runTask(ctx context.Context, st *store.Store, log *slog.Logger, client *mod
 	}
 	summary := fmt.Sprintf("平台执行者已生成本周周报：里程碑 %d 个、任务 %d 项、风险 %d 项。",
 		counts.Milestones, counts.Tasks, counts.Risks)
+
+	if reviewer != nil && task.TaskTypeCode == weeklyReportTypeCode {
+		if err := st.SetReviewPending(ctx, task.ID, reviewer.ID, summary); err != nil {
+			finishFailure(ctx, st, log, agent, task, runID, "进入复核失败："+err.Error())
+			return
+		}
+		if err := st.FinishRun(ctx, runID, "成功", usage.PromptTokens, usage.CompletionTokens, usage.CostUSD, ""); err != nil {
+			log.Warn("更新执行记录失败", "run", runID, "error", err)
+		}
+		_ = st.ClearAgentTask(ctx, task.ID)
+		_ = st.AddTaskEvent(ctx, task.ID, "review", "执行完成，等待复核："+fileName, agent.ID, agent.Name, "info", task.AttemptCount)
+		emit(ctx, st, log, "agent", agent.ID, "task.review_requested", "task", task.ID, task.ProjectID, map[string]any{
+			"name": task.Name, "executor": agent.Name, "reviewer": reviewer.Name,
+			"run_id": runID, "artifact": fileName, "round": task.ReviewRounds + 1,
+			"model": client.ModelName(), "prompt_tokens": usage.PromptTokens,
+			"completion_tokens": usage.CompletionTokens, "cost_usd": usage.CostUSD,
+		})
+		log.Info("平台执行完成，等待复核", "task", task.ID, "run", runID, "round", task.ReviewRounds+1)
+		return
+	}
+
 	if err := st.CompleteTask(ctx, task.ID, "已完成", summary, agent.Name); err != nil {
 		finishFailure(ctx, st, log, agent, task, runID, "完成任务失败："+err.Error())
 		return
@@ -144,6 +179,217 @@ func finishFailure(ctx context.Context, st *store.Store, log *slog.Logger, agent
 		"run_id": runID, "executor": agent.Name, "error": message,
 	})
 	log.Warn("平台执行失败", "task", task.ID, "run", runID, "error", message)
+}
+
+// reviewTask 复核者对照验收标准和产出给结论。
+func reviewTask(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, reviewer *store.Actor, task *store.BoardTask) {
+	runID, err := st.StartRun(ctx, store.RunInput{
+		TaskID: task.ID, Attempt: task.AttemptCount, ExecutorActorID: reviewer.ID,
+		ModelProvider: "opencode-go", ModelName: client.ModelName(),
+	})
+	if err != nil {
+		log.Error("创建复核记录失败", "task", task.ID, "error", err)
+		_ = st.DeferReview(ctx, task.ID)
+		return
+	}
+	_, _, content, err := st.LatestArtifactContent(ctx, task.ID, task.AttemptCount)
+	if err != nil {
+		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, "读取产出失败："+err.Error())
+		_ = st.DeferReview(ctx, task.ID)
+		log.Error("读取复核产出失败", "task", task.ID, "error", err)
+		return
+	}
+	if len(content) == 0 {
+		evidence, _ := json.Marshal(map[string]any{"checks": []string{"没有找到可复核的产出"}})
+		applyReviewOutcome(ctx, st, log, reviewer, task, runID, "返工",
+			"没有找到可复核的产出，请执行者重新生成。", evidence, model.Usage{})
+		return
+	}
+
+	checks := weeklyReportChecks(task, string(content))
+	if len(checks) > 0 {
+		evidence, _ := json.Marshal(map[string]any{"checks": checks})
+		applyReviewOutcome(ctx, st, log, reviewer, task, runID, "返工",
+			"确定性检查未通过："+strings.Join(checks, "；")+"。", evidence, model.Usage{})
+		return
+	}
+
+	result, err := client.Chat(ctx, runID, []model.Message{
+		{Role: "system", Content: reviewSystemPrompt},
+		{Role: "user", Content: reviewUserPrompt(task, string(content), checks)},
+	}, 4096)
+	if err != nil {
+		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, err.Error())
+		_ = st.DeferReview(ctx, task.ID)
+		log.Warn("复核调用模型失败", "task", task.ID, "error", err)
+		return
+	}
+	verdict, comments, evidence := parseReview(result.Content)
+	applyReviewOutcome(ctx, st, log, reviewer, task, runID, verdict, comments, evidence, result.Usage)
+}
+
+const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产出是否满足验收标准。
+只根据给出的任务、验收标准和产出判断，不要臆测。
+只输出 JSON，不要代码围栏：
+{"verdict":"通过"或"返工","comments":"给执行者的具体意见","evidence":{"key_points":["..."]}}
+如果产出缺章节、数据与事实不符、或明显编造，必须判返工。`
+
+func reviewUserPrompt(task *store.BoardTask, content string, checks []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "任务：%s\n阶段：%s\n", task.Name, task.Stage)
+	if len(task.Acceptance) > 0 {
+		fmt.Fprintf(&b, "验收标准：\n- %s\n", strings.Join(task.Acceptance, "\n- "))
+	}
+	if len(checks) > 0 {
+		fmt.Fprintf(&b, "确定性检查问题：%s\n", strings.Join(checks, "；"))
+	}
+	fmt.Fprintf(&b, "\n产出：\n%s\n", truncate(string(content), 12000))
+	return b.String()
+}
+
+func weeklyReportChecks(task *store.BoardTask, content string) []string {
+	var issues []string
+	required := []string{"本周概览", "里程碑与进度", "本周完成", "下周计划", "风险与问题", "需要协调", "数据附录"}
+	for _, heading := range required {
+		if !strings.Contains(content, heading) {
+			issues = append(issues, "缺少章节："+heading)
+		}
+	}
+	if len([]rune(content)) < 300 {
+		issues = append(issues, "正文过短")
+	}
+	if task.PlanStart != nil && !strings.Contains(content, task.PlanStart.Format("2006-01-02")) {
+		issues = append(issues, "缺少本周开始日期")
+	}
+	if task.PlanDue != nil && !strings.Contains(content, task.PlanDue.Format("2006-01-02")) {
+		issues = append(issues, "缺少本周结束日期")
+	}
+	return issues
+}
+
+func parseReview(raw string) (string, string, []byte) {
+	text := strings.TrimSpace(raw)
+	text = strings.TrimPrefix(text, "```json")
+	text = strings.TrimPrefix(text, "```")
+	text = strings.TrimSuffix(text, "```")
+	text = strings.TrimSpace(text)
+	start, end := strings.Index(text, "{"), strings.LastIndex(text, "}")
+	if start >= 0 && end > start {
+		var out struct {
+			Verdict  string          `json:"verdict"`
+			Comments string          `json:"comments"`
+			Evidence json.RawMessage `json:"evidence"`
+		}
+		if json.Unmarshal([]byte(text[start:end+1]), &out) == nil {
+			verdict := "返工"
+			if strings.Contains(out.Verdict, "通过") {
+				verdict = "通过"
+			}
+			evidence := []byte(out.Evidence)
+			if len(evidence) == 0 {
+				evidence = []byte("{}")
+			}
+			return verdict, strings.TrimSpace(out.Comments), evidence
+		}
+	}
+	if strings.Contains(text, "通过") && !strings.Contains(text, "返工") {
+		return "通过", text, []byte("{}")
+	}
+	return "返工", text, []byte("{}")
+}
+
+// applyReviewOutcome 落复核结论并决定：完成 / 待确认 / 返工。
+func applyReviewOutcome(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	reviewer *store.Actor, task *store.BoardTask, runID, verdict, comments string,
+	evidence []byte, usage model.Usage,
+) {
+	round := task.ReviewRounds + 1
+	if _, err := st.AddReview(ctx, task.ID, runID, reviewer.ID, verdict, comments, evidence, round); err != nil {
+		log.Error("写入复核结论失败", "task", task.ID, "error", err)
+	}
+	_ = st.FinishRun(ctx, runID, "成功", usage.PromptTokens, usage.CompletionTokens, usage.CostUSD, "")
+
+	level := "info"
+	if verdict != "通过" {
+		level = "warn"
+	}
+	_ = st.AddTaskEvent(ctx, task.ID, "review",
+		"复核结论："+verdict+"（第 "+strconv.Itoa(round)+" 轮）", reviewer.ID, reviewer.Name, level, task.AttemptCount)
+	emit(ctx, st, log, "agent", reviewer.ID, "task.reviewed", "task", task.ID, task.ProjectID, map[string]any{
+		"verdict": verdict, "round": round, "comments": comments, "reviewer": reviewer.Name,
+	})
+
+	switch verdict {
+	case "通过":
+		project, _ := st.GetProject(ctx, task.ProjectID)
+		book, _ := st.PlaybookForProjectType(ctx, project.Type)
+		if reviewRequiresPM(project, book, task.Stage) {
+			_ = st.ApplyReviewPendingConfirm(ctx, task.ID, comments, round)
+			_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，等待项目经理确认", reviewer.ID, reviewer.Name, "info", task.AttemptCount)
+			emit(ctx, st, log, "agent", reviewer.ID, "task.review_pending_confirmation", "task", task.ID, task.ProjectID, map[string]any{
+				"round": round, "comments": comments, "reviewer": reviewer.Name,
+			})
+		} else {
+			summary := strings.TrimSpace(task.ExecutorSummary)
+			if summary == "" {
+				summary = "复核通过，任务完成"
+			} else {
+				summary += "（复核通过）"
+			}
+			_ = st.ApplyReviewPass(ctx, task.ID)
+			_ = st.CompleteTask(ctx, task.ID, "已完成", summary, reviewer.Name)
+			_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，任务完成", reviewer.ID, reviewer.Name, "success", task.AttemptCount)
+			emit(ctx, st, log, "agent", reviewer.ID, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
+				"name": task.Name, "review": true, "reviewer": reviewer.Name, "summary": summary,
+			})
+		}
+	case "返工":
+		if round <= 2 {
+			_ = st.ApplyReviewRework(ctx, task.ID, comments, round)
+			_ = st.AddTaskEvent(ctx, task.ID, "review",
+				"复核返工（第 "+strconv.Itoa(round)+" 轮），执行者重新生成", reviewer.ID, reviewer.Name, "warn", task.AttemptCount)
+			emit(ctx, st, log, "agent", reviewer.ID, "task.rework_requested", "task", task.ID, task.ProjectID, map[string]any{
+				"round": round, "comments": comments, "reviewer": reviewer.Name,
+			})
+		} else {
+			_ = st.ApplyReviewPendingConfirm(ctx, task.ID, comments, round)
+			_ = st.AddTaskEvent(ctx, task.ID, "review", "复核两次未通过，等待项目经理确认", reviewer.ID, reviewer.Name, "warn", task.AttemptCount)
+			emit(ctx, st, log, "agent", reviewer.ID, "task.review_escalated", "task", task.ID, task.ProjectID, map[string]any{
+				"round": round, "comments": comments, "reviewer": reviewer.Name,
+			})
+		}
+	default:
+		_ = st.ApplyReviewPendingConfirm(ctx, task.ID, comments, round)
+		_ = st.AddTaskEvent(ctx, task.ID, "review", "复核未通过，等待项目经理确认", reviewer.ID, reviewer.Name, "warn", task.AttemptCount)
+		emit(ctx, st, log, "agent", reviewer.ID, "task.review_escalated", "task", task.ID, task.ProjectID, map[string]any{
+			"round": round, "comments": comments, "reviewer": reviewer.Name,
+		})
+	}
+	log.Info("复核完成", "task", task.ID, "verdict", verdict, "round", round, "tokens", usage.PromptTokens+usage.CompletionTokens)
+}
+
+// reviewRequiresPM 高风险项目或关键阶段需要项目经理确认复核结果。
+func reviewRequiresPM(project *store.Project, book *store.Playbook, stage string) bool {
+	if project == nil {
+		return true
+	}
+	if project.RiskFlag == "高风险" {
+		return true
+	}
+	if book != nil {
+		var policy struct {
+			CriticalStages []string `json:"critical_stages"`
+		}
+		if json.Unmarshal(book.GatePolicy, &policy) == nil {
+			for _, s := range policy.CriticalStages {
+				if s == stage {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 type contextCounts struct {
@@ -196,6 +442,10 @@ func buildContext(ctx context.Context, st *store.Store, task *store.BoardTask) (
 		project.Name, project.Code, project.Type, project.CurrentStage, project.Status)
 	fmt.Fprintf(&b, "- 项目经理：%s\n- 计划：%s ~ %s\n\n",
 		project.Managers, fmtDate(project.PlanStart), fmtDate(project.PlanEnd))
+
+	if strings.TrimSpace(task.ExecutorFeedback) != "" {
+		fmt.Fprintf(&b, "## 上轮复核意见（本轮必须逐条修改）\n%s\n\n", truncate(task.ExecutorFeedback, 1500))
+	}
 
 	fmt.Fprintf(&b, "## 里程碑\n")
 	for _, m := range milestones {

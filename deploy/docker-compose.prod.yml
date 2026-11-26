@@ -92,6 +92,7 @@ services:
       NWBD_WS_ENVIRONMENT: production
       NWBD_WS_RUNNER_ENABLED: ${RUNNER_ENABLED:-true}
       NWBD_WS_RUNNER_INTERVAL_SECONDS: ${RUNNER_INTERVAL_SECONDS:-5}
+      NWBD_WS_MODEL_TLS12: ${MODEL_TLS12:-false}
     depends_on:
       api:
         condition: service_started

@@ -136,22 +136,27 @@ services:
     entrypoint: ["/usr/local/bin/runner"]
     healthcheck:
       disable: true
+    # Docker Desktop 桥接网络下访问 opencode.ai 的 TLS 握手会超时；
+    # 本地 runner 用 host 网络，生产仍用 bridge。
+    network_mode: host
     environment:
       NWBD_WS_ENVIRONMENT: ${NWBD_WS_ENVIRONMENT:-local}
       NWBD_WS_LOG_LEVEL: ${NWBD_WS_LOG_LEVEL:-INFO}
-      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-dev_workstation}
+      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@host.docker.internal:5434/${POSTGRES_DB:-dev_workstation}
       NWBD_WS_RUNNER_ENABLED: ${RUNNER_ENABLED:-true}
       NWBD_WS_RUNNER_INTERVAL_SECONDS: ${RUNNER_INTERVAL_SECONDS:-5}
       NWBD_WS_MODEL_BASE: ${MODEL_BASE:-https://opencode.ai/inference/go}
       NWBD_WS_MODEL_NAME: ${MODEL_NAME:-deepseek-v4.1-flash}
+      NWBD_WS_MODEL_TLS12: ${MODEL_TLS12:-false}
       NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
     volumes:
       - ${MODEL_ENV_FILE:-/dev/null}:/run/secrets/model.env:ro
+    # 本地 DNS 可能返回不可达的 Cloudflare 地址，固定一个可用 IP 便于测试
+    extra_hosts:
+      - "opencode.ai:104.18.10.66"
     depends_on:
       db:
         condition: service_healthy
-    networks:
-      - nwbd-dev-workstation-net
     logging:
       driver: json-file
       options:

@@ -72,6 +72,10 @@ func taskView(t *store.BoardTask) map[string]any {
 		"subtask_done":         t.SubtaskDone,
 		"approval_instance_id": t.ApprovalInstanceID,
 		"approval_status":      t.ApprovalStatus,
+		"review_status":        t.ReviewStatus,
+		"review_rounds":        t.ReviewRounds,
+		"reviewer_actor_id":    t.ReviewerActorID,
+		"executor_feedback":    t.ExecutorFeedback,
 	}
 }
 
@@ -178,13 +182,28 @@ func (a *API) getMyTask(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取子任务失败", err)
 		return
 	}
+	review, err := a.store.LatestReview(r.Context(), task.ID)
+	if err != nil {
+		a.fail(w, "读取复核记录失败", err)
+		return
+	}
+	canReview := false
+	if task.ReviewStatus == "待确认" {
+		if isBoss(user) || task.OwnerID == user.ID {
+			canReview = true
+		} else if manager, err := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID); err == nil {
+			canReview = manager
+		}
+	}
 	writeOK(w, map[string]any{
 		"task":         taskView(task),
 		"events":       events,
 		"artifacts":    artifactsView(artifacts),
 		"subtasks":     subtasks,
+		"review":       reviewView(review),
 		"can_edit":     a.canEditTask(r.Context(), user, task),
 		"can_operate":  task.OwnerID == user.ID,
+		"can_review":   canReview,
 		"is_owner":     task.OwnerID == user.ID,
 		"creator_name": task.CreatorName,
 		// 技能库地址：任务详情里的技能可以跳到线上技能库页

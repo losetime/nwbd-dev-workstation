@@ -113,6 +113,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("PATCH /api/my/tasks/{id}/status", a.updateMyTaskStatus)
 	mux.HandleFunc("POST /api/my/tasks/{id}/log", a.logMyTask)
 	mux.HandleFunc("POST /api/my/tasks/{id}/complete", a.completeMyTask)
+	mux.HandleFunc("POST /api/my/tasks/{id}/review", a.reviewMyTask)
 	mux.HandleFunc("POST /api/my/tasks/{id}/start", a.startMyTask)
 	mux.HandleFunc("POST /api/my/tasks/{id}/artifacts", a.uploadTaskArtifact)
 	mux.HandleFunc("GET /api/my/tasks/{id}/artifacts/{artifactId}", a.downloadTaskArtifact)

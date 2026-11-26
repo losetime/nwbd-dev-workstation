@@ -61,6 +61,12 @@ export interface BoardTask {
     subtask_done: number;
     approval_instance_id: string;
     approval_status: string;
+    /** 复核状态：'' / 待复核 / 待确认 / 通过 / 返工。 */
+    review_status: string;
+    review_rounds: number;
+    reviewer_actor_id: string;
+    /** 上一轮复核反馈，返工时写给执行者。 */
+    executor_feedback: string;
 }
 
 export interface TaskStats {
@@ -94,13 +100,25 @@ export interface Subtask {
     done_at: string | null;
 }
 
+export interface TaskReview {
+    id: string;
+    verdict: string;
+    comments: string;
+    evidence: Record<string, unknown>;
+    reviewer_name: string;
+    round: number;
+    created_at: string;
+}
+
 export interface TaskDetail {
     task: BoardTask;
     events: TaskEvent[];
     artifacts: TaskArtifact[];
     subtasks: Subtask[];
+    review: TaskReview | null;
     can_edit: boolean;
     can_operate: boolean;
+    can_review: boolean;
     is_owner: boolean;
     creator_name: string;
     /** 线上技能库地址，用于技能跳转。 */
@@ -262,6 +280,18 @@ export function completeMyTask(id: string, summary: string): Promise<{ ok: boole
     return request<{ ok: boolean }>(`/api/my/tasks/${id}/complete`, {
         method: "POST",
         body: JSON.stringify({ summary }),
+    });
+}
+
+/** 项目经理确认复核：通过 / 返工。 */
+export function confirmTaskReview(
+    id: string,
+    decision: "通过" | "返工",
+    comments = "",
+): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/my/tasks/${id}/review`, {
+        method: "POST",
+        body: JSON.stringify({ decision, comments }),
     });
 }
 

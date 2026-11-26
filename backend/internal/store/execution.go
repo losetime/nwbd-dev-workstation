@@ -22,6 +22,7 @@ func (s *Store) ClaimAgentTask(ctx context.Context, agentID string) (*BoardTask,
 			SELECT id FROM task
 			WHERE executor_actor_id = $1
 			  AND status IN ('未开始', '进行中', '已延期')
+			  AND COALESCE(review_status, '') = ''
 			  AND (executor_claimed_at IS NULL OR executor_claimed_at < now() - interval '30 minutes')
 			ORDER BY created_at
 			LIMIT 1

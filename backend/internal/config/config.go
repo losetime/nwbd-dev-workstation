@@ -72,6 +72,8 @@ type Config struct {
 	ModelAPIKeyFile string
 	ModelName       string
 	ModelTimeout    time.Duration
+	// 模型调用强制 TLS 1.2（某些 Docker 桥接网络下 TLS 1.3 握手会超时）
+	ModelTLS12 bool
 
 	// 平台执行 runner：认领 agent 任务并执行
 	RunnerEnabled         bool
@@ -128,6 +130,7 @@ func Load() (Config, error) {
 		ModelAPIKeyFile: env("NWBD_WS_MODEL_API_KEY_FILE", ""),
 		ModelName:       env("NWBD_WS_MODEL_NAME", "deepseek-v4.1-flash"),
 		ModelTimeout:    time.Duration(envInt("NWBD_WS_MODEL_TIMEOUT_SECONDS", 120)) * time.Second,
+		ModelTLS12:      envBool("NWBD_WS_MODEL_TLS12", false),
 
 		RunnerEnabled:         envBool("NWBD_WS_RUNNER_ENABLED", false),
 		RunnerIntervalSeconds: envInt("NWBD_WS_RUNNER_INTERVAL_SECONDS", 5),
