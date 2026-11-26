@@ -82,40 +82,140 @@ func processBatch(ctx context.Context, st *store.Store, log *slog.Logger) (int, 
 	})
 }
 
-// handleTaskCompleted 项目策划任务完成 → 提议开启需求分析阶段（附任务草案）。
+// handleTaskCompleted 任务完成 → 评估所属阶段门禁；通过则提议开启下一阶段。
 func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger, e store.Event) error {
 	var payload struct {
-		Name         string `json:"name"`
-		TaskType     string `json:"task_type"`
-		TaskTypeCode string `json:"task_type_code"`
+		Stage string `json:"stage"`
 	}
 	if err := json.Unmarshal(e.Payload, &payload); err != nil {
 		return nil
 	}
-	if payload.TaskTypeCode != store.TaskTypeProjectPlanCode && payload.TaskType != "项目策划" {
+	if strings.TrimSpace(e.ProjectID) == "" || strings.TrimSpace(payload.Stage) == "" {
 		return nil
 	}
-	if strings.TrimSpace(e.ProjectID) == "" {
-		return nil
-	}
+	return evaluateStageGate(ctx, st, log, e.ProjectID, payload.Stage, e.ID)
+}
 
-	project, err := st.GetProject(ctx, e.ProjectID)
+// evaluateStageGate 按 playbook 模板评估阶段出口条件：
+// 必需任务完成 + 交付物存在 + 复核通过；通过后为下一阶段生成提议。
+func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, projectID, stage, eventID string) error {
+	project, err := st.GetProject(ctx, projectID)
 	if err != nil {
 		return err
 	}
 	if project == nil {
 		return nil
 	}
+	book, err := st.PlaybookForProjectType(ctx, project.Type)
+	if err != nil {
+		return err
+	}
+	if book == nil {
+		return nil
+	}
 
-	// 需求分析已经开始或完成，就不再提议
-	milestones, err := st.ListMilestones(ctx, e.ProjectID)
+	nextStage := ""
+	for i, s := range book.Stages {
+		if s.Key == stage && i+1 < len(book.Stages) {
+			nextStage = book.Stages[i+1].Key
+			break
+		}
+	}
+	if nextStage == "" {
+		return nil
+	}
+
+	// 下一阶段已经开始/完成，不再重复评估
+	milestones, err := st.ListMilestones(ctx, projectID)
 	if err != nil {
 		return err
 	}
 	for _, m := range milestones {
-		if m.Stage == "需求分析" && m.Status != "未开始" {
+		if m.Stage == nextStage && m.Status != "未开始" {
 			return nil
 		}
+	}
+
+	templates, err := st.ListTaskTemplates(ctx, book.ID, stage)
+	if err != nil {
+		return err
+	}
+	if len(templates) == 0 {
+		return nil
+	}
+	tasks, err := st.StageTaskStatus(ctx, projectID, stage)
+	if err != nil {
+		return err
+	}
+
+	missing := make([]string, 0, 4)
+	pending := make([]string, 0, 4)
+	noDelivery := make([]string, 0, 4)
+	pendingReview := make([]string, 0, 4)
+	required := make([]map[string]any, 0, len(templates))
+	for _, tpl := range templates {
+		required = append(required, map[string]any{
+			"name": tpl.Name, "task_type_code": tpl.TaskTypeCode, "capability": tpl.Capability,
+		})
+		var found *store.StageTask
+		for i := range tasks {
+			if tasks[i].TaskTypeCode == tpl.TaskTypeCode && tasks[i].Name == tpl.Name {
+				found = &tasks[i]
+				break
+			}
+		}
+		if found == nil {
+			for i := range tasks {
+				if tasks[i].TaskTypeCode == tpl.TaskTypeCode {
+					found = &tasks[i]
+					break
+				}
+			}
+		}
+		if found == nil {
+			missing = append(missing, tpl.Name)
+			continue
+		}
+		if found.Status != "已完成" {
+			pending = append(pending, found.Name+"（"+found.Status+"）")
+			continue
+		}
+		if found.ReviewStatus != "" && found.ReviewStatus != "通过" {
+			pendingReview = append(pendingReview, found.Name+"（"+found.ReviewStatus+"）")
+			continue
+		}
+		if found.Artifacts == 0 && strings.TrimSpace(found.ResultSummary) == "" {
+			noDelivery = append(noDelivery, found.Name)
+		}
+	}
+
+	passed := len(missing) == 0 && len(pending) == 0 && len(noDelivery) == 0 && len(pendingReview) == 0
+	risk := gateRiskLevel(project, book, nextStage)
+	status := "驳回"
+	if passed {
+		status = "通过"
+	}
+
+	criteria, _ := json.Marshal(map[string]any{
+		"stage": stage, "next_stage": nextStage, "required_tasks": required,
+	})
+	result, _ := json.Marshal(map[string]any{
+		"passed": passed, "missing_tasks": missing, "pending_tasks": pending,
+		"pending_reviews": pendingReview, "missing_deliverables": noDelivery,
+	})
+	gateID, err := st.UpsertGate(ctx, projectID, stage, status, risk, criteria, result)
+	if err != nil {
+		return err
+	}
+	emit(ctx, st, log, "agent", "", "stage.gate_evaluated", "project", projectID, projectID, map[string]any{
+		"gate_id": gateID, "stage": stage, "status": status, "risk_level": risk,
+		"next_stage": nextStage, "result": json.RawMessage(result),
+	})
+
+	if !passed {
+		log.Info("阶段门禁未通过", "project", projectID, "stage", stage,
+			"missing", len(missing), "pending", len(pending), "no_delivery", len(noDelivery), "pending_review", len(pendingReview))
+		return nil
 	}
 
 	agent, err := st.AgentByRole(ctx, "orchestrator")
@@ -123,57 +223,89 @@ func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger,
 		return err
 	}
 	if agent == nil {
-		log.Warn("没有启用的流程管家，跳过提议", "project", project.ID)
+		log.Warn("没有启用的流程管家，跳过阶段推进提议", "project", projectID)
 		return nil
 	}
-
-	// 任务草案：按 playbook 里需求分析阶段的模板生成
-	drafts := make([]map[string]any, 0, 8)
-	book, err := st.PlaybookForProjectType(ctx, project.Type)
+	nextTemplates, err := st.ListTaskTemplates(ctx, book.ID, nextStage)
 	if err != nil {
 		return err
 	}
-	if book != nil {
-		templates, err := st.ListTaskTemplates(ctx, book.ID, "需求分析")
-		if err != nil {
-			return err
-		}
-		for _, tpl := range templates {
-			drafts = append(drafts, map[string]any{
-				"template_id": tpl.ID, "name": tpl.Name, "task_type_code": tpl.TaskTypeCode,
-				"estimate_hours": tpl.EstimateHours, "capability": tpl.Capability,
-			})
-		}
+	drafts := make([]map[string]any, 0, len(nextTemplates))
+	for _, tpl := range nextTemplates {
+		drafts = append(drafts, map[string]any{
+			"template_id": tpl.ID, "name": tpl.Name, "task_type_code": tpl.TaskTypeCode,
+			"estimate_hours": tpl.EstimateHours, "capability": tpl.Capability,
+		})
 	}
 
 	evidence, _ := json.Marshal(map[string]any{
-		"task_id": e.AggregateID, "task_name": payload.Name, "task_type": payload.TaskType,
-		"project_code": project.Code, "trigger_event": e.ID, "playbook": project.Type,
+		"gate_id": gateID, "stage": stage, "next_stage": nextStage,
+		"project_code": project.Code, "trigger_event": eventID,
 	})
 	proposal, _ := json.Marshal(map[string]any{
-		"stage": "需求分析", "project_id": project.ID, "project_name": project.Name, "tasks": drafts,
+		"stage": nextStage, "project_id": project.ID, "project_name": project.Name, "tasks": drafts,
 	})
 	inserted, err := st.CreateDecision(ctx, store.DecisionInput{
 		AgentID:        agent.ID,
-		EventID:        e.ID,
+		EventID:        eventID,
 		ProjectID:      project.ID,
 		Action:         "stage.start",
 		TargetType:     "stage",
-		TargetID:       "需求分析",
-		Title:          "开启「需求分析」阶段并生成需求任务",
-		Reason:         "项目策划任务已完成，策划书已上传并回填了阶段计划与预算；批准后将开启需求分析并生成 " + strconv.Itoa(len(drafts)) + " 个任务。",
+		TargetID:       nextStage,
+		Title:          "开启「" + nextStage + "」阶段并生成任务",
+		Reason:         "阶段「" + stage + "」门禁通过：必需任务全部完成、交付物齐全、复核通过；批准后开启「" + nextStage + "」并生成 " + strconv.Itoa(len(drafts)) + " 个任务。",
 		Evidence:       evidence,
 		Payload:        proposal,
-		RiskLevel:      proposalRiskLevel(project, book),
-		IdempotencyKey: "proposal:start_requirements:" + project.ID + ":" + e.ID,
+		RiskLevel:      risk,
+		IdempotencyKey: "proposal:stage_start:" + project.ID + ":" + stage,
 	})
 	if err != nil {
 		return err
 	}
 	if inserted {
-		log.Info("已生成提议", "project", project.ID, "title", "开启需求分析阶段", "tasks", len(drafts))
+		log.Info("阶段门禁通过，已生成提议", "project", project.ID, "stage", stage, "next", nextStage, "risk", risk)
 	}
 	return nil
+}
+
+// gateRiskLevel 按 playbook 门禁策略给「开启下一阶段」定级。
+func gateRiskLevel(project *store.Project, book *store.Playbook, nextStage string) string {
+	policy := struct {
+		L1MaxAmount    float64  `json:"l1_max_amount"`
+		L2MaxAmount    float64  `json:"l2_max_amount"`
+		HighRiskFlags  []string `json:"high_risk_flags"`
+		CriticalStages []string `json:"critical_stages"`
+		MediumStages   []string `json:"medium_stages"`
+	}{L1MaxAmount: 50, L2MaxAmount: 200}
+	if book != nil {
+		_ = json.Unmarshal(book.GatePolicy, &policy)
+	}
+	for _, flag := range policy.HighRiskFlags {
+		if flag == project.RiskFlag {
+			return "L3"
+		}
+	}
+	for _, s := range policy.CriticalStages {
+		if s == nextStage {
+			return "L3"
+		}
+	}
+	amount := 0.0
+	if project.ContractAmount != nil {
+		amount = *project.ContractAmount
+	}
+	if policy.L2MaxAmount > 0 && amount > policy.L2MaxAmount {
+		return "L3"
+	}
+	for _, s := range policy.MediumStages {
+		if s == nextStage {
+			return "L2"
+		}
+	}
+	if policy.L1MaxAmount > 0 && amount > policy.L1MaxAmount {
+		return "L2"
+	}
+	return "L1"
 }
 
 // handleDecisionApproved 人批准提议后，由 worker 执行动作。

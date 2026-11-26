@@ -197,6 +197,11 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取项目策划任务失败", err)
 		return
 	}
+	gates, err := a.store.ListGates(r.Context(), id)
+	if err != nil {
+		a.fail(w, "读取阶段门禁失败", err)
+		return
+	}
 
 	canManage, _ := a.store.IsProjectManager(r.Context(), id, user.ID)
 	writeOK(w, map[string]any{
@@ -206,6 +211,7 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 		"members":    memberViews(members),
 		"risks":      riskViews(risks),
 		"plan":       planView(plan, planTask),
+		"gates":      gateViews(gates),
 		"can_manage": isBoss(user) || canManage,
 	})
 }
@@ -311,6 +317,19 @@ func taskViews(items []store.Task) []map[string]any {
 			"subtask_done":   t.SubtaskDone,
 			"overdue":        metrics.IsTaskOverdue(t.Status, t.PlanDue, now),
 			"delay_days":     metrics.DelayDays(t.PlanDue, t.ActualDone),
+		})
+	}
+	return out
+}
+
+func gateViews(items []store.Gate) []map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for i := range items {
+		g := &items[i]
+		out = append(out, map[string]any{
+			"id": g.ID, "stage_key": g.StageKey, "status": g.Status,
+			"risk_level": g.RiskLevel, "criteria": rawJSON(g.Criteria),
+			"result": rawJSON(g.Result), "updated_at": g.UpdatedAt,
 		})
 	}
 	return out

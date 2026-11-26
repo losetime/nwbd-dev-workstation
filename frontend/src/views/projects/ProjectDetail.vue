@@ -21,6 +21,7 @@ import {
     updateRisk,
     updateRiskFlag,
     type Candidate,
+    type GateInfo,
     type Milestone,
     type ProjectDetail,
     type Risk,
@@ -569,6 +570,37 @@ function sizeText(size: number): string {
     return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** 某阶段的门禁结果。 */
+function gateFor(stage: string): GateInfo | undefined {
+    return detail.value?.gates.find((g) => g.stage_key === stage);
+}
+
+/** 门禁状态配色。 */
+function gateTone(status?: string): string {
+    if (status === "通过") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+    if (status === "驳回") return "border-accent/40 bg-accent-soft text-accent";
+    return "border-line bg-paper text-ink-faint";
+}
+
+/** 门禁未通过的原因摘要。 */
+function gateSummary(g?: GateInfo): string {
+    if (!g) return "阶段门禁尚未评估";
+    const result = g.result as {
+        missing_tasks?: unknown;
+        pending_tasks?: unknown;
+        missing_deliverables?: unknown;
+        pending_reviews?: unknown;
+    };
+    const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+    const parts: string[] = [];
+    if (count(result.missing_tasks)) parts.push(`缺少任务 ${count(result.missing_tasks)} 项`);
+    if (count(result.pending_tasks)) parts.push(`未完成任务 ${count(result.pending_tasks)} 项`);
+    if (count(result.missing_deliverables)) parts.push(`缺少交付物 ${count(result.missing_deliverables)} 项`);
+    if (count(result.pending_reviews)) parts.push(`待复核 ${count(result.pending_reviews)} 项`);
+    if (parts.length) return parts.join("；");
+    return g.status === "通过" ? "门禁通过" : "门禁未通过";
+}
+
 onMounted(load);
 </script>
 
@@ -670,6 +702,7 @@ onMounted(load);
                                 <th class="px-4 py-2 font-medium">合同要求</th>
                                 <th class="px-4 py-2 font-medium">实际完成</th>
                                 <th class="px-4 py-2 font-medium">状态</th>
+                                <th class="px-4 py-2 font-medium">门禁</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-line">
@@ -689,6 +722,15 @@ onMounted(load);
                                 </td>
                                 <td class="px-4 py-2 text-ink-soft">{{ fmtDate(m.actual_done) || "—" }}</td>
                                 <td class="px-4 py-2 text-ink-soft">{{ m.status }}</td>
+                                <td class="px-4 py-2">
+                                    <span
+                                        class="border px-1.5 py-0.5 text-[10.5px]"
+                                        :class="gateTone(gateFor(m.stage)?.status)"
+                                        :title="gateSummary(gateFor(m.stage))"
+                                    >
+                                        {{ gateFor(m.stage)?.status || "—" }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>

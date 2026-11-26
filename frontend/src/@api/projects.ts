@@ -108,7 +108,19 @@ export interface ProjectDetail {
     members: Member[];
     risks: Risk[];
     plan: ProjectPlanInfo;
+    gates: GateInfo[];
     can_manage: boolean;
+}
+
+/** 阶段门禁评估结果。 */
+export interface GateInfo {
+    id: string;
+    stage_key: string;
+    status: string;
+    risk_level: string;
+    criteria: Record<string, unknown>;
+    result: Record<string, unknown>;
+    updated_at: string;
 }
 
 /** 项目策划书状态（由「项目策划」任务的 docx 产出解析而来）。 */
