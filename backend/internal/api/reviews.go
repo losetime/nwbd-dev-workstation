@@ -71,6 +71,14 @@ func (a *API) reviewMyTask(w http.ResponseWriter, r *http.Request) {
 		if err := a.store.ApplyReviewPass(r.Context(), task.ID); err != nil {
 			a.log.Warn("更新复核状态失败", "task", task.ID, "error", err)
 		}
+		if err := a.store.IndexKnowledge(r.Context(), store.KnowledgeInput{
+			ProjectID: task.ProjectID, SourceType: "task_result", SourceID: task.ID,
+			Title:    "任务结果：" + task.Name,
+			Content:  fmt.Sprintf("任务：%s\n阶段：%s\n结果：%s\n复核意见：%s", task.Name, task.Stage, summary, comments),
+			Metadata: map[string]any{"task_id": task.ID, "stage": task.Stage, "review": true},
+		}); err != nil {
+			a.log.Warn("索引复核结果失败", "task", task.ID, "error", err)
+		}
 		_ = a.store.AddTaskEvent(r.Context(), task.ID, "review", "复核通过，任务完成", user.ID, user.Name, "success", task.AttemptCount)
 		a.emitEvent(r, "task.review_confirmed", "task", task.ID, task.ProjectID, map[string]any{
 			"decision": "通过", "comments": comments,

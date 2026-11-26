@@ -80,6 +80,8 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/admin/events", a.listDomainEvents)
 	mux.HandleFunc("GET /api/admin/decisions", a.listDecisions)
 	mux.HandleFunc("PATCH /api/admin/decisions/{id}", a.decideProposal)
+	mux.HandleFunc("GET /api/admin/knowledge", a.listProjectKnowledge)
+	mux.HandleFunc("GET /api/admin/eval/summary", a.getEvalSummary)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)

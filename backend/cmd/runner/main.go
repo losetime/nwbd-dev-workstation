@@ -129,10 +129,18 @@ func runTask(ctx context.Context, st *store.Store, log *slog.Logger, client *mod
 	report, usage := result.Content, result.Usage
 
 	fileName := safeFileName(task.Name) + ".md"
-	if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", fileName, "",
-		"text/markdown; charset=utf-8", int64(len(report)), []byte(report), ""); err != nil {
+	art, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", fileName, "",
+		"text/markdown; charset=utf-8", int64(len(report)), []byte(report), "")
+	if err != nil {
 		finishFailure(ctx, st, log, agent, task, runID, "保存产出失败："+err.Error())
 		return
+	}
+	if err := st.IndexKnowledge(ctx, store.KnowledgeInput{
+		ProjectID: task.ProjectID, SourceType: "weekly_report", SourceID: art.ID,
+		Title: fileName, Content: report,
+		Metadata: map[string]any{"task_id": task.ID, "run_id": runID, "stage": task.Stage},
+	}); err != nil {
+		log.Warn("索引周报失败", "task", task.ID, "error", err)
 	}
 	summary := fmt.Sprintf("平台执行者已生成本周周报：里程碑 %d 个、任务 %d 项、风险 %d 项。",
 		counts.Milestones, counts.Tasks, counts.Risks)
@@ -216,7 +224,8 @@ func reviewTask(ctx context.Context, st *store.Store, log *slog.Logger, client *
 
 	result, err := client.Chat(ctx, runID, []model.Message{
 		{Role: "system", Content: reviewSystemPrompt},
-		{Role: "user", Content: reviewUserPrompt(task, string(content), checks)},
+		{Role: "user", Content: reviewUserPrompt(task, string(content), checks,
+			mustKnowledge(ctx, st, task.ProjectID, task.Name+" "+task.Stage))},
 	}, 4096)
 	if err != nil {
 		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, err.Error())
@@ -229,12 +238,13 @@ func reviewTask(ctx context.Context, st *store.Store, log *slog.Logger, client *
 }
 
 const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产出是否满足验收标准。
-只根据给出的任务、验收标准和产出判断，不要臆测。
+只根据给出的任务、验收标准、项目资料和产出判断，不要臆测。
+如果产出使用了 [K1] 这样的引用，核对项目资料是否支持；没有依据的内容视为编造，判返工。
 只输出 JSON，不要代码围栏：
 {"verdict":"通过"或"返工","comments":"给执行者的具体意见","evidence":{"key_points":["..."]}}
 如果产出缺章节、数据与事实不符、或明显编造，必须判返工。`
 
-func reviewUserPrompt(task *store.BoardTask, content string, checks []string) string {
+func reviewUserPrompt(task *store.BoardTask, content string, checks []string, hits []store.KnowledgeHit) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "任务：%s\n阶段：%s\n", task.Name, task.Stage)
 	if len(task.Acceptance) > 0 {
@@ -243,8 +253,22 @@ func reviewUserPrompt(task *store.BoardTask, content string, checks []string) st
 	if len(checks) > 0 {
 		fmt.Fprintf(&b, "确定性检查问题：%s\n", strings.Join(checks, "；"))
 	}
+	if len(hits) > 0 {
+		b.WriteString("\n项目资料（用于核对引用）：\n")
+		for i, hit := range hits {
+			fmt.Fprintf(&b, "[K%d] %s（%s）：%s\n", i+1, hit.Title, hit.SourceType, hit.Content)
+		}
+	}
 	fmt.Fprintf(&b, "\n产出：\n%s\n", truncate(string(content), 12000))
 	return b.String()
+}
+
+func mustKnowledge(ctx context.Context, st *store.Store, projectID, query string) []store.KnowledgeHit {
+	hits, err := st.SearchKnowledge(ctx, projectID, query, 5)
+	if err != nil {
+		return nil
+	}
+	return hits
 }
 
 func weeklyReportChecks(task *store.BoardTask, content string) []string {
@@ -402,6 +426,7 @@ const weeklyReportTypeCode = "TT34"
 
 const weeklySystemPrompt = `你是诺维研发部的项目经理助理，负责写项目周报。
 只根据用户给出的项目数据写，不要编造；数据不足时写「待补充」。
+如果使用了「项目资料」里的内容，用 [K1]、[K2] 这样的编号标注来源。
 输出 Markdown，第一行是「# 项目名 项目周报（日期范围）」，然后必须包含以下二级标题：
 ## 一、本周概览
 ## 二、里程碑与进度
@@ -484,6 +509,14 @@ func buildContext(ctx context.Context, st *store.Store, task *store.BoardTask) (
 
 	if last != nil && strings.TrimSpace(last.ResultSummary) != "" {
 		fmt.Fprintf(&b, "\n## 上周周报摘要\n%s\n", truncate(last.ResultSummary, 800))
+	}
+
+	if hits, err := st.SearchKnowledge(ctx, task.ProjectID,
+		task.Name+" "+task.Stage+" 项目进展 风险 计划", 6); err == nil && len(hits) > 0 {
+		b.WriteString("\n## 项目资料（带引用）\n")
+		for i, hit := range hits {
+			fmt.Fprintf(&b, "[K%d] %s（%s）：%s\n", i+1, hit.Title, hit.SourceType, hit.Content)
+		}
 	}
 	return b.String(), counts, nil
 }

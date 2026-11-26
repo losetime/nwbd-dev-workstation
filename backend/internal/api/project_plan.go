@@ -105,6 +105,15 @@ func (a *API) uploadPlanArtifact(
 		return
 	}
 
+	// 策划书进项目知识库，后续执行/复核可以检索到
+	if err := a.store.IndexKnowledge(r.Context(), store.KnowledgeInput{
+		ProjectID: task.ProjectID, SourceType: "project_plan", SourceID: task.ProjectID,
+		Title: "项目策划书", Content: planKnowledgeText(doc),
+		Metadata: map[string]any{"file_name": name, "task_id": task.ID},
+	}); err != nil {
+		a.log.Warn("索引项目策划书失败", "project", task.ProjectID, "error", err)
+	}
+
 	artifactFolder := ""
 	if archived {
 		artifactFolder = folder
@@ -292,7 +301,7 @@ func planView(p *store.ProjectPlan, t *store.PlanTask) map[string]any {
 	return out
 }
 
-// GET /api/projects/{id}/plan/file 下载项目策划书（平台自建项目也能下）。
+// downloadProjectPlan GET /api/projects/{id}/plan/file 下载项目策划书（平台自建项目也能下）。
 func (a *API) downloadProjectPlan(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.requirePerm(w, r, "myproj")
 	if !ok {
@@ -340,4 +349,44 @@ func (a *API) downloadProjectPlan(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(file.Content); err != nil {
 		a.log.Warn("策划书下载输出中断", "project", project.ID, "error", err)
 	}
+}
+
+// planKnowledgeText 把策划书解析结果压成可检索的文本，进项目知识库。
+func planKnowledgeText(doc *plandoc.Document) string {
+	if doc == nil {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "项目策划书\n项目名称：%s\n项目代号：%s\n", doc.ProjectName, doc.ProjectCode)
+	if len(doc.Standards) > 0 {
+		b.WriteString("\n引用标准：\n")
+		for _, s := range doc.Standards {
+			fmt.Fprintf(&b, "- %s\n", s)
+		}
+	}
+	if len(doc.Schedule) > 0 {
+		b.WriteString("\n进度计划：\n")
+		for _, row := range doc.Schedule {
+			fmt.Fprintf(&b, "- %s：%s ~ %s\n", row.Stage, row.Start, row.End)
+		}
+	}
+	if len(doc.Staffing) > 0 {
+		b.WriteString("\n人员分配：\n")
+		for _, row := range doc.Staffing {
+			fmt.Fprintf(&b, "- %s：%s 人，投入 %s 天\n", row.Role, row.Count, row.Days)
+		}
+	}
+	if len(doc.Budget) > 0 {
+		b.WriteString("\n经费计划：\n")
+		for _, row := range doc.Budget {
+			fmt.Fprintf(&b, "- %s：%s\n", row.Item, row.Amount)
+		}
+	}
+	if len(doc.Deliverables) > 0 {
+		b.WriteString("\n项目交付清单：\n")
+		for _, row := range doc.Deliverables {
+			fmt.Fprintf(&b, "- %s：%s %s\n", row.Name, row.Count, row.Unit)
+		}
+	}
+	return b.String()
 }

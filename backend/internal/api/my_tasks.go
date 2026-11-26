@@ -374,6 +374,17 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 				fmt.Sprintf("已按策划书填充阶段计划与预算（阶段 %d 项）", n), "", "system", "info", task.AttemptCount)
 		}
 	}
+	// 任务结果进项目知识库
+	if summary := strings.TrimSpace(payload.Summary); summary != "" {
+		content := fmt.Sprintf("任务：%s\n阶段：%s\n负责人：%s\n结果：%s", task.Name, task.Stage, task.OwnerName, summary)
+		if err := a.store.IndexKnowledge(r.Context(), store.KnowledgeInput{
+			ProjectID: task.ProjectID, SourceType: "task_result", SourceID: task.ID,
+			Title: "任务结果：" + task.Name, Content: content,
+			Metadata: map[string]any{"task_id": task.ID, "stage": task.Stage, "task_type": task.TaskType},
+		}); err != nil {
+			a.log.Warn("索引任务结果失败", "task", task.ID, "error", err)
+		}
+	}
 	a.emitEvent(r, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
 		"name": task.Name, "stage": task.Stage, "owner_id": task.OwnerID,
 		"task_type": task.TaskType, "task_type_code": task.TaskTypeCode,

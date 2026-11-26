@@ -4,6 +4,8 @@ import { computed, onMounted, ref } from "vue";
 
 import {
     decideProposal,
+    getEvalSummary,
+    getKnowledge,
     listAgents,
     listDecisions,
     listDomainEvents,
@@ -12,25 +14,39 @@ import {
     type AgentItem,
     type DecisionItem,
     type DomainEvent,
+    type EvalSummary,
     type EventSummary,
+    type KnowledgeDoc,
+    type KnowledgeHit,
     type PlaybookItem,
 } from "@/@api/agents";
+import { listProjects, type Project } from "@/@api/projects";
 import { useToast } from "@/composables/useToast";
 
 const toast = useToast();
 
-type TabKey = "agents" | "playbooks" | "events" | "decisions";
+type TabKey = "agents" | "playbooks" | "events" | "decisions" | "knowledge" | "eval";
 const TABS: { key: TabKey; label: string }[] = [
     { key: "agents", label: "智能体" },
     { key: "playbooks", label: "流程" },
     { key: "events", label: "事件" },
     { key: "decisions", label: "提议" },
+    { key: "knowledge", label: "知识" },
+    { key: "eval", label: "评测" },
 ];
 
 const tab = ref<TabKey>("agents");
 const loading = ref(true);
 const error = ref("");
 const acting = ref("");
+const projects = ref<Project[]>([]);
+const selectedProject = ref("");
+const knowledgeDocs = ref<KnowledgeDoc[]>([]);
+const knowledgeHits = ref<KnowledgeHit[]>([]);
+const knowledgeQuery = ref("");
+const knowledgeLoading = ref(false);
+const evalSummary = ref<EvalSummary | null>(null);
+const evalLoading = ref(false);
 
 const agents = ref<AgentItem[]>([]);
 const playbooks = ref<PlaybookItem[]>([]);
@@ -63,16 +79,73 @@ async function load(): Promise<void> {
     loading.value = true;
     error.value = "";
     try {
-        const [a, p, e, d] = await Promise.all([listAgents(), listPlaybooks(), listDomainEvents(), listDecisions()]);
+        const [a, p, e, d, pr] = await Promise.all([
+            listAgents(),
+            listPlaybooks(),
+            listDomainEvents(),
+            listDecisions(),
+            listProjects(),
+        ]);
         agents.value = a.items;
         playbooks.value = p.items;
         events.value = e.items;
         eventSummary.value = e.summary;
         decisions.value = d.items;
+        projects.value = pr;
+        if (!selectedProject.value && pr.length) selectedProject.value = pr[0].id;
     } catch (err) {
         error.value = err instanceof Error ? err.message : "加载失败";
     } finally {
         loading.value = false;
+    }
+    if (tab.value === "knowledge" && selectedProject.value) {
+        await loadKnowledge();
+    }
+}
+
+async function selectTab(key: TabKey): Promise<void> {
+    tab.value = key;
+    if (key === "knowledge") await loadKnowledge();
+    if (key === "eval") await loadEval();
+}
+
+async function loadKnowledge(): Promise<void> {
+    if (!selectedProject.value) return;
+    knowledgeLoading.value = true;
+    try {
+        const data = await getKnowledge(selectedProject.value, knowledgeQuery.value.trim());
+        knowledgeDocs.value = data.docs;
+        knowledgeHits.value = data.hits;
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "读取知识库失败");
+    } finally {
+        knowledgeLoading.value = false;
+    }
+}
+
+async function loadEval(): Promise<void> {
+    evalLoading.value = true;
+    try {
+        evalSummary.value = await getEvalSummary();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "读取评测数据失败");
+    } finally {
+        evalLoading.value = false;
+    }
+}
+
+function sourceLabel(type: string): string {
+    switch (type) {
+        case "project_plan":
+            return "项目策划书";
+        case "weekly_report":
+            return "项目周报";
+        case "task_result":
+            return "任务结果";
+        case "decision":
+            return "智能体提议";
+        default:
+            return type;
     }
 }
 
@@ -94,7 +167,7 @@ async function decide(item: DecisionItem, status: "已批准" | "已拒绝"): Pr
     acting.value = item.id;
     try {
         await decideProposal(item.id, status);
-        toast.success(status === "已批准" ? "已批准（M0 只记录决定）" : "已拒绝");
+        toast.success(status === "已批准" ? "已批准，后台执行中" : "已拒绝");
         await load();
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "操作失败");
@@ -176,7 +249,7 @@ onMounted(() => {
                 class="px-3 py-2 text-[12.5px] transition-colors"
                 :class="tab === t.key ? 'border-b-2 border-accent text-ink' : 'text-ink-soft hover:text-ink'"
                 type="button"
-                @click="tab = t.key"
+                @click="selectTab(t.key)"
             >
                 {{ t.label }}
                 <span v-if="t.key === 'decisions' && pendingDecisions" class="ml-1 text-[10.5px] text-accent">
@@ -333,7 +406,7 @@ onMounted(() => {
             </div>
 
             <!-- 提议 -->
-            <div v-else class="mt-4">
+            <div v-else-if="tab === 'decisions'" class="mt-4">
                 <p class="text-[11px] text-ink-faint">
                     批准后会开启阶段并按 playbook 生成任务，由后台 worker 执行；执行结果在这里更新，项目页可看到新任务。
                 </p>
@@ -394,6 +467,122 @@ onMounted(() => {
                         </tbody>
                     </table>
                 </div>
+            </div>
+
+            <!-- 知识 -->
+            <div v-else-if="tab === 'knowledge'" class="mt-4">
+                <div class="shell-card px-4 py-3">
+                    <div class="flex flex-wrap items-end gap-4">
+                        <label class="flex flex-col gap-1">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">项目</span>
+                            <select v-model="selectedProject" class="field !w-[220px] !py-1.5 !text-[12.5px]" @change="loadKnowledge">
+                                <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+                            </select>
+                        </label>
+                        <label class="flex min-w-[200px] flex-1 flex-col gap-1">
+                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">检索</span>
+                            <input
+                                v-model="knowledgeQuery"
+                                class="field !py-1.5 !text-[12.5px]"
+                                placeholder="输入关键词，如：需求 / 风险 / 进度"
+                                @keyup.enter="loadKnowledge"
+                            />
+                        </label>
+                        <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="knowledgeLoading" @click="loadKnowledge">
+                            {{ knowledgeLoading ? "检索中…" : "检索" }}
+                        </button>
+                        <span class="ml-auto text-[11px] text-ink-faint">资料 {{ knowledgeDocs.length }} 份</span>
+                    </div>
+                </div>
+                <div class="mt-3 grid gap-3 lg:grid-cols-[0.9fr_1.1fr]">
+                    <div class="shell-card">
+                        <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
+                            <h3 class="font-display text-[14px] text-ink">项目资料</h3>
+                            <span class="text-[10.5px] text-ink-faint">自动索引</span>
+                        </header>
+                        <ul class="divide-y divide-line">
+                            <li v-for="doc in knowledgeDocs" :key="doc.id" class="px-4 py-2.5 text-[12px]">
+                                <p class="text-ink">{{ doc.title }}</p>
+                                <p class="mt-0.5 text-[10.5px] text-ink-faint">
+                                    {{ sourceLabel(doc.source_type) }} · {{ doc.chunks }} 段 · {{ fmtTime(doc.updated_at) }}
+                                </p>
+                            </li>
+                            <li v-if="!knowledgeDocs.length" class="px-4 py-8 text-center text-[12px] text-ink-faint">
+                                还没有资料；上传策划书或完成任务后会自动索引。
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="shell-card">
+                        <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
+                            <h3 class="font-display text-[14px] text-ink">检索结果</h3>
+                            <span class="text-[10.5px] text-ink-faint">带引用片段</span>
+                        </header>
+                        <ul class="divide-y divide-line">
+                            <li v-for="hit in knowledgeHits" :key="hit.doc_id + hit.content" class="px-4 py-2.5 text-[12px]">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px]">[{{ hit.ref }}]</span>
+                                    <span class="text-ink">{{ hit.title }}</span>
+                                    <span class="text-[10.5px] text-ink-faint">{{ sourceLabel(hit.source_type) }}</span>
+                                    <span class="ml-auto text-[10.5px] text-ink-faint">score {{ hit.score }}</span>
+                                </div>
+                                <p class="mt-1 text-[11.5px] leading-relaxed text-ink-soft">{{ hit.content }}</p>
+                            </li>
+                            <li v-if="!knowledgeHits.length" class="px-4 py-8 text-center text-[12px] text-ink-faint">
+                                {{ knowledgeQuery ? "没有命中，换个关键词试试。" : "输入关键词检索项目资料。" }}
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 评测 -->
+            <div v-else-if="tab === 'eval'" class="mt-4">
+                <p class="text-[11px] text-ink-faint">数据来自复核、平台执行、门禁、提议和任务，实时汇总。</p>
+                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">复核通过率</p>
+                        <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ evalSummary?.review_pass_rate ?? 0 }}%</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">{{ evalSummary?.review_passed ?? 0 }} / {{ evalSummary?.review_total ?? 0 }} 次复核</p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">执行成功率</p>
+                        <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ evalSummary?.run_success_rate ?? 0 }}%</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">{{ evalSummary?.run_success ?? 0 }} / {{ evalSummary?.run_total ?? 0 }} 次执行</p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">门禁通过率</p>
+                        <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ evalSummary?.gate_pass_rate ?? 0 }}%</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">{{ evalSummary?.gate_passed ?? 0 }} / {{ evalSummary?.gate_total ?? 0 }} 次评估</p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">按期完成率</p>
+                        <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ evalSummary?.task_on_time_rate ?? 0 }}%</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">{{ evalSummary?.task_on_time ?? 0 }} / {{ evalSummary?.task_done ?? 0 }} 个已完成任务</p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">复核返工率</p>
+                        <p class="mt-1 font-display text-[24px] leading-none" :class="(evalSummary?.review_rework_rate ?? 0) > 0 ? 'text-amber-700' : 'text-ink'">
+                            {{ evalSummary?.review_rework_rate ?? 0 }}%
+                        </p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">{{ evalSummary?.review_rework ?? 0 }} 次返工</p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">自动批准占比</p>
+                        <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ evalSummary?.auto_decision_rate ?? 0 }}%</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">{{ evalSummary?.decision_auto ?? 0 }} / {{ evalSummary?.decision_total ?? 0 }} 次已执行</p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">模型 token</p>
+                        <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ (evalSummary?.tokens ?? 0).toLocaleString() }}</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">prompt + completion</p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">模型费用</p>
+                        <p class="mt-1 font-display text-[24px] leading-none text-ink">${{ (evalSummary?.cost_usd ?? 0).toFixed(4) }}</p>
+                        <p class="mt-1 text-[10.5px] text-ink-faint">累计</p>
+                    </div>
+                </div>
+                <p v-if="evalLoading" class="mt-2 text-[11px] text-ink-faint">正在汇总…</p>
             </div>
         </template>
     </section>

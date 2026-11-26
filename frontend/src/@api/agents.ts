@@ -96,3 +96,57 @@ export function listDecisions(status = ""): Promise<{ items: DecisionItem[] }> {
 export function decideProposal(id: string, status: "已批准" | "已拒绝"): Promise<{ ok: boolean }> {
     return request(`/api/admin/decisions/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
 }
+
+export interface KnowledgeDoc {
+    id: string;
+    project_id: string;
+    source_type: string;
+    source_id: string;
+    title: string;
+    chunks: number;
+    metadata: Record<string, unknown>;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface KnowledgeHit {
+    ref: string;
+    doc_id: string;
+    title: string;
+    source_type: string;
+    source_id: string;
+    content: string;
+    score: number;
+    updated_at: string;
+}
+
+export function getKnowledge(projectId: string, q = ""): Promise<{ docs: KnowledgeDoc[]; hits: KnowledgeHit[] }> {
+    return request(`/api/admin/knowledge${query({ project_id: projectId, q })}`);
+}
+
+export interface EvalSummary {
+    review_total: number;
+    review_passed: number;
+    review_rework: number;
+    review_pass_rate: number;
+    review_rework_rate: number;
+    run_total: number;
+    run_success: number;
+    run_failed: number;
+    run_success_rate: number;
+    tokens: number;
+    cost_usd: number;
+    gate_total: number;
+    gate_passed: number;
+    gate_pass_rate: number;
+    decision_total: number;
+    decision_auto: number;
+    auto_decision_rate: number;
+    task_done: number;
+    task_on_time: number;
+    task_on_time_rate: number;
+}
+
+export function getEvalSummary(): Promise<EvalSummary> {
+    return request("/api/admin/eval/summary");
+}
