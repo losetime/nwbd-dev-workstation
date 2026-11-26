@@ -228,3 +228,88 @@ export function runEvalCase(id: string): Promise<{ id: string; status: string }>
 export function listEvalRuns(caseId = "", limit = 20): Promise<{ items: EvalRun[] }> {
     return request(`/api/admin/eval/runs${query({ case_id: caseId, limit })}`);
 }
+
+export interface AutonomyProject {
+    id: string;
+    name: string;
+    code: string;
+    status: string;
+    enabled: boolean;
+    updated_at: string | null;
+}
+
+export interface AutonomyActionItem {
+    id: string;
+    project_id: string;
+    project_name: string;
+    action: string;
+    target_type: string;
+    target_id: string;
+    level: string;
+    status: string;
+    summary: string;
+    before: Record<string, unknown>;
+    after: Record<string, unknown>;
+    reversible: boolean;
+    created_at: string;
+    rolled_back_at: string | null;
+    rolled_back_by: string;
+    rollback_note: string;
+}
+
+export interface AutonomyOverview {
+    global: {
+        enabled: boolean;
+        actions: Record<string, boolean>;
+        note: string;
+        updated_at: string;
+    };
+    action_labels: { key: string; label: string; enabled: boolean }[];
+    projects: AutonomyProject[];
+    actions: AutonomyActionItem[];
+}
+
+export function getAutonomy(): Promise<AutonomyOverview> {
+    return request("/api/admin/autonomy");
+}
+
+export function saveAutonomyGlobal(payload: {
+    enabled: boolean;
+    actions: Record<string, boolean>;
+}): Promise<{ ok: boolean }> {
+    return request("/api/admin/autonomy/global", { method: "PUT", body: JSON.stringify(payload) });
+}
+
+export function setProjectAutonomy(id: string, enabled: boolean): Promise<{ ok: boolean }> {
+    return request(`/api/admin/autonomy/projects/${id}`, { method: "PATCH", body: JSON.stringify({ enabled }) });
+}
+
+export function rollbackAutonomyAction(id: string): Promise<{ ok: boolean; note: string }> {
+    return request(`/api/admin/autonomy/actions/${id}/rollback`, { method: "POST" });
+}
+
+export interface ExceptionItem {
+    id: string;
+    project_id: string;
+    project_name: string;
+    kind: string;
+    title: string;
+    detail: string;
+    level?: string;
+    occurred_at: string;
+    target_type: string;
+    target_id: string;
+}
+
+export interface ExceptionBoard {
+    summary: { overdue: number; gates: number; reviews: number; executions: number; decisions: number };
+    overdue: ExceptionItem[];
+    gates: ExceptionItem[];
+    reviews: ExceptionItem[];
+    executions: ExceptionItem[];
+    decisions: ExceptionItem[];
+}
+
+export function getExceptions(): Promise<ExceptionBoard> {
+    return request("/api/admin/exceptions");
+}

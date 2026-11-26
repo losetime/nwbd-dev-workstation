@@ -118,6 +118,7 @@ services:
       NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-dev_workstation}
       NWBD_WS_AGENT_ENABLED: ${AGENT_ENABLED:-true}
       NWBD_WS_AGENT_INTERVAL_SECONDS: ${AGENT_INTERVAL_SECONDS:-5}
+      NWBD_WS_AUTONOMY_INTERVAL_SECONDS: ${AUTONOMY_INTERVAL_SECONDS:-300}
     depends_on:
       db:
         condition: service_healthy

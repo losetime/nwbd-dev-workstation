@@ -65,6 +65,8 @@ type Config struct {
 	// 智能体 worker：事件消费与提议（M0 只记录，不改项目状态）
 	AgentEnabled         bool
 	AgentIntervalSeconds int
+	// 受控自治扫描间隔（M5）
+	AutonomyIntervalSeconds int
 
 	// 模型网关（OpenCode Go，OpenAI 兼容）
 	ModelBaseURL    string
@@ -122,8 +124,9 @@ func Load() (Config, error) {
 		SkillsToken:   env("NWBD_WS_SKILLS_TOKEN", ""),
 		SkillsTimeout: time.Duration(envInt("NWBD_WS_SKILLS_TIMEOUT_SECONDS", 25)) * time.Second,
 
-		AgentEnabled:         envBool("NWBD_WS_AGENT_ENABLED", false),
-		AgentIntervalSeconds: envInt("NWBD_WS_AGENT_INTERVAL_SECONDS", 5),
+		AgentEnabled:            envBool("NWBD_WS_AGENT_ENABLED", false),
+		AgentIntervalSeconds:    envInt("NWBD_WS_AGENT_INTERVAL_SECONDS", 5),
+		AutonomyIntervalSeconds: envInt("NWBD_WS_AUTONOMY_INTERVAL_SECONDS", 300),
 
 		ModelBaseURL:    strings.TrimRight(env("NWBD_WS_MODEL_BASE", "https://opencode.ai/inference/go"), "/"),
 		ModelAPIKey:     env("NWBD_WS_MODEL_API_KEY", ""),

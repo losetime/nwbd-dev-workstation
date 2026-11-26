@@ -49,16 +49,25 @@ func main() {
 	if interval < time.Second {
 		interval = 5 * time.Second
 	}
-	log.Info("智能体 worker 已启动", "interval", interval)
+	autonomyInterval := time.Duration(cfg.AutonomyIntervalSeconds) * time.Second
+	if autonomyInterval < 30*time.Second {
+		autonomyInterval = 5 * time.Minute
+	}
+	log.Info("智能体 worker 已启动", "interval", interval, "autonomy_interval", autonomyInterval)
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	lastAutonomy := time.Time{}
 
 	for {
 		if n, err := processBatch(ctx, st, log); err != nil {
 			log.Error("处理领域事件失败", "error", err)
 		} else if n > 0 {
 			log.Info("已处理领域事件", "count", n)
+		}
+		if time.Since(lastAutonomy) >= autonomyInterval {
+			lastAutonomy = time.Now()
+			runAutonomySweep(ctx, st, log)
 		}
 		select {
 		case <-ctx.Done():

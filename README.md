@@ -104,9 +104,9 @@ docker compose -f docker-compose.prod.yml up -d
 - 钉钉审批事件流只能有一个消费者：本地与线上不能同时启动 consumer；
 - 换域名时只改 Caddyfile 与 `PUBLIC_BASE_URL` / `LOGIN_REDIRECT`，不用重新构建镜像。
 
-## 2.2 智能体（M0–M4）
+## 2.2 智能体（M0–M5）
 
-平台内置智能体的地基、流程执行、平台执行、复核、门禁、自动推进、项目知识库与回归评测。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后开启阶段、生成任务，M2 让平台自己执行任务，M3.1 加复核，M3.2 加阶段门禁，M3.3 按风险自动推进，M4 加项目知识、回归用例与质量/成本看板：
+平台内置智能体的地基、流程执行、平台执行、复核、门禁、自动推进、项目知识、回归评测与受控自治。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后开启阶段、生成任务，M2 让平台自己执行任务，M3.1 加复核，M3.2 加阶段门禁，M3.3 按风险自动推进，M4 加项目知识、回归用例与质量/成本看板，M5 加三级自治开关、可回滚的自动动作与例外看板：
 
 - **actor**：人 / 智能体 / 系统统一身份；人的 ID 与 `app_user` 保持一致，内置三个智能体（流程管家、周报执行者、复核者）。
 - **playbook**：项目类型 → 阶段 → 门禁策略 → 任务模板，版本化；任务模板已覆盖合同实施、自研、售前的主要阶段。
@@ -121,6 +121,10 @@ docker compose -f docker-compose.prod.yml up -d
 - **复核的硬校验（M4）**：产出里的 `[K#]` 必须命中生成时提供的资料，编号不存在直接返工；复核者同时看到生成时的项目数据，避免把真实日期/状态当成编造。
 - **回归用例（M4）**：`eval_case` / `eval_run` 保存固定输入、预期和执行结果；runner 用同一套提示词跑周报生成与复核判断，按确定性规则评分（章节、字数、关键事实、禁止内容、引用有效性、复核结论和意见关键词）。智能体中心「评测」页可新增、启停、运行用例，查看每次检查项与产出。启用用例最近一次未通过（含未执行、执行中、失败、错误）时，L1 自动推进降级为项目经理确认，写 `eval.health_blocked` 事件并在提议原因里注明。
 - **质量与成本（M4）**：评测页汇总复核通过/返工率、平台执行成功率、门禁通过率、按期完成率、自动批准占比、回归通过率、token 与费用（执行 + 评测）；改模型、提示词、技能前先跑回归用例。
+- **受控自治（M5）**：三级开关——全局总开关、项目开关、动作开关；项目默认关闭，需要逐项目启用。全局关掉后所有项目立即停止自动动作，已开始的执行不受影响。
+- **自动动作（M5）**：`task.mark_delayed` 把过计划完成日的开放任务标记为已延期；`weekly_report.create` 为已启用自治的项目自动创建本周周报任务并交给平台执行者。每个动作写 `autonomy_action`（前后状态、摘要、是否可回滚），同时写领域事件和任务事件；同一动作对同一目标只执行一次。
+- **回滚（M5）**：自动动作可回滚——恢复任务原状态、取消未开始的自动任务；已开始执行或已完成的工作不会被自动撤销。回滚后本周不再自动重建，避免“回滚 → 下一轮又建”。
+- **例外看板（M5）**：逾期任务、门禁驳回、复核待确认、执行失败、待确认提议集中展示，带项目入口；人只处理这些例外，低风险动作交给自治。高风险动作仍走 L2/L3 人工确认。
 - **平台产出**：没有合同实例的项目也能保存产出（`task_artifact_blob`），下载走平台；有合同的项目后续再补归档到文件管理。
 
 配置：
@@ -131,6 +135,7 @@ docker compose -f docker-compose.prod.yml up -d
 | `NWBD_WS_AGENT_INTERVAL_SECONDS` | `5` | worker 轮询间隔 |
 | `NWBD_WS_RUNNER_ENABLED` | `false` | runner 总开关；本地 compose 默认 `true` |
 | `NWBD_WS_RUNNER_INTERVAL_SECONDS` | `5` | runner 轮询间隔 |
+| `NWBD_WS_AUTONOMY_INTERVAL_SECONDS` | `300` | 自治扫描间隔；本地 `.env` 可调小便于观察 |
 | `NWBD_WS_MODEL_BASE` | `https://opencode.ai/inference/go` | 模型网关地址 |
 | `NWBD_WS_MODEL_NAME` | `deepseek-v4.1-flash` | 模型名 |
 | `NWBD_WS_MODEL_API_KEY` | 空 | 模型 API Key；优先于文件 |
@@ -142,7 +147,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 本地 runner 用 host 网络并固定 `opencode.ai` 的 IP，绕开 Docker Desktop 桥接网络访问 Cloudflare 的 TLS 超时；IP 写在 `deploy/.env` 的 `MODEL_HOST_IP`，Cloudflare 地址不可用时改这里即可。生产 runner 仍用 bridge 网络。
 
-页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议 / 知识 / 评测，评测页含回归用例）；任务详情的「复核」卡片；项目详情的「阶段推进待确认」和「门禁」列。
+页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议 / 例外 / 知识 / 评测，例外与评测含回归用例）；任务详情的「复核」卡片；项目详情的「阶段推进待确认」和「门禁」列。
 
 演示链路：
 
@@ -152,6 +157,7 @@ docker compose -f docker-compose.prod.yml up -d
    - L3：只有部门经理能批。
    需求分析全部任务完成后门禁通过，再推进系统设计；重复执行不会重复建任务。
 2. 项目详情点「生成周报」→ 创建「项目周报」任务（类型 TT34，负责人项目经理，执行者周报执行者）→ runner 汇总项目、里程碑、任务、风险、工时和上周周报 → 调用模型生成 Markdown 周报 → 进入复核 → 复核通过（低风险自动完成 / 高风险项目经理确认）后任务完成；`run` 记录两次模型调用与 token/费用。
+3. 智能体中心 → 自治 → 开启全局和某个项目的自治 → worker 下一轮扫描：过计划完成日的任务自动标记为已延期，本周没有周报任务的项目自动创建周报任务；动作写入「最近自动动作」，可回滚。例外看板集中展示逾期、门禁驳回、复核待确认、执行失败和待确认提议。
 
 项目状态由阶段和任务派生：全部阶段完成 → 已结束；有阶段或任务开始 → 进行中；暂停 / 取消 / 售后仍人工设置。
 
@@ -244,6 +250,11 @@ http://127.0.0.1:8090/login
 | DELETE | `/api/admin/eval/cases/{id}` | 删除回归用例 |
 | POST | `/api/admin/eval/cases/{id}/run` | 运行用例（runner 异步执行） |
 | GET | `/api/admin/eval/runs?case_id=&limit=` | 最近的用例执行记录 |
+| GET | `/api/admin/autonomy` | 自治开关、项目开关、最近自动动作 |
+| PUT | `/api/admin/autonomy/global` | 保存全局开关与动作开关 |
+| PATCH | `/api/admin/autonomy/projects/{id}` | 开关单个项目的自治 |
+| POST | `/api/admin/autonomy/actions/{id}/rollback` | 回滚一次自动动作 |
+| GET | `/api/admin/exceptions` | 例外看板（逾期 / 门禁 / 复核 / 执行 / 提议） |
 | PATCH | `/api/projects/{id}` | 编辑项目信息 |
 | PATCH | `/api/projects/{id}/status` | 改项目状态 |
 | PATCH | `/api/projects/{id}/risk-flag` | 标记风险标识 |

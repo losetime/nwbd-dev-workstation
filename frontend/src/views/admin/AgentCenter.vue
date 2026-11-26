@@ -6,7 +6,9 @@ import {
     createEvalCase,
     decideProposal,
     deleteEvalCase,
+    getAutonomy,
     getEvalSummary,
+    getExceptions,
     getKnowledge,
     listAgents,
     listDecisions,
@@ -14,16 +16,21 @@ import {
     listEvalCases,
     listEvalRuns,
     listPlaybooks,
+    rollbackAutonomyAction,
     runEvalCase,
+    saveAutonomyGlobal,
     setAgentStatus,
     setEvalCaseEnabled,
+    setProjectAutonomy,
     type AgentItem,
+    type AutonomyOverview,
     type DecisionItem,
     type DomainEvent,
     type EvalCase,
     type EvalRun,
     type EvalSummary,
     type EventSummary,
+    type ExceptionBoard,
     type KnowledgeDoc,
     type KnowledgeHit,
     type PlaybookItem,
@@ -33,14 +40,16 @@ import { useToast } from "@/composables/useToast";
 
 const toast = useToast();
 
-type TabKey = "agents" | "playbooks" | "events" | "decisions" | "knowledge" | "eval";
+type TabKey = "agents" | "playbooks" | "events" | "decisions" | "exceptions" | "knowledge" | "eval" | "autonomy";
 const TABS: { key: TabKey; label: string }[] = [
     { key: "agents", label: "智能体" },
     { key: "playbooks", label: "流程" },
     { key: "events", label: "事件" },
     { key: "decisions", label: "提议" },
+    { key: "exceptions", label: "例外" },
     { key: "knowledge", label: "知识" },
     { key: "eval", label: "评测" },
+    { key: "autonomy", label: "自治" },
 ];
 
 const tab = ref<TabKey>("agents");
@@ -66,6 +75,35 @@ const newCase = reactive({
     description: "",
     input: "",
     expectations: "",
+});
+const autonomy = ref<AutonomyOverview | null>(null);
+const autonomyLoading = ref(false);
+const autonomySaving = ref(false);
+const globalEnabled = ref(false);
+const actionToggles = ref<Record<string, boolean>>({});
+const rollingBack = ref("");
+const exceptions = ref<ExceptionBoard | null>(null);
+const exceptionLoading = ref(false);
+
+const autonomyLabels = computed(() =>
+    [...(autonomy.value?.action_labels ?? [])].sort((a, b) => a.key.localeCompare(b.key)),
+);
+
+const AUTONOMY_ACTION_LABEL: Record<string, string> = {
+    "weekly_report.create": "自动创建周报",
+    "task.mark_delayed": "标记逾期",
+};
+
+const exceptionSections = computed(() => {
+    const board = exceptions.value;
+    if (!board) return [];
+    return [
+        { key: "overdue", title: "逾期任务", hint: "已过计划完成日", items: board.overdue },
+        { key: "gates", title: "门禁驳回", hint: "阶段出口条件未满足", items: board.gates },
+        { key: "reviews", title: "复核待确认", hint: "两次不过或高风险", items: board.reviews },
+        { key: "executions", title: "执行失败", hint: "平台执行报错", items: board.executions },
+        { key: "decisions", title: "待确认提议", hint: "L2 / L3 需要人批准", items: board.decisions },
+    ];
 });
 
 const agents = ref<AgentItem[]>([]);
@@ -94,6 +132,11 @@ const EVENT_LABEL: Record<string, string> = {
     "eval.started": "评测开始",
     "eval.completed": "评测完成",
     "eval.health_blocked": "评测拦截自动推进",
+    "autonomy.setting_changed": "自治设置",
+    "autonomy.project_changed": "项目自治开关",
+    "autonomy.task_delayed": "自动标记逾期",
+    "autonomy.weekly_report_created": "自动建周报",
+    "autonomy.rolled_back": "自动动作回滚",
 };
 
 const pendingDecisions = computed(() => decisions.value.filter((d) => d.status === "提议").length);
@@ -130,6 +173,8 @@ async function selectTab(key: TabKey): Promise<void> {
     tab.value = key;
     if (key === "knowledge") await loadKnowledge();
     if (key === "eval") await loadEval();
+    if (key === "exceptions") await loadExceptions();
+    if (key === "autonomy") await loadAutonomy();
 }
 
 async function loadKnowledge(): Promise<void> {
@@ -263,6 +308,73 @@ function failedChecks(run: EvalRun): string[] {
 
 function fmtScore(value: number): string {
     return Number.isFinite(value) ? value.toFixed(1) : "0.0";
+}
+
+async function loadAutonomy(): Promise<void> {
+    autonomyLoading.value = true;
+    try {
+        const data = await getAutonomy();
+        autonomy.value = data;
+        globalEnabled.value = data.global.enabled;
+        actionToggles.value = { ...data.global.actions };
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "读取自治设置失败");
+    } finally {
+        autonomyLoading.value = false;
+    }
+}
+
+async function saveGlobalAutonomy(): Promise<void> {
+    autonomySaving.value = true;
+    try {
+        await saveAutonomyGlobal({ enabled: globalEnabled.value, actions: actionToggles.value });
+        toast.success("自治设置已保存");
+        await loadAutonomy();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "保存失败");
+    } finally {
+        autonomySaving.value = false;
+    }
+}
+
+async function toggleProjectAutonomy(id: string, enabled: boolean): Promise<void> {
+    try {
+        await setProjectAutonomy(id, !enabled);
+        toast.success(enabled ? "项目自治已关闭" : "项目自治已开启");
+        await loadAutonomy();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    }
+}
+
+async function rollbackAction(id: string): Promise<void> {
+    if (!window.confirm("回滚这次自动动作？")) return;
+    rollingBack.value = id;
+    try {
+        const result = await rollbackAutonomyAction(id);
+        toast.success(result.note || "已回滚");
+        await loadAutonomy();
+        if (tab.value === "exceptions") await loadExceptions();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "回滚失败");
+    } finally {
+        rollingBack.value = "";
+    }
+}
+
+async function loadExceptions(): Promise<void> {
+    exceptionLoading.value = true;
+    try {
+        exceptions.value = await getExceptions();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "读取例外失败");
+    } finally {
+        exceptionLoading.value = false;
+    }
+}
+
+function autonomyActionLabel(action: string): string {
+    return AUTONOMY_ACTION_LABEL[action] ?? action;
 }
 
 function sourceLabel(type: string): string {
@@ -597,6 +709,179 @@ onMounted(() => {
                             </tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <!-- 例外 -->
+            <div v-else-if="tab === 'exceptions'" class="mt-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <p class="text-[11px] text-ink-faint">需要人处理的异常集中在这里；只有低风险动作交给自治。</p>
+                    <button class="btn-quiet ml-auto !py-1.5 text-[12px]" type="button" @click="loadExceptions">刷新</button>
+                </div>
+                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">逾期任务</p>
+                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.overdue ?? 0) > 0 ? 'text-accent' : 'text-ink'">
+                            {{ exceptions?.summary.overdue ?? 0 }}
+                        </p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">门禁驳回</p>
+                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.gates ?? 0) > 0 ? 'text-accent' : 'text-ink'">
+                            {{ exceptions?.summary.gates ?? 0 }}
+                        </p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">复核待确认</p>
+                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.reviews ?? 0) > 0 ? 'text-accent' : 'text-ink'">
+                            {{ exceptions?.summary.reviews ?? 0 }}
+                        </p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">执行失败</p>
+                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.executions ?? 0) > 0 ? 'text-accent' : 'text-ink'">
+                            {{ exceptions?.summary.executions ?? 0 }}
+                        </p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">待确认提议</p>
+                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.decisions ?? 0) > 0 ? 'text-accent' : 'text-ink'">
+                            {{ exceptions?.summary.decisions ?? 0 }}
+                        </p>
+                    </div>
+                </div>
+                <p v-if="exceptionLoading" class="mt-2 text-[11px] text-ink-faint">正在读取…</p>
+                <div class="mt-3 grid gap-3 lg:grid-cols-2">
+                    <div v-for="section in exceptionSections" :key="section.key" class="shell-card">
+                        <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
+                            <h3 class="font-display text-[14px] text-ink">{{ section.title }}</h3>
+                            <span class="text-[10.5px] text-ink-faint">{{ section.items.length }} 项 · {{ section.hint }}</span>
+                        </header>
+                        <ul class="divide-y divide-line">
+                            <li v-for="item in section.items" :key="item.id" class="px-4 py-2.5 text-[12px]">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-ink">{{ item.title }}</span>
+                                    <span class="text-[10.5px] text-ink-faint">{{ item.project_name }}</span>
+                                    <router-link class="ml-auto text-[10.5px] text-accent" :to="`/projects/${item.project_id}`">
+                                        查看项目
+                                    </router-link>
+                                </div>
+                                <p v-if="item.detail" class="mt-0.5 text-[11px] leading-relaxed text-ink-soft">{{ item.detail }}</p>
+                                <p class="mt-0.5 text-[10px] text-ink-faint">
+                                    {{ fmtTime(item.occurred_at) }}<span v-if="item.level"> · {{ item.level }}</span>
+                                </p>
+                            </li>
+                            <li v-if="!section.items.length" class="px-4 py-6 text-center text-[11.5px] text-ink-faint">
+                                没有待处理项。
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 自治 -->
+            <div v-else-if="tab === 'autonomy'" class="mt-4">
+                <p class="text-[11px] text-ink-faint">
+                    三级开关：全局 → 项目 → 动作。高风险动作仍走项目经理 / 部门经理确认，不受这里影响。
+                </p>
+                <div class="mt-2 shell-card px-4 py-3">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div>
+                            <p class="text-[13px] text-ink">全局开关</p>
+                            <p class="text-[10.5px] text-ink-faint">关掉后所有项目立即停止自动动作，已经开始的执行不受影响。</p>
+                        </div>
+                        <button
+                            class="ml-auto border px-2.5 py-1 text-[12px]"
+                            :class="globalEnabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-accent/40 bg-accent-soft text-accent'"
+                            type="button"
+                            @click="globalEnabled = !globalEnabled"
+                        >
+                            {{ globalEnabled ? "已开启" : "已停用" }}
+                        </button>
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-center gap-4 border-t border-line pt-3">
+                        <label
+                            v-for="label in autonomyLabels"
+                            :key="label.key"
+                            class="flex items-center gap-2 text-[12px] text-ink-soft"
+                        >
+                            <input v-model="actionToggles[label.key]" type="checkbox" />
+                            {{ label.label }}
+                            <span class="font-mono text-[10px] text-ink-faint">{{ label.key }}</span>
+                        </label>
+                        <button
+                            class="btn-solid ml-auto !py-1.5 text-[12px]"
+                            type="button"
+                            :disabled="autonomySaving"
+                            @click="saveGlobalAutonomy"
+                        >
+                            {{ autonomySaving ? "保存中…" : "保存" }}
+                        </button>
+                    </div>
+                    <p class="mt-2 text-[10.5px] text-ink-faint">更新于 {{ fmtTime(autonomy?.global.updated_at) }}</p>
+                </div>
+
+                <div class="mt-3 grid gap-3 lg:grid-cols-[0.9fr_1.1fr]">
+                    <div class="shell-card">
+                        <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
+                            <h3 class="font-display text-[14px] text-ink">项目开关</h3>
+                            <span class="text-[10.5px] text-ink-faint">默认关闭，逐项目启用</span>
+                        </header>
+                        <ul class="max-h-[420px] divide-y divide-line overflow-auto">
+                            <li
+                                v-for="p in autonomy?.projects ?? []"
+                                :key="p.id"
+                                class="flex items-center gap-2 px-4 py-2.5 text-[12px]"
+                            >
+                                <div class="min-w-0">
+                                    <p class="truncate text-ink">{{ p.name }}</p>
+                                    <p class="text-[10.5px] text-ink-faint">{{ p.code }} · {{ p.status }}</p>
+                                </div>
+                                <button
+                                    class="ml-auto shrink-0 border px-2 py-0.5 text-[11px]"
+                                    :class="p.enabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-line bg-paper text-ink-faint'"
+                                    type="button"
+                                    @click="toggleProjectAutonomy(p.id, p.enabled)"
+                                >
+                                    {{ p.enabled ? "已开启" : "已关闭" }}
+                                </button>
+                            </li>
+                            <li v-if="!(autonomy?.projects.length)" class="px-4 py-8 text-center text-[12px] text-ink-faint">
+                                没有在办项目。
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="shell-card">
+                        <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
+                            <h3 class="font-display text-[14px] text-ink">最近自动动作</h3>
+                            <span class="text-[10.5px] text-ink-faint">{{ autonomy?.actions.length ?? 0 }} 条</span>
+                        </header>
+                        <ul class="max-h-[420px] divide-y divide-line overflow-auto">
+                            <li v-for="act in autonomy?.actions ?? []" :key="act.id" class="px-4 py-2.5 text-[12px]">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(act.status)">{{ act.status }}</span>
+                                    <span class="text-ink">{{ autonomyActionLabel(act.action) }}</span>
+                                    <span class="text-[10.5px] text-ink-faint">{{ act.project_name }}</span>
+                                    <button
+                                        v-if="act.status === '已执行' && act.reversible"
+                                        class="btn-quiet ml-auto !px-2 !py-0.5 text-[11px]"
+                                        type="button"
+                                        :disabled="rollingBack === act.id"
+                                        @click="rollbackAction(act.id)"
+                                    >
+                                        回滚
+                                    </button>
+                                </div>
+                                <p class="mt-0.5 text-[11px] text-ink-soft">{{ act.summary }}</p>
+                                <p class="mt-0.5 text-[10px] text-ink-faint">
+                                    {{ fmtTime(act.created_at) }}<span v-if="act.rollback_note"> · 已回滚：{{ act.rollback_note }}</span>
+                                </p>
+                            </li>
+                            <li v-if="!(autonomy?.actions.length)" class="px-4 py-8 text-center text-[12px] text-ink-faint">
+                                还没有自动动作；开启项目自治后，下一轮扫描会记录在这里。
+                            </li>
+                        </ul>
+                    </div>
                 </div>
             </div>
 

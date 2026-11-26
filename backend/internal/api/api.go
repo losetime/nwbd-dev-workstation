@@ -89,6 +89,11 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("DELETE /api/admin/eval/cases/{id}", a.deleteEvalCase)
 	mux.HandleFunc("POST /api/admin/eval/cases/{id}/run", a.runEvalCase)
 	mux.HandleFunc("GET /api/admin/eval/runs", a.listEvalRuns)
+	mux.HandleFunc("GET /api/admin/autonomy", a.getAutonomy)
+	mux.HandleFunc("PUT /api/admin/autonomy/global", a.saveAutonomyGlobal)
+	mux.HandleFunc("PATCH /api/admin/autonomy/projects/{id}", a.setProjectAutonomy)
+	mux.HandleFunc("POST /api/admin/autonomy/actions/{id}/rollback", a.rollbackAutonomyAction)
+	mux.HandleFunc("GET /api/admin/exceptions", a.listExceptions)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)
