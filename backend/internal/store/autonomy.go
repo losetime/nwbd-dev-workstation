@@ -261,6 +261,7 @@ type OverdueTask struct {
 	ProjectName   string
 	Name          string
 	Stage         string
+	OwnerID       string
 	OwnerName     string
 	Status        string
 	PlanDue       time.Time
@@ -274,7 +275,7 @@ func (s *Store) ListOverdueTasks(ctx context.Context, projectID string, limit in
 		limit = 50
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT t.id, t.project_id, p.name, t.name, t.stage, COALESCE(u.name, ''),
+		SELECT t.id, t.project_id, p.name, t.name, t.stage, COALESCE(t.owner_id, ''), COALESCE(u.name, ''),
 			t.status, t.plan_due, COALESCE(t.review_status, ''), COALESCE(t.executor_error, '')
 		FROM task t
 		JOIN project p ON p.id = t.project_id
@@ -294,7 +295,7 @@ func (s *Store) ListOverdueTasks(ctx context.Context, projectID string, limit in
 	for rows.Next() {
 		var t OverdueTask
 		if err := rows.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.Name, &t.Stage,
-			&t.OwnerName, &t.Status, &t.PlanDue, &t.ReviewStatus, &t.ExecutorError); err != nil {
+			&t.OwnerID, &t.OwnerName, &t.Status, &t.PlanDue, &t.ReviewStatus, &t.ExecutorError); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -475,6 +476,7 @@ type ExceptionRow struct {
 	Title       string
 	Detail      string
 	Level       string
+	OwnerID     string
 	OccurredAt  time.Time
 	TargetType  string
 	TargetID    string
@@ -538,7 +540,7 @@ func (s *Store) ListReviewEscalations(ctx context.Context, limit int) ([]Excepti
 		limit = 20
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT t.id, t.project_id, p.name, t.name, t.stage,
+		SELECT t.id, t.project_id, p.name, t.name, t.stage, COALESCE(t.owner_id, ''),
 			COALESCE(t.executor_feedback, ''), t.review_rounds, t.updated_at
 		FROM task t JOIN project p ON p.id = t.project_id
 		WHERE t.review_status = '待确认' AND p.deleted_at IS NULL
@@ -550,16 +552,16 @@ func (s *Store) ListReviewEscalations(ctx context.Context, limit int) ([]Excepti
 
 	out := make([]ExceptionRow, 0, limit)
 	for rows.Next() {
-		var id, projectID, projectName, name, stage, feedback string
+		var id, projectID, projectName, name, stage, ownerID, feedback string
 		var rounds int
 		var at time.Time
-		if err := rows.Scan(&id, &projectID, &projectName, &name, &stage, &feedback, &rounds, &at); err != nil {
+		if err := rows.Scan(&id, &projectID, &projectName, &name, &stage, &ownerID, &feedback, &rounds, &at); err != nil {
 			return nil, err
 		}
 		out = append(out, ExceptionRow{
 			ID: id, ProjectID: projectID, ProjectName: projectName, Kind: "review",
 			Title:  name + "（第 " + itoa(rounds) + " 轮复核待确认）",
-			Detail: truncateText(feedback, 180), OccurredAt: at,
+			Detail: truncateText(feedback, 180), OwnerID: ownerID, OccurredAt: at,
 			TargetType: "task", TargetID: id,
 		})
 	}
@@ -572,7 +574,7 @@ func (s *Store) ListExecutionFailures(ctx context.Context, limit int) ([]Excepti
 		limit = 20
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT t.id, t.project_id, p.name, t.name, t.executor_error, t.updated_at
+		SELECT t.id, t.project_id, p.name, t.name, COALESCE(t.owner_id, ''), t.executor_error, t.updated_at
 		FROM task t JOIN project p ON p.id = t.project_id
 		WHERE t.executor_error <> '' AND t.status IN ('未开始', '进行中', '已延期')
 		  AND p.deleted_at IS NULL
@@ -584,14 +586,14 @@ func (s *Store) ListExecutionFailures(ctx context.Context, limit int) ([]Excepti
 
 	out := make([]ExceptionRow, 0, limit)
 	for rows.Next() {
-		var id, projectID, projectName, name, errText string
+		var id, projectID, projectName, name, ownerID, errText string
 		var at time.Time
-		if err := rows.Scan(&id, &projectID, &projectName, &name, &errText, &at); err != nil {
+		if err := rows.Scan(&id, &projectID, &projectName, &name, &ownerID, &errText, &at); err != nil {
 			return nil, err
 		}
 		out = append(out, ExceptionRow{
 			ID: id, ProjectID: projectID, ProjectName: projectName, Kind: "execution",
-			Title: name, Detail: truncateText(errText, 180), OccurredAt: at,
+			Title: name, Detail: truncateText(errText, 180), OwnerID: ownerID, OccurredAt: at,
 			TargetType: "task", TargetID: id,
 		})
 	}

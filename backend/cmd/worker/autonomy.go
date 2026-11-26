@@ -322,6 +322,8 @@ func createWeeklyReportTask(
 		"name": name, "stage": project.CurrentStage, "task_type_code": taskType.Code,
 		"owner_id": ownerID, "automatic": true,
 	})
+	notifyAssigned(ctx, st, log, ownerID, id, name, project.Name, project.CurrentStage,
+		due.Format("2006-01-02"))
 	emit(ctx, st, log, "system", actorID, "autonomy.weekly_report_created", "task", id, project.ID, map[string]any{
 		"name": name, "owner": ownerName, "executor": executor.Name,
 		"week_start": start.Format("2006-01-02"), "week_end": due.Format("2006-01-02"),

@@ -126,6 +126,7 @@ docker compose -f docker-compose.prod.yml up -d
 - **回滚（M5）**：自动动作可回滚——恢复任务原状态、恢复负责人、删除未完成子任务、取消未开始的自动任务、恢复模板估算；已开始执行或已完成的工作不会被自动撤销。回滚后同一动作不会在下一轮扫描中重新执行。
 - **例外看板（M5）**：逾期任务、门禁驳回、复核待确认、执行失败、待确认提议集中展示，带项目入口；待确认提议可直接批准 / 拒绝，复核待确认可直接通过 / 退回返工，执行失败可重新排队。人只处理这些例外，低风险动作交给自治。高风险动作仍走 L2/L3 人工确认。
 - **效能洞察与校准（M5）**：评测页按任务类型汇总近 90 天完成量、有工时样本数、平均估算 / 实际、偏差和返工，并列出成员在办与逾期负载。`template.calibrate_estimate` 在样本 ≥5、偏差超过 ±30% 时把模板估算调整为平均实际工时（取整到 0.5h），可回滚；默认关闭，需要显式启用。
+- **站内通知（M5）**：顶部铃铛显示未读数；待确认提议、复核待确认、门禁驳回、执行失败、任务逾期、任务指派和复核返工都会按人写通知，同一条目只提醒一次，点击直达项目或任务。通知只存工作台，不推送钉钉。
 - **平台产出**：没有合同实例的项目也能保存产出（`task_artifact_blob`），下载走平台；有合同的项目后续再补归档到文件管理。
 
 配置：
@@ -137,6 +138,7 @@ docker compose -f docker-compose.prod.yml up -d
 | `NWBD_WS_RUNNER_ENABLED` | `false` | runner 总开关；本地 compose 默认 `true` |
 | `NWBD_WS_RUNNER_INTERVAL_SECONDS` | `5` | runner 轮询间隔 |
 | `NWBD_WS_AUTONOMY_INTERVAL_SECONDS` | `300` | 自治扫描间隔；本地 `.env` 可调小便于观察 |
+| `NWBD_WS_NOTIFY_INTERVAL_SECONDS` | `60` | 站内通知扫描间隔；本地 `.env` 可调小便于观察 |
 | `NWBD_WS_MODEL_BASE` | `https://opencode.ai/inference/go` | 模型网关地址 |
 | `NWBD_WS_MODEL_NAME` | `deepseek-v4.1-flash` | 模型名 |
 | `NWBD_WS_MODEL_API_KEY` | 空 | 模型 API Key；优先于文件 |
@@ -148,7 +150,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 本地 runner 用 host 网络并固定 `opencode.ai` 的 IP，绕开 Docker Desktop 桥接网络访问 Cloudflare 的 TLS 超时；IP 写在 `deploy/.env` 的 `MODEL_HOST_IP`，Cloudflare 地址不可用时改这里即可。生产 runner 仍用 bridge 网络。
 
-页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议 / 例外 / 知识 / 评测 / 自治；例外可处理待确认项，评测含效能洞察与回归用例）；任务详情的「复核」卡片；项目详情的「阶段推进待确认」和「门禁」列。
+页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议 / 例外 / 知识 / 评测 / 自治；例外可处理待确认项，评测含效能洞察与回归用例）；顶部铃铛为站内通知；任务详情的「复核」卡片；项目详情的「阶段推进待确认」和「门禁」列。
 
 演示链路：
 
@@ -258,6 +260,9 @@ http://127.0.0.1:8090/login
 | GET | `/api/admin/exceptions` | 例外看板（逾期 / 门禁 / 复核 / 执行 / 提议） |
 | POST | `/api/admin/exceptions/tasks/{id}/retry` | 清除执行错误，重新排队 |
 | GET | `/api/admin/insights` | 任务类型估算偏差与成员负载（近 90 天） |
+| GET | `/api/notifications?limit=` | 当前用户的站内通知与未读数 |
+| PATCH | `/api/notifications/{id}/read` | 标记单条已读 |
+| POST | `/api/notifications/read-all` | 全部标记已读 |
 | PATCH | `/api/projects/{id}` | 编辑项目信息 |
 | PATCH | `/api/projects/{id}/status` | 改项目状态 |
 | PATCH | `/api/projects/{id}/risk-flag` | 标记风险标识 |

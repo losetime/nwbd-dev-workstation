@@ -68,6 +68,10 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/auth/me", a.me)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 
+	mux.HandleFunc("GET /api/notifications", a.listNotifications)
+	mux.HandleFunc("PATCH /api/notifications/{id}/read", a.markNotificationRead)
+	mux.HandleFunc("POST /api/notifications/read-all", a.markAllNotificationsRead)
+
 	mux.HandleFunc("GET /api/users", a.listUsers)
 	mux.HandleFunc("GET /api/users/managers", a.listManagers)
 	mux.HandleFunc("PATCH /api/users/{id}", a.updateUser)

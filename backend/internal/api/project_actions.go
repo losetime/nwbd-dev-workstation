@@ -550,6 +550,19 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		"project": projectID, "name": payload.Name, "task_type": taskType.Name,
 		"task_type_code": taskType.Code, "archive_folder": taskType.ArchiveFolder, "approval": instanceID,
 	})
+	if payload.OwnerID != user.ID {
+		body := "阶段 " + payload.Stage
+		if project, err := a.store.GetProject(r.Context(), projectID); err == nil && project != nil {
+			body = project.Name + " · " + body
+		}
+		if due != nil {
+			body += " · 计划完成 " + due.Format("2006-01-02")
+		}
+		if _, err := a.store.CreateNotification(r.Context(), payload.OwnerID, "task_assigned",
+			"新任务："+payload.Name, body, "/tasks/"+id, "task_assigned:"+id); err != nil {
+			a.log.Warn("写任务指派通知失败", "task", id, "error", err)
+		}
+	}
 	a.emitEvent(r, "task.created", "task", id, projectID, map[string]any{
 		"name": payload.Name, "task_type": taskType.Name, "task_type_code": taskType.Code,
 		"stage": payload.Stage, "owner_id": payload.OwnerID, "owner_name": owner.Name,

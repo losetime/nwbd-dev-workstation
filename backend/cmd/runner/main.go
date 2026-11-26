@@ -457,6 +457,12 @@ func applyReviewOutcome(
 			emit(ctx, st, log, "agent", reviewer.ID, "task.rework_requested", "task", task.ID, task.ProjectID, map[string]any{
 				"round": round, "comments": comments, "reviewer": reviewer.Name,
 			})
+			if task.OwnerID != "" {
+				_, _ = st.CreateNotification(ctx, task.OwnerID, "task_rework",
+					fmt.Sprintf("复核退回返工：%s（第 %d 轮）", task.Name, round),
+					truncate(comments, 500), "/tasks/"+task.ID,
+					fmt.Sprintf("task_rework:%s:%d", task.ID, round))
+			}
 		} else {
 			_ = st.ApplyReviewPendingConfirm(ctx, task.ID, comments, round)
 			_ = st.AddTaskEvent(ctx, task.ID, "review", "复核两次未通过，等待项目经理确认", reviewer.ID, reviewer.Name, "warn", task.AttemptCount)

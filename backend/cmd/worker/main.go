@@ -53,11 +53,17 @@ func main() {
 	if autonomyInterval < 30*time.Second {
 		autonomyInterval = 5 * time.Minute
 	}
-	log.Info("智能体 worker 已启动", "interval", interval, "autonomy_interval", autonomyInterval)
+	notifyInterval := time.Duration(cfg.NotifyIntervalSeconds) * time.Second
+	if notifyInterval < 10*time.Second {
+		notifyInterval = time.Minute
+	}
+	log.Info("智能体 worker 已启动", "interval", interval,
+		"autonomy_interval", autonomyInterval, "notify_interval", notifyInterval)
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	lastAutonomy := time.Time{}
+	lastNotify := time.Time{}
 
 	for {
 		if n, err := processBatch(ctx, st, log); err != nil {
@@ -68,6 +74,10 @@ func main() {
 		if time.Since(lastAutonomy) >= autonomyInterval {
 			lastAutonomy = time.Now()
 			runAutonomySweep(ctx, st, log)
+		}
+		if time.Since(lastNotify) >= notifyInterval {
+			lastNotify = time.Now()
+			runNotificationScan(ctx, st, log)
 		}
 		select {
 		case <-ctx.Done():
@@ -601,6 +611,8 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 					"from": ownerID, "to": assignee.UserID, "capability": tpl.Capability,
 					"open_tasks": assignee.OpenTasks, "name": tpl.Name,
 				})
+				notifyAssigned(ctx, st, log, assignee.UserID, id, tpl.Name, project.Name, stage,
+					due.Format("2006-01-02"))
 				log.Info("自动派单", "task", id, "owner", assignee.Name, "capability", tpl.Capability)
 			}
 		}

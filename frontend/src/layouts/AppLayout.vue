@@ -4,6 +4,12 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 
 import { getAuthConfig, listSwitchablePeople, switchUser, type SwitchablePerson } from "@/@api/switch-user";
+import {
+    listNotifications,
+    markAllNotificationsRead,
+    markNotificationRead,
+    type NotificationItem,
+} from "@/@api/notifications";
 import { getTodoCount } from "@/@api/todos";
 import ToastStack from "@/components/ui/ToastStack.vue";
 import { useAuth } from "@/store/auth";
@@ -16,6 +22,78 @@ const menuOpen = ref(false);
 const switchUserEnabled = ref(false);
 const switchablePeople = ref<SwitchablePerson[]>([]);
 const switching = ref(false);
+
+const notifyOpen = ref(false);
+const notifications = ref<NotificationItem[]>([]);
+const unreadCount = ref(0);
+let notifyTimer = 0;
+
+const KIND_LABEL: Record<string, string> = {
+    decision: "待确认",
+    review: "复核",
+    gate: "门禁",
+    execution: "执行失败",
+    overdue: "逾期",
+    task_assigned: "新任务",
+    task_rework: "返工",
+};
+
+async function loadNotifications(): Promise<void> {
+    if (!auth.user.value) {
+        notifications.value = [];
+        unreadCount.value = 0;
+        return;
+    }
+    try {
+        const data = await listNotifications();
+        notifications.value = data.items;
+        unreadCount.value = data.unread;
+    } catch {
+        // 通知失败不影响页面
+    }
+}
+
+async function toggleNotifications(): Promise<void> {
+    menuOpen.value = false;
+    notifyOpen.value = !notifyOpen.value;
+    if (notifyOpen.value) await loadNotifications();
+}
+
+async function openNotification(item: NotificationItem): Promise<void> {
+    notifyOpen.value = false;
+    if (!item.read_at) {
+        try {
+            await markNotificationRead(item.id);
+        } catch {
+            // 已读失败不阻塞跳转
+        }
+    }
+    if (item.link) {
+        await router.push(item.link);
+    }
+    await loadNotifications();
+}
+
+async function readAllNotifications(): Promise<void> {
+    try {
+        await markAllNotificationsRead();
+    } catch {
+        return;
+    }
+    await loadNotifications();
+}
+
+function fmtNotifyTime(value: string): string {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value.slice(0, 16).replace("T", " ");
+    return d.toLocaleString("zh-CN", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    });
+}
 
 /** 我的待办数量（侧边栏徽章）。 */
 const todoCount = ref(0);
@@ -35,11 +113,17 @@ async function loadTodoCount(): Promise<void> {
 
 watch(
     () => auth.user.value?.id,
-    () => void loadTodoCount(),
+    () => {
+        void loadTodoCount();
+        void loadNotifications();
+    },
 );
 watch(
     () => route.path,
-    () => void loadTodoCount(),
+    () => {
+        void loadTodoCount();
+        void loadNotifications();
+    },
 );
 
 const initials = computed(() => (auth.user.value?.name ?? "?").slice(0, 1));
@@ -81,15 +165,23 @@ function goAccount(): void {
     void router.push({ name: "account" });
 }
 
+function toggleMenu(): void {
+    notifyOpen.value = false;
+    menuOpen.value = !menuOpen.value;
+}
+
 onUnmounted(() => {
     if (todoTimer) window.clearInterval(todoTimer);
+    if (notifyTimer) window.clearInterval(notifyTimer);
 });
 
 onMounted(() => {
     void auth.ensure();
     void loadSwitchOptions();
     void loadTodoCount();
+    void loadNotifications();
     todoTimer = window.setInterval(() => void loadTodoCount(), 60000);
+    notifyTimer = window.setInterval(() => void loadNotifications(), 60000);
 });
 
 /** 读取「切换用户」开关与可切换人员（默认关闭）。 */
@@ -186,6 +278,80 @@ async function onSwitchRole(event: Event): Promise<void> {
                     </div>
 
                     <div class="relative shrink-0">
+                        <button
+                            v-if="auth.user.value"
+                            class="relative flex h-9 w-9 items-center justify-center border border-line bg-white/70 text-ink-soft transition hover:border-ink/25 hover:text-ink"
+                            type="button"
+                            title="通知"
+                            @click="toggleNotifications"
+                        >
+                            <svg
+                                viewBox="0 0 24 24"
+                                class="h-4 w-4"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.6"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                                <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+                            </svg>
+                            <span
+                                v-if="unreadCount > 0"
+                                class="absolute -right-1.5 -top-1.5 min-w-[16px] rounded-full bg-accent px-1 text-center text-[10px] leading-4 text-white"
+                            >
+                                {{ unreadCount > 9 ? "9+" : unreadCount }}
+                            </span>
+                        </button>
+
+                        <div
+                            v-if="notifyOpen"
+                            class="absolute right-0 top-11 z-30 w-[320px] max-w-[calc(100vw-32px)] border border-line bg-white shadow-[0_12px_32px_rgba(18,19,22,0.12)]"
+                        >
+                            <header class="flex items-center justify-between border-b border-line px-3 py-2">
+                                <span class="text-[12px] text-ink">通知</span>
+                                <button
+                                    class="text-[10.5px] text-ink-faint transition hover:text-ink"
+                                    type="button"
+                                    @click="readAllNotifications"
+                                >
+                                    全部已读
+                                </button>
+                            </header>
+                            <ul class="max-h-[360px] divide-y divide-line overflow-auto">
+                                <li v-for="item in notifications" :key="item.id">
+                                    <button
+                                        class="block w-full px-3 py-2.5 text-left transition hover:bg-paper"
+                                        type="button"
+                                        @click="openNotification(item)"
+                                    >
+                                        <div class="flex items-center gap-2">
+                                            <span class="shrink-0 border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint">
+                                                {{ KIND_LABEL[item.kind] || item.kind }}
+                                            </span>
+                                            <span
+                                                class="min-w-0 flex-1 truncate text-[12px]"
+                                                :class="item.read_at ? 'text-ink-soft' : 'font-medium text-ink'"
+                                            >
+                                                {{ item.title }}
+                                            </span>
+                                            <span v-if="!item.read_at" class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span>
+                                        </div>
+                                        <p v-if="item.body" class="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-ink-faint">
+                                            {{ item.body }}
+                                        </p>
+                                        <p class="mt-1 text-[9.5px] text-ink-faint">{{ fmtNotifyTime(item.created_at) }}</p>
+                                    </button>
+                                </li>
+                                <li v-if="!notifications.length" class="px-4 py-8 text-center text-[11.5px] text-ink-faint">
+                                    没有新通知。
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="relative shrink-0">
                         <RouterLink
                             v-if="!auth.user.value"
                             to="/login"
@@ -198,7 +364,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                             <button
                                 class="flex items-center gap-2 border border-line bg-white/70 py-1 pl-1 pr-2 transition hover:border-ink/25 sm:pr-3"
                                 type="button"
-                                @click="menuOpen = !menuOpen"
+                                @click="toggleMenu"
                             >
                                 <span class="flex h-7 w-7 items-center justify-center bg-ink text-[11px] font-medium text-white">
                                     {{ initials }}
@@ -230,6 +396,7 @@ async function onSwitchRole(event: Event): Promise<void> {
         </div>
 
         <div v-if="menuOpen" class="fixed inset-0 z-10" @click="menuOpen = false"></div>
+        <div v-if="notifyOpen" class="fixed inset-0 z-10" @click="notifyOpen = false"></div>
 
         <ToastStack />
     </div>
