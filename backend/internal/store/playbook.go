@@ -109,13 +109,14 @@ type PlaybookTaskTemplate struct {
 	EstimateHours float64
 	Acceptance    []byte
 	Skills        []byte
+	Subtasks      []byte
 	SortOrder     int
 }
 
 // ListTaskTemplates 取 playbook 里某阶段的任务模板。
 func (s *Store) ListTaskTemplates(ctx context.Context, playbookID, stageKey string) ([]PlaybookTaskTemplate, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, stage_key, task_type_code, name, capability, estimate_hours, acceptance, skills, sort_order
+		SELECT id, stage_key, task_type_code, name, capability, estimate_hours, acceptance, skills, subtasks, sort_order
 		FROM playbook_task_template
 		WHERE playbook_id = $1 AND stage_key = $2
 		ORDER BY sort_order`, playbookID, stageKey)
@@ -128,10 +129,41 @@ func (s *Store) ListTaskTemplates(ctx context.Context, playbookID, stageKey stri
 	for rows.Next() {
 		var t PlaybookTaskTemplate
 		if err := rows.Scan(&t.ID, &t.StageKey, &t.TaskTypeCode, &t.Name, &t.Capability,
-			&t.EstimateHours, &t.Acceptance, &t.Skills, &t.SortOrder); err != nil {
+			&t.EstimateHours, &t.Acceptance, &t.Skills, &t.Subtasks, &t.SortOrder); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// ListTemplatesByTaskType 取所有流程里某任务类型的模板（估算校准用）。
+func (s *Store) ListTemplatesByTaskType(ctx context.Context, taskTypeCode string) ([]PlaybookTaskTemplate, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, stage_key, task_type_code, name, capability, estimate_hours, acceptance, skills, subtasks, sort_order
+		FROM playbook_task_template
+		WHERE task_type_code = $1
+		ORDER BY playbook_id, sort_order`, taskTypeCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]PlaybookTaskTemplate, 0, 8)
+	for rows.Next() {
+		var t PlaybookTaskTemplate
+		if err := rows.Scan(&t.ID, &t.StageKey, &t.TaskTypeCode, &t.Name, &t.Capability,
+			&t.EstimateHours, &t.Acceptance, &t.Skills, &t.Subtasks, &t.SortOrder); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// UpdateTemplateEstimate 调整模板估算工时。
+func (s *Store) UpdateTemplateEstimate(ctx context.Context, templateID string, hours float64) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE playbook_task_template SET estimate_hours = $2 WHERE id = $1`, templateID, hours)
+	return err
 }

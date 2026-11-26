@@ -181,7 +181,7 @@ func (s *Store) RecordAutonomyAction(ctx context.Context, in AutonomyActionInput
 	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO autonomy_action (id, project_id, action, target_type, target_id, level,
 			summary, before, after, reversible)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
+		VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10)
 		ON CONFLICT (action, target_id) WHERE status = '已执行' DO NOTHING`,
 		id, in.ProjectID, in.Action, in.TargetType, in.TargetID, in.Level,
 		truncateText(in.Summary, 255), string(before), string(after), in.Reversible)
@@ -200,7 +200,7 @@ func (s *Store) ListAutonomyActions(ctx context.Context, limit int) ([]AutonomyA
 		limit = 50
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT a.id, a.project_id, COALESCE(p.name, ''), a.action, a.target_type, a.target_id,
+		SELECT a.id, COALESCE(a.project_id, ''), COALESCE(p.name, ''), a.action, a.target_type, a.target_id,
 			a.level, a.status, a.summary, a.before, a.after, a.reversible, a.created_at,
 			a.rolled_back_at, COALESCE(a.rolled_back_by, ''), a.rollback_note
 		FROM autonomy_action a LEFT JOIN project p ON p.id = a.project_id
@@ -227,7 +227,7 @@ func (s *Store) ListAutonomyActions(ctx context.Context, limit int) ([]AutonomyA
 func (s *Store) GetAutonomyAction(ctx context.Context, id string) (*AutonomyAction, error) {
 	var a AutonomyAction
 	err := s.pool.QueryRow(ctx, `
-		SELECT a.id, a.project_id, COALESCE(p.name, ''), a.action, a.target_type, a.target_id,
+		SELECT a.id, COALESCE(a.project_id, ''), COALESCE(p.name, ''), a.action, a.target_type, a.target_id,
 			a.level, a.status, a.summary, a.before, a.after, a.reversible, a.created_at,
 			a.rolled_back_at, COALESCE(a.rolled_back_by, ''), a.rollback_note
 		FROM autonomy_action a LEFT JOIN project p ON p.id = a.project_id
@@ -300,6 +300,95 @@ func (s *Store) ListOverdueTasks(ctx context.Context, projectID string, limit in
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// ProjectAutonomyEnabled 项目是否开启自治（不看全局开关）。
+func (s *Store) ProjectAutonomyEnabled(ctx context.Context, projectID string) (bool, error) {
+	var enabled bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT COALESCE((SELECT enabled FROM autonomy_setting WHERE scope = $1), false)`,
+		projectID).Scan(&enabled)
+	return enabled, err
+}
+
+// AssignableMember 是派单候选：项目成员 + 当前负载。
+type AssignableMember struct {
+	UserID      string
+	Name        string
+	JobType     string
+	ProjectRole string
+	OpenTasks   int
+}
+
+// ListAssignableMembers 项目内在职成员及未完成任务数。
+func (s *Store) ListAssignableMembers(ctx context.Context, projectID string) ([]AssignableMember, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT m.user_id, u.name, u.job_type, m.project_role,
+			(SELECT count(*) FROM task t
+			 WHERE t.owner_id = m.user_id AND t.status IN ('未开始', '进行中', '已延期'))
+		FROM project_member m JOIN app_user u ON u.id = m.user_id
+		WHERE m.project_id = $1 AND m.status = '参与中' AND u.status = '在职'
+		ORDER BY m.project_role, m.user_id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]AssignableMember, 0, 12)
+	for rows.Next() {
+		var m AssignableMember
+		if err := rows.Scan(&m.UserID, &m.Name, &m.JobType, &m.ProjectRole, &m.OpenTasks); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// ReassignTaskOwner 改负责人（回滚自动派单用）。
+func (s *Store) ReassignTaskOwner(ctx context.Context, taskID, ownerID, jobType string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE task SET owner_id = $2, job_type = $3, updated_at = now()
+		WHERE id = $1`, taskID, ownerID, jobType)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// DeleteOpenSubtasks 删除未完成的子任务，返回删除数与保留数（已完成）。
+func (s *Store) DeleteOpenSubtasks(ctx context.Context, taskID string, ids []string) (int, int, error) {
+	if len(ids) == 0 {
+		return 0, 0, nil
+	}
+	var total int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM task_subtask WHERE task_id = $1 AND id = ANY($2)`,
+		taskID, ids).Scan(&total); err != nil {
+		return 0, 0, err
+	}
+	tag, err := s.pool.Exec(ctx, `
+		DELETE FROM task_subtask WHERE task_id = $1 AND id = ANY($2) AND done = false`,
+		taskID, ids)
+	if err != nil {
+		return 0, 0, err
+	}
+	deleted := int(tag.RowsAffected())
+	return deleted, total - deleted, nil
+}
+
+// ResetAgentTaskForRetry 清除执行认领与错误，让 runner 重新认领。
+func (s *Store) ResetAgentTaskForRetry(ctx context.Context, taskID string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE task SET executor_claimed_at = NULL, executor_error = '', updated_at = now()
+		WHERE id = $1
+		  AND status IN ('未开始', '进行中', '已延期')
+		  AND executor_actor_id IS NOT NULL
+		  AND COALESCE(review_status, '') = ''`, taskID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // HasAutonomyAction 某动作是否已对目标记录过（含已回滚），避免回滚后被下一轮扫描重新执行。

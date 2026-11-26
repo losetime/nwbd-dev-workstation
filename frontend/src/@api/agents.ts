@@ -313,3 +313,38 @@ export interface ExceptionBoard {
 export function getExceptions(): Promise<ExceptionBoard> {
     return request("/api/admin/exceptions");
 }
+
+export function retryAgentTask(id: string): Promise<{ ok: boolean }> {
+    return request(`/api/admin/exceptions/tasks/${id}/retry`, { method: "POST" });
+}
+
+export interface TaskTypeStat {
+    code: string;
+    name: string;
+    done: number;
+    samples: number;
+    rework: number;
+    on_time: number;
+    avg_estimate: number;
+    avg_actual: number;
+    ratio: number;
+}
+
+export interface MemberLoad {
+    user_id: string;
+    name: string;
+    job_type: string;
+    open_tasks: number;
+    overdue: number;
+    projects: number;
+}
+
+export interface Insights {
+    window_days: number;
+    task_types: TaskTypeStat[];
+    member_loads: MemberLoad[];
+}
+
+export function getInsights(): Promise<Insights> {
+    return request("/api/admin/insights");
+}

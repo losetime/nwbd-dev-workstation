@@ -94,6 +94,8 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("PATCH /api/admin/autonomy/projects/{id}", a.setProjectAutonomy)
 	mux.HandleFunc("POST /api/admin/autonomy/actions/{id}/rollback", a.rollbackAutonomyAction)
 	mux.HandleFunc("GET /api/admin/exceptions", a.listExceptions)
+	mux.HandleFunc("POST /api/admin/exceptions/tasks/{id}/retry", a.retryAgentTask)
+	mux.HandleFunc("GET /api/admin/insights", a.getInsights)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)

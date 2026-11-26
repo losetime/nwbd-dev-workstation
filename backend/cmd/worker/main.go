@@ -489,13 +489,25 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		return err
 	}
 
-	ownerID, ownerJobType, _, err := pickOwner(ctx, st, project.ID, d.DecidedBy)
+	ownerID, ownerJobType, ownerName, err := pickOwner(ctx, st, project.ID, d.DecidedBy)
 	if err != nil {
 		var ve decisionError
 		if errors.As(err, &ve) {
 			return ve
 		}
 		return err
+	}
+
+	autoAssign := autonomyActionEnabled(ctx, st, project.ID, autonomyTaskAutoAssign)
+	autoSplit := autonomyActionEnabled(ctx, st, project.ID, autonomyTaskAutoSplit)
+	var members []store.AssignableMember
+	if autoAssign {
+		var listErr error
+		members, listErr = st.ListAssignableMembers(ctx, project.ID)
+		if listErr != nil {
+			log.Warn("读取项目成员负载失败，本轮不自动派单", "project", project.ID, "error", listErr)
+			autoAssign = false
+		}
 	}
 
 	today := time.Now()
@@ -532,9 +544,17 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		if tt == nil {
 			return decisionError{"任务类型不存在：" + tpl.TaskTypeCode}
 		}
+		assignID, assignJob := ownerID, ownerJobType
+		var assignee *store.AssignableMember
+		if autoAssign {
+			if candidate, ok := chooseAssignee(members, tpl.Capability); ok {
+				assignee = candidate
+				assignID, assignJob = candidate.UserID, candidate.JobType
+			}
+		}
 		start := today
 		id, err := st.CreateTask(ctx, project.ID, store.TaskInput{
-			Name: tpl.Name, Stage: stage, OwnerID: ownerID, JobType: ownerJobType,
+			Name: tpl.Name, Stage: stage, OwnerID: assignID, JobType: assignJob,
 			PlanStart: &start, PlanDue: &due, EstimateHours: tpl.EstimateHours,
 			CreatedBy: createdBy, TaskType: tt.Name, TaskTypeCode: tt.Code,
 			ArchiveFolder: tt.ArchiveFolder, ArchiveTarget: tt.ArchiveTarget,
@@ -553,8 +573,71 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		created++
 		emit(ctx, st, log, "agent", d.AgentID, "task.created", "task", id, project.ID, map[string]any{
 			"name": tpl.Name, "stage": stage, "task_type_code": tt.Code,
-			"owner_id": ownerID, "decision_id": d.ID, "on_behalf_of": d.DecidedBy,
+			"owner_id": assignID, "decision_id": d.ID, "on_behalf_of": d.DecidedBy,
 		})
+
+		if assignee != nil {
+			before, _ := json.Marshal(map[string]any{
+				"owner_id": ownerID, "owner_name": ownerName, "job_type": ownerJobType,
+			})
+			after, _ := json.Marshal(map[string]any{
+				"owner_id": assignee.UserID, "owner_name": assignee.Name,
+				"job_type": assignee.JobType, "capability": tpl.Capability,
+				"open_tasks": assignee.OpenTasks,
+			})
+			_, inserted, err := st.RecordAutonomyAction(ctx, store.AutonomyActionInput{
+				ProjectID: project.ID, Action: autonomyTaskAutoAssign,
+				TargetType: "task", TargetID: id,
+				Summary: "任务「" + tpl.Name + "」按能力与负载自动派给 " + assignee.Name,
+				Before:  before, After: after, Reversible: true,
+			})
+			if err != nil {
+				log.Warn("记录自动派单失败", "task", id, "error", err)
+			} else if inserted {
+				_ = st.AddTaskEvent(ctx, id, "autonomy",
+					"按能力（"+tpl.Capability+"）与当前负载自动派给 "+assignee.Name,
+					d.AgentID, "流程管家", "info", 0)
+				emit(ctx, st, log, "agent", d.AgentID, "autonomy.task_assigned", "task", id, project.ID, map[string]any{
+					"from": ownerID, "to": assignee.UserID, "capability": tpl.Capability,
+					"open_tasks": assignee.OpenTasks, "name": tpl.Name,
+				})
+				log.Info("自动派单", "task", id, "owner", assignee.Name, "capability", tpl.Capability)
+			}
+		}
+
+		if autoSplit {
+			subtaskTitles := parseStringList(tpl.Subtasks)
+			subtaskIDs := make([]string, 0, len(subtaskTitles))
+			for _, title := range subtaskTitles {
+				sub, err := st.CreateSubtask(ctx, id, title, assignID)
+				if err != nil {
+					log.Warn("自动拆子任务失败", "task", id, "error", err)
+					continue
+				}
+				subtaskIDs = append(subtaskIDs, sub.ID)
+			}
+			if len(subtaskIDs) > 0 {
+				after, _ := json.Marshal(map[string]any{
+					"task_id": id, "subtask_ids": subtaskIDs, "titles": subtaskTitles,
+				})
+				_, inserted, err := st.RecordAutonomyAction(ctx, store.AutonomyActionInput{
+					ProjectID: project.ID, Action: autonomyTaskAutoSplit,
+					TargetType: "task", TargetID: id,
+					Summary: "任务「" + tpl.Name + "」按模板拆成 " + strconv.Itoa(len(subtaskIDs)) + " 个子任务",
+					Before:  []byte("{}"), After: after, Reversible: true,
+				})
+				if err != nil {
+					log.Warn("记录自动拆任务失败", "task", id, "error", err)
+				} else if inserted {
+					_ = st.AddTaskEvent(ctx, id, "autonomy",
+						"按任务模板自动拆出 "+strconv.Itoa(len(subtaskIDs))+" 个子任务",
+						d.AgentID, "流程管家", "info", 0)
+					emit(ctx, st, log, "agent", d.AgentID, "autonomy.task_split", "task", id, project.ID, map[string]any{
+						"name": tpl.Name, "subtasks": len(subtaskIDs),
+					})
+				}
+			}
+		}
 	}
 
 	emit(ctx, st, log, "agent", d.AgentID, "stage.started", "project", project.ID, project.ID, map[string]any{

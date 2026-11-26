@@ -9,6 +9,7 @@ import {
     getAutonomy,
     getEvalSummary,
     getExceptions,
+    getInsights,
     getKnowledge,
     listAgents,
     listDecisions,
@@ -17,6 +18,7 @@ import {
     listEvalRuns,
     listPlaybooks,
     rollbackAutonomyAction,
+    retryAgentTask,
     runEvalCase,
     saveAutonomyGlobal,
     setAgentStatus,
@@ -31,10 +33,13 @@ import {
     type EvalSummary,
     type EventSummary,
     type ExceptionBoard,
+    type ExceptionItem,
+    type Insights,
     type KnowledgeDoc,
     type KnowledgeHit,
     type PlaybookItem,
 } from "@/@api/agents";
+import { confirmTaskReview } from "@/@api/tasks";
 import { listProjects, type Project } from "@/@api/projects";
 import { useToast } from "@/composables/useToast";
 
@@ -84,6 +89,7 @@ const actionToggles = ref<Record<string, boolean>>({});
 const rollingBack = ref("");
 const exceptions = ref<ExceptionBoard | null>(null);
 const exceptionLoading = ref(false);
+const insights = ref<Insights | null>(null);
 
 const autonomyLabels = computed(() =>
     [...(autonomy.value?.action_labels ?? [])].sort((a, b) => a.key.localeCompare(b.key)),
@@ -92,6 +98,9 @@ const autonomyLabels = computed(() =>
 const AUTONOMY_ACTION_LABEL: Record<string, string> = {
     "weekly_report.create": "自动创建周报",
     "task.mark_delayed": "标记逾期",
+    "task.auto_assign": "自动派单",
+    "task.auto_split": "自动拆任务",
+    "template.calibrate_estimate": "校准估算",
 };
 
 const exceptionSections = computed(() => {
@@ -136,6 +145,10 @@ const EVENT_LABEL: Record<string, string> = {
     "autonomy.project_changed": "项目自治开关",
     "autonomy.task_delayed": "自动标记逾期",
     "autonomy.weekly_report_created": "自动建周报",
+    "autonomy.task_assigned": "自动派单",
+    "autonomy.task_split": "自动拆任务",
+    "autonomy.estimate_calibrated": "校准估算",
+    "task.execution_retry_requested": "重新执行",
     "autonomy.rolled_back": "自动动作回滚",
 };
 
@@ -194,14 +207,16 @@ async function loadKnowledge(): Promise<void> {
 async function loadEval(): Promise<void> {
     evalLoading.value = true;
     try {
-        const [summary, cases, runs] = await Promise.all([
+        const [summary, cases, runs, insightData] = await Promise.all([
             getEvalSummary(),
             listEvalCases(),
             listEvalRuns("", 20),
+            getInsights(),
         ]);
         evalSummary.value = summary;
         evalCases.value = cases.items;
         evalRuns.value = runs.items;
+        insights.value = insightData;
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "读取评测数据失败");
     } finally {
@@ -371,6 +386,48 @@ async function loadExceptions(): Promise<void> {
     } finally {
         exceptionLoading.value = false;
     }
+}
+
+async function decideException(item: ExceptionItem, status: "已批准" | "已拒绝"): Promise<void> {
+    const verb = status === "已批准" ? "批准" : "拒绝";
+    if (!window.confirm(`${verb}「${item.title}」？`)) return;
+    try {
+        await decideProposal(item.id, status);
+        toast.success(`已${verb}`);
+        await Promise.all([loadExceptions(), load()]);
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    }
+}
+
+async function confirmExceptionReview(item: ExceptionItem, decision: "通过" | "返工"): Promise<void> {
+    try {
+        await confirmTaskReview(item.id, decision, decision === "返工" ? "按例外看板退回返工" : "");
+        toast.success(decision === "通过" ? "复核已通过，任务完成" : "已退回返工");
+        await loadExceptions();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    }
+}
+
+async function retryExecution(item: ExceptionItem): Promise<void> {
+    try {
+        await retryAgentTask(item.id);
+        toast.success("已清除错误并重新排队");
+        await loadExceptions();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "重试失败");
+    }
+}
+
+function fmtRatio(value: number): string {
+    return value > 0 ? `${value.toFixed(2)}x` : "—";
+}
+
+function ratioTone(ratio: number): string {
+    if (ratio > 1.3) return "text-accent";
+    if (ratio > 0 && ratio < 0.7) return "text-amber-700";
+    return "text-ink";
 }
 
 function autonomyActionLabel(action: string): string {
@@ -770,6 +827,47 @@ onMounted(() => {
                                 <p class="mt-0.5 text-[10px] text-ink-faint">
                                     {{ fmtTime(item.occurred_at) }}<span v-if="item.level"> · {{ item.level }}</span>
                                 </p>
+                                <div v-if="section.key === 'decisions'" class="mt-1 flex items-center gap-1">
+                                    <button
+                                        class="btn-quiet !px-2 !py-0.5 text-[11px] !text-emerald-700"
+                                        type="button"
+                                        @click="decideException(item, '已批准')"
+                                    >
+                                        批准
+                                    </button>
+                                    <button
+                                        class="btn-quiet !px-2 !py-0.5 text-[11px] !text-accent"
+                                        type="button"
+                                        @click="decideException(item, '已拒绝')"
+                                    >
+                                        拒绝
+                                    </button>
+                                </div>
+                                <div v-else-if="section.key === 'reviews'" class="mt-1 flex items-center gap-1">
+                                    <button
+                                        class="btn-quiet !px-2 !py-0.5 text-[11px] !text-emerald-700"
+                                        type="button"
+                                        @click="confirmExceptionReview(item, '通过')"
+                                    >
+                                        通过
+                                    </button>
+                                    <button
+                                        class="btn-quiet !px-2 !py-0.5 text-[11px] !text-accent"
+                                        type="button"
+                                        @click="confirmExceptionReview(item, '返工')"
+                                    >
+                                        退回返工
+                                    </button>
+                                </div>
+                                <div v-else-if="section.key === 'executions'" class="mt-1">
+                                    <button
+                                        class="btn-quiet !px-2 !py-0.5 text-[11px]"
+                                        type="button"
+                                        @click="retryExecution(item)"
+                                    >
+                                        重新执行
+                                    </button>
+                                </div>
                             </li>
                             <li v-if="!section.items.length" class="px-4 py-6 text-center text-[11.5px] text-ink-faint">
                                 没有待处理项。
@@ -1001,6 +1099,71 @@ onMounted(() => {
                         <p class="text-[11px] text-ink-faint">回归用例通过率</p>
                         <p class="mt-1 font-display text-[24px] leading-none text-ink">{{ evalSummary?.eval_pass_rate ?? 0 }}%</p>
                         <p class="mt-1 text-[10.5px] text-ink-faint">{{ evalSummary?.eval_passed ?? 0 }} / {{ evalSummary?.eval_total ?? 0 }} 次执行</p>
+                    </div>
+                </div>
+
+                <div class="mt-5 flex flex-wrap items-center gap-2">
+                    <h3 class="font-display text-[15px] text-ink">效能洞察</h3>
+                    <span class="text-[11px] text-ink-faint">
+                        近 {{ insights?.window_days ?? 90 }} 天；估算偏差超过 ±30% 会进入自动校准
+                    </span>
+                </div>
+                <div class="mt-2 grid gap-3 lg:grid-cols-[1.15fr_0.85fr]">
+                    <div class="shell-card overflow-x-auto">
+                        <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
+                            <h3 class="font-display text-[14px] text-ink">任务类型估算</h3>
+                            <span class="text-[10.5px] text-ink-faint">实际 / 估算</span>
+                        </header>
+                        <table class="w-full min-w-[540px] text-[12px]">
+                            <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                                <tr>
+                                    <th class="px-4 py-2 font-medium">类型</th>
+                                    <th class="px-4 py-2 font-medium">完成</th>
+                                    <th class="px-4 py-2 font-medium">有工时</th>
+                                    <th class="px-4 py-2 font-medium">平均估算</th>
+                                    <th class="px-4 py-2 font-medium">平均实际</th>
+                                    <th class="px-4 py-2 font-medium">偏差</th>
+                                    <th class="px-4 py-2 font-medium">返工</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-line">
+                                <tr v-for="stat in insights?.task_types ?? []" :key="stat.code">
+                                    <td class="px-4 py-2 text-ink">
+                                        {{ stat.name }}
+                                        <span class="ml-1 font-mono text-[10px] text-ink-faint">{{ stat.code }}</span>
+                                    </td>
+                                    <td class="px-4 py-2 text-ink-soft">{{ stat.done }}</td>
+                                    <td class="px-4 py-2 text-ink-soft">{{ stat.samples }}</td>
+                                    <td class="px-4 py-2 text-ink-soft">{{ stat.avg_estimate || "—" }}</td>
+                                    <td class="px-4 py-2 text-ink-soft">{{ stat.avg_actual || "—" }}</td>
+                                    <td class="px-4 py-2" :class="ratioTone(stat.ratio)">{{ fmtRatio(stat.ratio) }}</td>
+                                    <td class="px-4 py-2 text-ink-soft">{{ stat.rework }}</td>
+                                </tr>
+                                <tr v-if="!(insights?.task_types.length)">
+                                    <td colspan="7" class="px-4 py-6 text-center text-[11.5px] text-ink-faint">
+                                        还没有完成的任务。
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="shell-card">
+                        <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
+                            <h3 class="font-display text-[14px] text-ink">成员负载</h3>
+                            <span class="text-[10.5px] text-ink-faint">在办任务</span>
+                        </header>
+                        <ul class="max-h-[300px] divide-y divide-line overflow-auto">
+                            <li v-for="member in insights?.member_loads ?? []" :key="member.user_id" class="flex items-center gap-2 px-4 py-2.5 text-[12px]">
+                                <span class="text-ink">{{ member.name }}</span>
+                                <span class="text-[10.5px] text-ink-faint">{{ member.job_type }}</span>
+                                <span class="ml-auto text-ink-soft">
+                                    {{ member.open_tasks }} 个在办<span v-if="member.overdue" class="text-accent"> · {{ member.overdue }} 逾期</span>
+                                </span>
+                            </li>
+                            <li v-if="!(insights?.member_loads.length)" class="px-4 py-6 text-center text-[11.5px] text-ink-faint">
+                                没有在办任务。
+                            </li>
+                        </ul>
                     </div>
                 </div>
 

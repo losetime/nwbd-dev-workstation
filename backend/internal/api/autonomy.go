@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -11,8 +12,11 @@ import (
 )
 
 var autonomyActions = map[string]string{
-	"weekly_report.create": "自动创建本周周报任务",
-	"task.mark_delayed":    "逾期任务标记为已延期",
+	"weekly_report.create":        "自动创建本周周报任务",
+	"task.mark_delayed":           "逾期任务标记为已延期",
+	"task.auto_assign":            "按能力与负载自动派单",
+	"task.auto_split":             "按模板自动拆子任务",
+	"template.calibrate_estimate": "按历史工时校准估算",
 }
 
 // GET /api/admin/autonomy 自治开关、项目开关与最近自动动作。
@@ -178,6 +182,55 @@ func (a *API) rollbackAutonomyAction(w http.ResponseWriter, r *http.Request) {
 		_ = a.store.AddTaskEvent(r.Context(), act.TargetID, "autonomy",
 			"已回滚自动创建的周报任务，任务已取消", user.ID, user.Name, "info", 0)
 		note = "取消自动创建的周报任务"
+	case "task.auto_assign":
+		var before struct {
+			OwnerID   string `json:"owner_id"`
+			OwnerName string `json:"owner_name"`
+			JobType   string `json:"job_type"`
+		}
+		_ = json.Unmarshal(act.Before, &before)
+		changed, err := a.store.ReassignTaskOwner(r.Context(), act.TargetID, before.OwnerID, before.JobType)
+		if err != nil {
+			writeError(w, http.StatusConflict, "ROLLBACK_FAILED", "恢复负责人失败："+err.Error(), nil)
+			return
+		}
+		if !changed {
+			writeError(w, http.StatusConflict, "ROLLBACK_FAILED", "任务不存在，无法恢复负责人", nil)
+			return
+		}
+		_ = a.store.AddTaskEvent(r.Context(), act.TargetID, "autonomy",
+			"已回滚自动派单，负责人恢复为 "+before.OwnerName, user.ID, user.Name, "info", 0)
+		note = "负责人恢复为「" + before.OwnerName + "」"
+	case "task.auto_split":
+		var after struct {
+			SubtaskIDs []string `json:"subtask_ids"`
+		}
+		_ = json.Unmarshal(act.After, &after)
+		deleted, kept, err := a.store.DeleteOpenSubtasks(r.Context(), act.TargetID, after.SubtaskIDs)
+		if err != nil {
+			writeError(w, http.StatusConflict, "ROLLBACK_FAILED", "删除子任务失败："+err.Error(), nil)
+			return
+		}
+		if deleted == 0 && kept == 0 {
+			writeError(w, http.StatusConflict, "ROLLBACK_FAILED", "子任务已被删除或不存在", nil)
+			return
+		}
+		note = "删除 " + itoa(deleted) + " 个未完成子任务"
+		if kept > 0 {
+			note += "，保留 " + itoa(kept) + " 个已完成子任务"
+		}
+		_ = a.store.AddTaskEvent(r.Context(), act.TargetID, "autonomy",
+			"已回滚自动拆任务："+note, user.ID, user.Name, "info", 0)
+	case "template.calibrate_estimate":
+		var before struct {
+			EstimateHours float64 `json:"estimate_hours"`
+		}
+		_ = json.Unmarshal(act.Before, &before)
+		if err := a.store.UpdateTemplateEstimate(r.Context(), act.TargetID, before.EstimateHours); err != nil {
+			writeError(w, http.StatusConflict, "ROLLBACK_FAILED", "恢复模板估算失败："+err.Error(), nil)
+			return
+		}
+		note = "模板估算恢复为 " + strconv.FormatFloat(before.EstimateHours, 'f', 1, 64) + "h"
 	default:
 		writeError(w, http.StatusConflict, "NOT_REVERSIBLE", "该动作暂不支持回滚", nil)
 		return
@@ -273,4 +326,73 @@ func exceptionViews(items []store.ExceptionRow) []map[string]any {
 		})
 	}
 	return out
+}
+
+// POST /api/admin/exceptions/tasks/{id}/retry 让平台执行失败的任务重新排队。
+func (a *API) retryAgentTask(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.requirePerm(w, r, "sysadmin")
+	if !ok {
+		return
+	}
+	task, err := a.store.GetBoardTask(r.Context(), r.PathValue("id"))
+	if err != nil || task == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
+		return
+	}
+	changed, err := a.store.ResetAgentTaskForRetry(r.Context(), task.ID)
+	if err != nil {
+		a.fail(w, "重试任务失败", err)
+		return
+	}
+	if !changed {
+		writeError(w, http.StatusConflict, "NOT_RETRYABLE",
+			"任务不是平台执行任务，或已完成 / 已取消 / 正在复核", nil)
+		return
+	}
+	_ = a.store.AddTaskEvent(r.Context(), task.ID, "autonomy",
+		"已清除执行错误，重新排队等待平台执行", user.ID, user.Name, "info", task.AttemptCount)
+	a.emitEvent(r, "task.execution_retry_requested", "task", task.ID, task.ProjectID, map[string]any{
+		"name": task.Name, "by": user.Name,
+	})
+	writeOK(w, map[string]any{"ok": true})
+}
+
+// GET /api/admin/insights 效能洞察：任务类型估算偏差与成员负载。
+func (a *API) getInsights(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
+		return
+	}
+	stats, err := a.store.ListTaskTypeStats(r.Context(), 90)
+	if err != nil {
+		a.fail(w, "读取任务类型统计失败", err)
+		return
+	}
+	loads, err := a.store.ListMemberLoads(r.Context(), 10)
+	if err != nil {
+		a.fail(w, "读取成员负载失败", err)
+		return
+	}
+	typeItems := make([]map[string]any, 0, len(stats))
+	for _, s := range stats {
+		typeItems = append(typeItems, map[string]any{
+			"code": s.Code, "name": s.Name, "done": s.Done, "samples": s.Samples,
+			"rework": s.Rework, "on_time": s.OnTime,
+			"avg_estimate": round1(s.AvgEstimate), "avg_actual": round1(s.AvgActual),
+			"ratio": round1(s.Ratio),
+		})
+	}
+	loadItems := make([]map[string]any, 0, len(loads))
+	for _, m := range loads {
+		loadItems = append(loadItems, map[string]any{
+			"user_id": m.UserID, "name": m.Name, "job_type": m.JobType,
+			"open_tasks": m.OpenTasks, "overdue": m.Overdue, "projects": m.Projects,
+		})
+	}
+	writeOK(w, map[string]any{
+		"window_days": 90, "task_types": typeItems, "member_loads": loadItems,
+	})
+}
+
+func round1(value float64) float64 {
+	return float64(int(value*10+0.5)) / 10
 }
