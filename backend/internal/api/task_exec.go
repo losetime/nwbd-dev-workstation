@@ -380,7 +380,28 @@ func (a *API) downloadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if art.FMFileID == "" {
-		writeError(w, http.StatusNotFound, "NOT_FOUND", "该产出没有归档文件", nil)
+		content, err := a.store.GetArtifactContent(r.Context(), art.ID)
+		if err != nil {
+			a.fail(w, "读取产出失败", err)
+			return
+		}
+		if content == nil {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "该产出没有文件", nil)
+			return
+		}
+		contentType := strings.TrimSpace(art.ContentType)
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Content-Disposition",
+			fmt.Sprintf("attachment; filename*=UTF-8''%s", url.PathEscape(art.Name)))
+		w.Header().Set("Content-Length", fmt.Sprintf("%d", len(content)))
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if _, err := w.Write(content); err != nil {
+			a.log.Warn("产出下载输出中断", "artifact", art.ID, "error", err)
+		}
 		return
 	}
 
@@ -587,12 +608,17 @@ func artifactsView(items []store.TaskArtifact) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for i := range items {
 		a := &items[i]
+		storage := "platform"
+		if a.FMFileID != "" {
+			storage = "filemanage"
+		}
 		out = append(out, map[string]any{
 			"id":            a.ID,
 			"name":          a.Name,
 			"folder":        a.Folder,
 			"size":          a.SizeBytes,
 			"content_type":  a.ContentType,
+			"storage":       storage,
 			"uploaded_by":   a.UploadedBy,
 			"uploader_name": a.UploaderName,
 			"attempt":       a.Attempt,

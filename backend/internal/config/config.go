@@ -65,6 +65,17 @@ type Config struct {
 	// 智能体 worker：事件消费与提议（M0 只记录，不改项目状态）
 	AgentEnabled         bool
 	AgentIntervalSeconds int
+
+	// 模型网关（OpenCode Go，OpenAI 兼容）
+	ModelBaseURL    string
+	ModelAPIKey     string
+	ModelAPIKeyFile string
+	ModelName       string
+	ModelTimeout    time.Duration
+
+	// 平台执行 runner：认领 agent 任务并执行
+	RunnerEnabled         bool
+	RunnerIntervalSeconds int
 }
 
 // Load 读取并校验配置。缺关键项时返回错误，让容器直接退出而不是带病运行。
@@ -111,6 +122,15 @@ func Load() (Config, error) {
 
 		AgentEnabled:         envBool("NWBD_WS_AGENT_ENABLED", false),
 		AgentIntervalSeconds: envInt("NWBD_WS_AGENT_INTERVAL_SECONDS", 5),
+
+		ModelBaseURL:    strings.TrimRight(env("NWBD_WS_MODEL_BASE", "https://opencode.ai/inference/go"), "/"),
+		ModelAPIKey:     env("NWBD_WS_MODEL_API_KEY", ""),
+		ModelAPIKeyFile: env("NWBD_WS_MODEL_API_KEY_FILE", ""),
+		ModelName:       env("NWBD_WS_MODEL_NAME", "deepseek-v4.1-flash"),
+		ModelTimeout:    time.Duration(envInt("NWBD_WS_MODEL_TIMEOUT_SECONDS", 120)) * time.Second,
+
+		RunnerEnabled:         envBool("NWBD_WS_RUNNER_ENABLED", false),
+		RunnerIntervalSeconds: envInt("NWBD_WS_RUNNER_INTERVAL_SECONDS", 5),
 	}
 
 	for _, origin := range strings.Split(env("NWBD_WS_CORS_ORIGINS", ""), ",") {
@@ -133,6 +153,36 @@ func (c Config) HasDingTalkCredentials() bool {
 // HasApprovalCredentials 判断审批专用应用是否可用。
 func (c Config) HasApprovalCredentials() bool {
 	return c.ApprovalClientID != "" && c.ApprovalClientSecret != ""
+}
+
+// ModelKey 返回模型 API Key：优先环境变量，其次密钥文件。
+// 密钥文件支持单行原始 Key，或 dotenv 形式的 NWBD_WS_MODEL_API_KEY=... / OPENCODE_GO_API_KEY=...
+func (c Config) ModelKey() string {
+	if key := strings.TrimSpace(c.ModelAPIKey); key != "" {
+		return key
+	}
+	if strings.TrimSpace(c.ModelAPIKeyFile) == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(c.ModelAPIKeyFile)
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimPrefix(strings.TrimSpace(line), "\ufeff")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if idx := strings.Index(line, "="); idx >= 0 {
+			name := strings.TrimSpace(line[:idx])
+			if name != "NWBD_WS_MODEL_API_KEY" && name != "OPENCODE_GO_API_KEY" {
+				continue
+			}
+			return strings.Trim(strings.TrimSpace(line[idx+1:]), `"'`)
+		}
+		return strings.Trim(line, `"'`)
+	}
+	return ""
 }
 
 func env(key, fallback string) string {

@@ -16,7 +16,8 @@ RUN go mod download
 COPY . .
 RUN go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
     && go build -trimpath -ldflags="-s -w" -o /out/consumer ./cmd/consumer \
-    && go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker
+    && go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker \
+    && go build -trimpath -ldflags="-s -w" -o /out/runner ./cmd/runner
 
 # ---------- 运行阶段 ----------
 FROM alpine:3.21
@@ -31,6 +32,7 @@ WORKDIR /app
 COPY --from=build /out/api /usr/local/bin/api
 COPY --from=build /out/consumer /usr/local/bin/consumer
 COPY --from=build /out/worker /usr/local/bin/worker
+COPY --from=build /out/runner /usr/local/bin/runner
 COPY entrypoint.sh /app/
 
 RUN chmod +x /app/entrypoint.sh

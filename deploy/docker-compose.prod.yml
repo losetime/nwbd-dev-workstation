@@ -79,6 +79,31 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  runner:
+    image: nwbd-dev-workstation-api:latest
+    container_name: nwbd-ws-runner
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/runner"]
+    healthcheck:
+      disable: true
+    env_file:
+      - .env.server
+    environment:
+      NWBD_WS_ENVIRONMENT: production
+      NWBD_WS_RUNNER_ENABLED: ${RUNNER_ENABLED:-true}
+      NWBD_WS_RUNNER_INTERVAL_SECONDS: ${RUNNER_INTERVAL_SECONDS:-5}
+    depends_on:
+      api:
+        condition: service_started
+    networks:
+      - nwbd-dev-workstation-net
+      - nova-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   web:
     image: nwbd-dev-workstation-web:latest
     container_name: nwbd-ws-web

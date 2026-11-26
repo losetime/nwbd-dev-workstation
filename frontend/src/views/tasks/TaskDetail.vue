@@ -758,7 +758,7 @@ onUnmounted(() => {
                                     <a class="btn-ghost !py-0.5 text-[11px]" :href="artifactURL(task.id, a.id)" target="_blank" rel="noopener">下载</a>
                                 </div>
                                 <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-ink-faint">
-                                    <span>归档到：{{ a.folder || "未归档" }}</span>
+                                    <span>{{ a.storage === "platform" ? "平台存储" : `归档到：${a.folder || "未归档"}` }}</span>
                                     <span v-if="a.uploader_name">· {{ a.uploader_name }}</span>
                                     <span>· {{ a.attempt > 0 ? `第 ${a.attempt} 次执行` : "任务建立" }}</span>
                                     <span>· {{ fmtTime(a.created_at) }}</span>

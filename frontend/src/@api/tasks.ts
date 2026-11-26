@@ -112,6 +112,8 @@ export interface TaskArtifact {
     name: string;
     /** 归档到文件管理的目录。 */
     folder: string;
+    /** filemanage = 文件管理，platform = 平台存储。 */
+    storage?: string;
     size: number;
     content_type: string;
     uploaded_by: string;

@@ -724,6 +724,8 @@ type TaskInput struct {
 	ApprovalStatus      string
 	// 由哪条智能体提议生成（幂等）
 	DecisionID string
+	// 平台执行者（智能体 actor）；负责人仍是人
+	ExecutorActorID string
 }
 
 // CreateTask 下发任务。
@@ -748,15 +750,16 @@ func (s *Store) CreateTask(ctx context.Context, projectID string, in TaskInput) 
 		INSERT INTO task (id, project_id, stage, name, description, acceptance, priority, tags,
 			owner_id, job_type, plan_start, plan_due, status, estimate_hours, created_by,
 			task_type, task_type_code, archive_folder, archive_target, recommended_platform, recommended_model,
-			approval_instance_id, approval_status, decision_id)
+			approval_instance_id, approval_status, decision_id, executor_actor_id)
 		VALUES ($1, $2, NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8,
 			$9, NULLIF($10, ''), $11, $12, '未开始', $13, NULLIF($14, ''),
 			COALESCE(NULLIF($15, ''), '普通任务'), NULLIF($16, ''), NULLIF($17, ''), COALESCE(NULLIF($18, ''), 'project'),
-			COALESCE(NULLIF($19, ''), ''), COALESCE(NULLIF($20, ''), ''), NULLIF($21, ''), NULLIF($22, ''), NULLIF($23, ''))`,
+			COALESCE(NULLIF($19, ''), ''), COALESCE(NULLIF($20, ''), ''), NULLIF($21, ''), NULLIF($22, ''), NULLIF($23, ''), NULLIF($24, ''))`,
 		id, projectID, in.Stage, in.Name, in.Description, in.Acceptance, in.Priority, in.Tags,
 		in.OwnerID, in.JobType, in.PlanStart, in.PlanDue,
 		in.EstimateHours, in.CreatedBy, in.TaskType, in.TaskTypeCode, in.ArchiveFolder, in.ArchiveTarget,
-		in.RecommendedPlatform, in.RecommendedModel, in.ApprovalInstanceID, in.ApprovalStatus, in.DecisionID); err != nil {
+		in.RecommendedPlatform, in.RecommendedModel, in.ApprovalInstanceID, in.ApprovalStatus,
+		in.DecisionID, in.ExecutorActorID); err != nil {
 		return "", err
 	}
 	for i, sk := range in.Skills {

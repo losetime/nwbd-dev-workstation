@@ -22,7 +22,8 @@
 nwbd-dev-workstation/
 ├─ backend/                  Go 1.24（标准库 HTTP + pgx）
 │  ├─ cmd/api/main.go        配置 → 迁移 → 登录 / 同步 → HTTP
-│  ├─ cmd/worker/main.go     智能体事件消费者（M0 只提议，不改项目状态）
+│  ├─ cmd/worker/main.go     智能体事件消费者与提议执行
+│  ├─ cmd/runner/main.go     平台执行器：认领 agent 任务、调模型、产出、完成
 │  └─ internal/
 │     ├─ domain/             业务枚举、阶段模板、职位→岗位映射、权限默认值
 │     ├─ metrics/            全部计算口径（含单测）
@@ -31,6 +32,7 @@ nwbd-dev-workstation/
 │     ├─ dingtalk/           access_token、扫码换用户、部门与成员
 │     ├─ store/              pgx 手写 SQL
 │     ├─ filemanage/         文件管理内部接口（任务产出归档）
+│     ├─ model/              模型网关（OpenCode Go，OpenAI 兼容）
 │     ├─ plandoc/            项目策划任务书 docx 解析（含单测）
 │     ├─ db/                 连接池 + 内嵌迁移
 │     └─ api/                路由、鉴权、项目与人员接口
@@ -102,26 +104,41 @@ docker compose -f docker-compose.prod.yml up -d
 - 钉钉审批事件流只能有一个消费者：本地与线上不能同时启动 consumer；
 - 换域名时只改 Caddyfile 与 `PUBLIC_BASE_URL` / `LOGIN_REDIRECT`，不用重新构建镜像。
 
-## 2.2 智能体底座（M0 + M1）
+## 2.2 智能体（M0 + M1 + M2）
 
-平台内置智能体的地基与第一条执行链路。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后真正开启阶段、生成任务：
+平台内置智能体的地基、流程执行与第一个平台执行者。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后开启阶段、生成任务，M2 让平台自己执行任务：
 
 - **actor**：人 / 智能体 / 系统统一身份；人的 ID 与 `app_user` 保持一致，内置三个智能体（流程管家、周报执行者、复核者）。
 - **playbook**：项目类型 → 阶段 → 门禁策略 → 任务模板，版本化；任务模板已覆盖合同实施、自研、售前的主要阶段。
-- **domain_event**：关键动作写 append-only 事件（项目创建/状态、任务创建/状态/完成、产出上传、里程碑、工时、审批、提议批准/执行）。
+- **domain_event**：关键动作写 append-only 事件（项目创建/状态、任务创建/状态/完成、产出上传、里程碑、工时、审批、提议批准/执行、平台执行）。
 - **decision**：智能体的提议与决定；批准后由 worker 执行，失败会记录原因。
 - **worker**：独立容器消费事件，不碰钉钉；认领租约 + `event_consumer` 保证同一事件只处理一次，同一提议生成的任务由 `(decision_id, name)` 唯一约束兜底。
+- **runner**：独立容器认领 `executor_actor_id` 指定的任务，调用 OpenCode Go 生成产出，写 `run` 记录；负责人仍是人，执行者记录为智能体。
+- **平台产出**：没有合同实例的项目也能保存产出（`task_artifact_blob`），下载走平台；有合同的项目后续再补归档到文件管理。
 
 配置：
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `NWBD_WS_AGENT_ENABLED` | `false` | worker 总开关；本地 compose 默认 `true` |
-| `NWBD_WS_AGENT_INTERVAL_SECONDS` | `5` | 轮询间隔 |
+| `NWBD_WS_AGENT_INTERVAL_SECONDS` | `5` | worker 轮询间隔 |
+| `NWBD_WS_RUNNER_ENABLED` | `false` | runner 总开关；本地 compose 默认 `true` |
+| `NWBD_WS_RUNNER_INTERVAL_SECONDS` | `5` | runner 轮询间隔 |
+| `NWBD_WS_MODEL_BASE` | `https://opencode.ai/inference/go` | 模型网关地址 |
+| `NWBD_WS_MODEL_NAME` | `deepseek-v4.1-flash` | 模型名 |
+| `NWBD_WS_MODEL_API_KEY` | 空 | 模型 API Key；优先于文件 |
+| `NWBD_WS_MODEL_API_KEY_FILE` | 空 | 密钥文件；本地 compose 挂载 `~/.config/nwbd-dev-workstation/model.env` |
+
+本地 `deploy/.env` 里的 `MODEL_ENV_FILE` 指向用户目录的密钥文件；生产把 `NWBD_WS_MODEL_API_KEY` 放 `.env.server`（或同样挂载密钥文件），不要写进仓库。
 
 页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议）。
 
-演示链路：项目策划任务完成 → `task.completed` → worker 生成提议（附需求分析的任务草案）→ 人批准 → worker 把「需求分析」里程碑置为进行中，并按 playbook 模板生成任务，默认派给项目在任项目经理；重复执行不会重复建任务。高风险动作仍需人确认。
+演示链路：
+
+1. 项目策划任务完成 → `task.completed` → worker 生成提议（附需求分析的任务草案）→ 人批准 → worker 把「需求分析」里程碑置为进行中，并按 playbook 模板生成任务，默认派给项目在任项目经理；重复执行不会重复建任务。
+2. 项目详情点「生成周报」→ 创建「项目周报」任务（类型 TT34，负责人项目经理，执行者周报执行者）→ runner 汇总项目、里程碑、任务、风险、工时和上周周报 → 调用模型生成 Markdown 周报 → 产出存平台、任务完成，执行记录写入 `run`。
+
+高风险动作仍需人确认；自动通过留给门禁引擎（M3）。
 
 ## 3. 关键配置
 
@@ -210,6 +227,7 @@ http://127.0.0.1:8090/login
 | POST | `/api/projects/{id}/milestones/plan` | 批量填节点计划 |
 | PATCH | `/api/projects/{id}/milestones/{milestoneID}` | 单条里程碑 |
 | POST | `/api/projects/{id}/tasks` | 下发任务 |
+| POST | `/api/projects/{id}/weekly-report` | 生成本周周报任务（平台执行者） |
 | PATCH | `/api/tasks/{id}/status` | 任务状态流转 |
 | GET | `/api/projects/{id}/candidates` | 可加入的候选人 |
 | GET | `/api/my/tasks` | 我的任务看板（统计 / 筛选 / 搜索） |
