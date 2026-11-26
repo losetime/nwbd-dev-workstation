@@ -1,6 +1,7 @@
 /** 项目接口封装。 */
 
 import { query, request } from "@/@api/http";
+import type { DecisionItem } from "@/@api/agents";
 
 export interface Project {
     id: string;
@@ -109,6 +110,7 @@ export interface ProjectDetail {
     risks: Risk[];
     plan: ProjectPlanInfo;
     gates: GateInfo[];
+    pending_decisions: DecisionItem[];
     can_manage: boolean;
 }
 
@@ -166,6 +168,18 @@ export function projectPlanURL(id: string): string {
 /** 生成本周项目周报任务，交给平台执行者。 */
 export function createWeeklyReport(id: string): Promise<{ id: string; existed?: boolean }> {
     return request(`/api/projects/${id}/weekly-report`, { method: "POST", body: JSON.stringify({}) });
+}
+
+/** 项目经理 / 部门经理确认阶段推进提议。 */
+export function decideProjectDecision(
+    projectId: string,
+    decisionId: string,
+    status: "已批准" | "已拒绝",
+): Promise<{ ok: boolean }> {
+    return request(`/api/projects/${projectId}/decisions/${decisionId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+    });
 }
 
 export interface CreateProjectPayload {

@@ -189,6 +189,14 @@ func decisionView(d store.Decision) map[string]any {
 	}
 }
 
+func decisionViews(items []store.Decision) []map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		out = append(out, decisionView(item))
+	}
+	return out
+}
+
 // rawJSON 把数据库里的 jsonb 原样带回前端；不合法时给空对象。
 func rawJSON(raw []byte) json.RawMessage {
 	if len(raw) == 0 || !json.Valid(raw) {

@@ -215,6 +215,26 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, p
 	if !passed {
 		log.Info("阶段门禁未通过", "project", projectID, "stage", stage,
 			"missing", len(missing), "pending", len(pending), "no_delivery", len(noDelivery), "pending_review", len(pendingReview))
+		deriveAndEmit(ctx, st, log, projectID)
+		return nil
+	}
+
+	// 最后一个阶段：门禁通过即完成当前里程碑，项目状态派生为已结束
+	if nextStage == "" {
+		for _, m := range milestones {
+			if m.Stage == stage && m.Status != "已完成" {
+				done := "已完成"
+				actual := time.Now()
+				if err := st.UpdateMilestone(ctx, projectID, m.ID,
+					store.MilestoneUpdate{Status: &done, ActualDone: &actual}); err != nil {
+					return err
+				}
+			}
+		}
+		emit(ctx, st, log, "agent", "", "stage.completed", "project", projectID, projectID, map[string]any{
+			"stage": stage, "gate_id": gateID,
+		})
+		deriveAndEmit(ctx, st, log, projectID)
 		return nil
 	}
 
@@ -245,7 +265,7 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, p
 	proposal, _ := json.Marshal(map[string]any{
 		"stage": nextStage, "project_id": project.ID, "project_name": project.Name, "tasks": drafts,
 	})
-	inserted, err := st.CreateDecision(ctx, store.DecisionInput{
+	decisionID, inserted, err := st.CreateDecision(ctx, store.DecisionInput{
 		AgentID:        agent.ID,
 		EventID:        eventID,
 		ProjectID:      project.ID,
@@ -262,10 +282,56 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, p
 	if err != nil {
 		return err
 	}
-	if inserted {
-		log.Info("阶段门禁通过，已生成提议", "project", project.ID, "stage", stage, "next", nextStage, "risk", risk)
+	if !inserted {
+		deriveAndEmit(ctx, st, log, projectID)
+		return nil
 	}
+	log.Info("阶段门禁通过，已生成提议", "project", project.ID, "stage", stage, "next", nextStage, "risk", risk)
+
+	if risk != "L1" {
+		deriveAndEmit(ctx, st, log, projectID)
+		return nil
+	}
+
+	// L1：策略自动批准并执行，不等人工
+	if err := st.AutoApproveDecision(ctx, decisionID, "system"); err != nil {
+		return err
+	}
+	d, err := st.GetDecision(ctx, decisionID)
+	if err != nil {
+		return err
+	}
+	if d == nil {
+		return nil
+	}
+	if err := executeStageStart(ctx, st, log, d); err != nil {
+		var ve decisionError
+		if errors.As(err, &ve) {
+			return failDecision(ctx, st, log, d, ve.msg)
+		}
+		return err
+	}
+	emit(ctx, st, log, "agent", d.AgentID, "decision.auto_approved", "decision", decisionID, projectID, map[string]any{
+		"decision_id": decisionID, "risk_level": risk, "action": d.Action, "target_id": d.TargetID,
+	})
+	log.Info("L1 门禁自动推进", "project", project.ID, "stage", stage, "next", nextStage, "decision", decisionID)
 	return nil
+}
+
+// deriveAndEmit 派生项目状态；变化时写事件。
+func deriveAndEmit(ctx context.Context, st *store.Store, log *slog.Logger, projectID string) {
+	status, changed, err := st.DeriveProjectStatus(ctx, projectID)
+	if err != nil {
+		log.Warn("派生项目状态失败", "project", projectID, "error", err)
+		return
+	}
+	if !changed {
+		return
+	}
+	emit(ctx, st, log, "agent", "", "project.status_changed", "project", projectID, projectID, map[string]any{
+		"to": status, "automatic": true,
+	})
+	log.Info("项目状态自动更新", "project", projectID, "status", status)
 }
 
 // gateRiskLevel 按 playbook 门禁策略给「开启下一阶段」定级。
@@ -420,6 +486,10 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		due = *target.PlanDue
 	}
 	created := 0
+	createdBy := d.DecidedBy
+	if createdBy == "" || createdBy == "system" {
+		createdBy = ownerID // L1 自动批准没有人类批准人，记在项目经理名下
+	}
 	for _, tpl := range templates {
 		tt, err := st.GetTaskType(ctx, tpl.TaskTypeCode)
 		if err != nil {
@@ -432,7 +502,7 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		id, err := st.CreateTask(ctx, project.ID, store.TaskInput{
 			Name: tpl.Name, Stage: stage, OwnerID: ownerID, JobType: ownerJobType,
 			PlanStart: &start, PlanDue: &due, EstimateHours: tpl.EstimateHours,
-			CreatedBy: d.DecidedBy, TaskType: tt.Name, TaskTypeCode: tt.Code,
+			CreatedBy: createdBy, TaskType: tt.Name, TaskTypeCode: tt.Code,
 			ArchiveFolder: tt.ArchiveFolder, ArchiveTarget: tt.ArchiveTarget,
 			RecommendedPlatform: tt.RecommendedPlatform, RecommendedModel: tt.RecommendedModel,
 			DecisionID: d.ID,
@@ -463,6 +533,7 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		"action": d.Action, "stage": stage, "tasks": created,
 	})
 	log.Info("已执行提议", "project", project.ID, "stage", stage, "tasks", created, "decision", d.ID)
+	deriveAndEmit(ctx, st, log, project.ID)
 	return nil
 }
 

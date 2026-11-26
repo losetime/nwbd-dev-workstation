@@ -202,17 +202,23 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取阶段门禁失败", err)
 		return
 	}
+	pendingDecisions, err := a.store.ListProjectDecisions(r.Context(), id, "提议", 10)
+	if err != nil {
+		a.fail(w, "读取待确认提议失败", err)
+		return
+	}
 
 	canManage, _ := a.store.IsProjectManager(r.Context(), id, user.ID)
 	writeOK(w, map[string]any{
-		"project":    projectView(project),
-		"milestones": milestoneViews(milestones),
-		"tasks":      taskViews(tasks),
-		"members":    memberViews(members),
-		"risks":      riskViews(risks),
-		"plan":       planView(plan, planTask),
-		"gates":      gateViews(gates),
-		"can_manage": isBoss(user) || canManage,
+		"project":           projectView(project),
+		"milestones":        milestoneViews(milestones),
+		"tasks":             taskViews(tasks),
+		"members":           memberViews(members),
+		"risks":             riskViews(risks),
+		"plan":              planView(plan, planTask),
+		"gates":             gateViews(gates),
+		"pending_decisions": decisionViews(pendingDecisions),
+		"can_manage":        isBoss(user) || canManage,
 	})
 }
 

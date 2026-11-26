@@ -8,6 +8,7 @@ import {
     createRisk,
     createTask,
     createWeeklyReport,
+    decideProjectDecision,
     deleteProject,
     getProject,
     listCandidates,
@@ -27,6 +28,7 @@ import {
     type Risk,
 } from "@/@api/projects";
 import { listManagers, type ManagerOption } from "@/@api/users";
+import type { DecisionItem } from "@/@api/agents";
 import { listSkills, listTaskTypes, type SkillItem, type TaskTypeOption } from "@/@api/tasks";
 import { listContractApprovals, type ContractApproval } from "@/@api/approvals";
 import { listProjectChanges, type ChangeRecord } from "@/@api/changes";
@@ -55,6 +57,7 @@ const detail = ref<ProjectDetail | null>(null);
 const modal = ref("");
 const saving = ref(false);
 const weeklyLoading = ref(false);
+const deciding = ref("");
 const modalError = ref("");
 
 const project = computed(() => detail.value?.project ?? null);
@@ -102,6 +105,50 @@ async function generateWeeklyReport(): Promise<void> {
         toast.error(err instanceof Error ? err.message : "生成周报失败");
     } finally {
         weeklyLoading.value = false;
+    }
+}
+
+interface DecisionDraft {
+    name: string;
+    task_type_code?: string;
+    estimate_hours?: number;
+}
+
+function decisionDrafts(d: DecisionItem): DecisionDraft[] {
+    const raw = d.payload?.tasks;
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .filter((t): t is DecisionDraft => !!t && typeof t === "object" && typeof (t as DecisionDraft).name === "string")
+        .slice(0, 12);
+}
+
+function decisionRiskTone(level: string): string {
+    if (level === "L1") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+    if (level === "L2") return "border-amber-500/40 bg-amber-50 text-amber-700";
+    return "border-accent/40 bg-accent-soft text-accent";
+}
+
+/** 当前用户能否确认这条提议（L3 只有部门经理）。 */
+function canDecideDecision(d: DecisionItem): boolean {
+    if (!canManage.value) return false;
+    if (d.risk_level === "L3") return isBoss.value;
+    return true;
+}
+
+async function decideStage(d: DecisionItem, status: "已批准" | "已拒绝"): Promise<void> {
+    if (deciding.value) return;
+    deciding.value = d.id;
+    try {
+        await decideProjectDecision(projectId.value, d.id, status);
+        toast.success(status === "已批准" ? "已批准，后台执行中" : "已拒绝");
+        await load();
+        if (status === "已批准") {
+            setTimeout(() => void load(), 3000);
+        }
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    } finally {
+        deciding.value = "";
     }
 }
 
@@ -682,6 +729,58 @@ onMounted(load);
                     </button>
                 </div>
             </header>
+
+            <!-- 阶段推进待确认（L2 项目经理 / L3 部门经理） -->
+            <section v-if="detail.pending_decisions.length" class="mt-4 shell-card border-amber-500/30">
+                <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
+                    <h3 class="font-display text-[15px] text-ink">阶段推进待确认</h3>
+                    <span class="text-[10.5px] text-ink-faint">{{ detail.pending_decisions.length }} 项</span>
+                </header>
+                <ul class="divide-y divide-line">
+                    <li v-for="d in detail.pending_decisions" :key="d.id" class="px-5 py-4">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-[13px] text-ink">{{ d.title }}</span>
+                            <span class="border px-1.5 py-0.5 text-[10.5px]" :class="decisionRiskTone(d.risk_level)">
+                                {{ d.risk_level }}
+                            </span>
+                            <span class="ml-auto text-[10.5px] text-ink-faint">{{ d.agent_name }}</span>
+                        </div>
+                        <p class="mt-1 text-[11.5px] leading-relaxed text-ink-soft">{{ d.reason }}</p>
+                        <ul v-if="decisionDrafts(d).length" class="mt-2 flex flex-wrap gap-1.5">
+                            <li
+                                v-for="task in decisionDrafts(d)"
+                                :key="task.name"
+                                class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft"
+                            >
+                                {{ task.name }}<template v-if="task.estimate_hours"> · {{ task.estimate_hours }}h</template>
+                            </li>
+                        </ul>
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                            <template v-if="canDecideDecision(d)">
+                                <button
+                                    class="btn-solid !py-1.5 text-[12px]"
+                                    type="button"
+                                    :disabled="deciding === d.id"
+                                    @click="decideStage(d, '已批准')"
+                                >
+                                    批准并执行
+                                </button>
+                                <button
+                                    class="btn-quiet !py-1.5 text-[12px]"
+                                    type="button"
+                                    :disabled="deciding === d.id"
+                                    @click="decideStage(d, '已拒绝')"
+                                >
+                                    拒绝
+                                </button>
+                            </template>
+                            <span v-else class="text-[11px] text-ink-faint">
+                                {{ d.risk_level === "L3" ? "等待部门经理确认" : "等待项目经理确认" }}
+                            </span>
+                        </div>
+                    </li>
+                </ul>
+            </section>
 
             <!-- ① 阶段与里程碑 -->
             <section class="mt-4 shell-card">

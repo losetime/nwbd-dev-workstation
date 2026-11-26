@@ -46,8 +46,8 @@ type DecisionInput struct {
 	IdempotencyKey string
 }
 
-// CreateDecision 写入一条提议；幂等键重复时忽略。返回是否新插入。
-func (s *Store) CreateDecision(ctx context.Context, in DecisionInput) (bool, error) {
+// CreateDecision 写入一条提议；幂等键重复时返回已存在的 ID。返回 (id, 是否新插入, error)。
+func (s *Store) CreateDecision(ctx context.Context, in DecisionInput) (string, bool, error) {
 	if in.RiskLevel == "" {
 		in.RiskLevel = "L1"
 	}
@@ -59,17 +59,26 @@ func (s *Store) CreateDecision(ctx context.Context, in DecisionInput) (bool, err
 	if len(payload) == 0 {
 		payload = []byte("{}")
 	}
+	id := NewID()
 	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO decision (id, agent_id, event_id, project_id, action, target_type, target_id,
 			title, reason, evidence, payload, risk_level, idempotency_key)
 		VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13)
 		ON CONFLICT (idempotency_key) DO NOTHING`,
-		NewID(), in.AgentID, in.EventID, in.ProjectID, in.Action, in.TargetType, in.TargetID,
+		id, in.AgentID, in.EventID, in.ProjectID, in.Action, in.TargetType, in.TargetID,
 		in.Title, in.Reason, string(evidence), string(payload), in.RiskLevel, in.IdempotencyKey)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	if tag.RowsAffected() > 0 {
+		return id, true, nil
+	}
+	var existing string
+	if err := s.pool.QueryRow(ctx, `
+		SELECT id FROM decision WHERE idempotency_key = $1`, in.IdempotencyKey).Scan(&existing); err != nil {
+		return "", false, err
+	}
+	return existing, false, nil
 }
 
 const decisionColumns = `d.id, d.agent_id, COALESCE(a.name, ''), COALESCE(d.event_id, ''),
@@ -160,4 +169,46 @@ func (s *Store) MarkDecisionFailed(ctx context.Context, id, message string) erro
 		UPDATE decision SET status = '失败', error = $2
 		WHERE id = $1`, id, truncateText(message, 500))
 	return err
+}
+
+// AutoApproveDecision 策略自动批准（L1）。
+func (s *Store) AutoApproveDecision(ctx context.Context, id, decidedBy string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE decision SET status = '已批准', decided_by = NULLIF($2, ''), decided_at = now()
+		WHERE id = $1 AND status = '提议'`, id, decidedBy)
+	return err
+}
+
+// ListProjectDecisions 项目下的提议（空状态 = 全部）。
+func (s *Store) ListProjectDecisions(ctx context.Context, projectID, status string, limit int) ([]Decision, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	sql := `SELECT ` + decisionColumns + `
+		FROM decision d
+		LEFT JOIN actor a ON a.id = d.agent_id
+		LEFT JOIN project p ON p.id = d.project_id
+		WHERE d.project_id = $1`
+	args := []any{projectID, limit}
+	if status != "" {
+		sql += ` AND d.status = $3`
+		args = append(args, status)
+	}
+	sql += ` ORDER BY d.proposed_at DESC LIMIT $2`
+
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]Decision, 0, limit)
+	for rows.Next() {
+		d, err := scanDecision(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *d)
+	}
+	return out, rows.Err()
 }
