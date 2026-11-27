@@ -24,6 +24,8 @@ import (
 	"nwbd-dev-workstation/internal/filemanage"
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/plandoc"
+	"nwbd-dev-workstation/internal/sandbox"
+	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -71,12 +73,25 @@ func main() {
 	}
 
 	fm := filemanage.New(cfg.FileManageBase, cfg.FileManageToken, cfg.FileManageTimeout, log)
+	skillClient := skills.NewClient(cfg.SkillsBase, cfg.SkillsToken, cfg.SkillsTimeout)
+	sandboxRunner := sandbox.NewRunner(sandbox.Config{
+		Enabled:   cfg.SandboxEnabled,
+		Image:     cfg.SandboxImage,
+		WorkRoot:  cfg.SandboxWorkDir,
+		Network:   cfg.SandboxNetwork,
+		Memory:    cfg.SandboxMemory,
+		CPUs:      cfg.SandboxCPUs,
+		Timeout:   cfg.SandboxTimeout,
+		ExtraHost: cfg.SandboxExtraHost,
+	})
+	deps := &skillDeps{cfg: cfg, skills: skillClient, sandbox: sandboxRunner, fm: fm}
 	interval := time.Duration(cfg.RunnerIntervalSeconds) * time.Second
 	if interval < time.Second {
 		interval = 5 * time.Second
 	}
 	log.Info("平台执行 runner 已启动", "executors", len(executors), "interval", interval,
-		"file_manage", fm.Enabled())
+		"file_manage", fm.Enabled(), "skills", cfg.SkillsBase,
+		"sandbox", cfg.SandboxEnabled, "sandbox_image", cfg.SandboxImage)
 
 	var wg sync.WaitGroup
 	for i := range executors {
@@ -84,7 +99,7 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			executorLoop(ctx, st, cfg, log, fm, agent, reviewer, interval)
+			executorLoop(ctx, st, cfg, log, fm, deps, agent, reviewer, interval)
 		}()
 	}
 
@@ -95,7 +110,7 @@ func main() {
 			if task, err := st.ClaimReviewTask(ctx, reviewer.ID); err != nil {
 				log.Error("认领复核任务失败", "error", err)
 			} else if task != nil {
-				reviewTask(ctx, st, cfg, log, fm, reviewer, task)
+				reviewTask(ctx, st, cfg, log, fm, deps, reviewer, task)
 				continue
 			}
 		}
@@ -118,13 +133,12 @@ func main() {
 
 func executorLoop(
 	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger,
-	fm *filemanage.Client, agent store.Actor, reviewer *store.Actor, interval time.Duration,
+	fm *filemanage.Client, deps *skillDeps, agent store.Actor, reviewer *store.Actor, interval time.Duration,
 ) {
 	modelName := agent.ModelName
 	if strings.TrimSpace(modelName) == "" {
 		modelName = cfg.ModelName
 	}
-	client := model.New(cfg.ModelBaseURL, cfg.ModelKey(), modelName, cfg.ModelTimeout, cfg.ModelTLS12)
 	concurrency := agent.Concurrency
 	if concurrency < 1 {
 		concurrency = 1
@@ -148,23 +162,41 @@ func executorLoop(
 		if task, err := st.ClaimPublishTask(ctx, agent.ID); err != nil {
 			log.Error("认领发布任务失败", "agent", agent.Name, "error", err)
 		} else if task != nil {
-			publishPlanTask(ctx, st, cfg, log, fm, agent, task)
+			publishTask(ctx, st, deps, log, agent, task)
 			continue
 		}
 
-		if task, err := st.ClaimAgentTask(ctx, agent.ID); err != nil {
-			log.Error("认领任务失败", "agent", agent.Name, "error", err)
-		} else if task != nil {
+		// 先拿到空闲槽位再认领，避免把任务领回来排队。
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			return
+		default:
 			select {
-			case sem <- struct{}{}:
-				executor := agent
-				go func(task *store.BoardTask) {
-					defer func() { <-sem }()
-					runTask(ctx, st, log, client, &executor, reviewer, task)
-				}(task)
 			case <-ctx.Done():
 				return
+			case <-ticker.C:
 			}
+			continue
+		}
+
+		task, err := st.ClaimAgentTask(ctx, agent.ID, cfg.SandboxTimeout+15*time.Minute)
+		if err != nil {
+			<-sem
+			log.Error("认领任务失败", "agent", agent.Name, "error", err)
+		} else if task == nil {
+			<-sem
+		} else {
+			// 每次认领重新读执行者配置，改名和换模型立即生效。
+			executor := agent
+			if fresh, err := st.AgentByID(ctx, agent.ID); err == nil && fresh != nil {
+				executor = *fresh
+			}
+			client := model.New(cfg.ModelBaseURL, cfg.ModelKey(), modelNameFor(executor, cfg), cfg.ModelTimeout, cfg.ModelTLS12)
+			go func(task *store.BoardTask, executor store.Actor) {
+				defer func() { <-sem }()
+				runTask(ctx, st, log, client, deps, &executor, reviewer, task)
+			}(task, executor)
 			continue
 		}
 
@@ -176,158 +208,24 @@ func executorLoop(
 	}
 }
 
-func runTask(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, agent, reviewer *store.Actor, task *store.BoardTask) {
-	// 技能任务：先检查输入；没有输入区就让任务转「待补充」。
+func modelNameFor(agent store.Actor, cfg config.Config) string {
+	if name := strings.TrimSpace(agent.ModelName); name != "" {
+		return name
+	}
+	return cfg.ModelName
+}
+
+func runTask(
+	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
+	deps *skillDeps, agent, reviewer *store.Actor, task *store.BoardTask,
+) {
+	// 绑了技能就走沙箱；没绑就按任务名称/描述让模型做，产出 Markdown。
 	if len(task.Skills) > 0 {
-		requests, err := st.ListSkillInputRequests(ctx, task.ID)
-		if err != nil {
-			log.Warn("读取技能输入失败", "task", task.ID, "error", err)
-		} else if len(requests) == 0 {
-			if _, err := st.CreateSkillInputRequest(ctx, task.ID,
-				"该任务由技能执行，请补充输入文件（内容文档、模板等）后点「保存并继续执行」。"); err != nil {
-				log.Warn("创建技能输入请求失败", "task", task.ID, "error", err)
-			} else {
-				_ = st.AddTaskEvent(ctx, task.ID, "input", "技能需要输入，已转待补充", "", "平台", "warn", task.AttemptCount)
-				emit(ctx, st, log, "system", "", "task.needs_input", "task", task.ID, task.ProjectID, map[string]any{
-					"name": task.Name, "skills": len(task.Skills),
-				})
-				managers, _ := st.ProjectManagerIDs(ctx, task.ProjectID)
-				recipients := append([]string{task.OwnerID}, managers...)
-				notifyUsers(ctx, st, log, recipients, "skill_input",
-					"任务待补充技能输入："+task.Name,
-					"请上传技能需要的输入文件后继续执行。", "/tasks/"+task.ID, "skill_input:"+task.ID+":"+strconv.Itoa(len(requests)))
-				log.Info("技能任务等待输入", "task", task.ID, "skills", len(task.Skills))
-			}
-			return
-		} else {
-			// 输入已提交；沙箱接入前先保留任务，避免误用通用执行。
-			_ = st.DeferAgentTask(ctx, task.ID, "技能执行沙箱尚未接入")
-			return
-		}
-	}
-
-	runID, err := st.StartRun(ctx, store.RunInput{
-		TaskID: task.ID, Attempt: task.AttemptCount, ExecutorActorID: agent.ID,
-		ModelProvider: "opencode-go", ModelName: client.ModelName(),
-	})
-	if err != nil {
-		log.Error("创建执行记录失败", "task", task.ID, "error", err)
-		_ = st.DeferAgentTask(ctx, task.ID, "创建执行记录失败："+err.Error())
+		runSkillTask(ctx, st, deps, log, agent, reviewer, task)
 		return
 	}
-	_ = st.AddTaskEvent(ctx, task.ID, "run", "平台执行者开始生成", agent.ID, agent.Name, "info", task.AttemptCount)
-	emit(ctx, st, log, "agent", agent.ID, "task.execution_started", "task", task.ID, task.ProjectID, map[string]any{
-		"run_id": runID, "executor": agent.Name, "model": client.ModelName(),
-	})
-
-	skill, err := st.ActiveSkill(ctx, task.TaskTypeCode, "execute")
-	if err != nil || skill == nil {
-		finishFailure(ctx, st, log, agent, task, runID, "任务类型没有启用技能模板："+task.TaskTypeCode)
-		return
-	}
-
-	switch skill.OutputKind {
-	case "docx_plan":
-		runPlanTask(ctx, st, log, client, agent, reviewer, task, runID, skill)
-	case "markdown":
-		runMarkdownTask(ctx, st, log, client, agent, reviewer, task, runID, skill)
-	default:
-		finishFailure(ctx, st, log, agent, task, runID, "暂不支持的输出类型："+skill.OutputKind)
-	}
+	runGenericTask(ctx, st, deps, log, client, agent, reviewer, task)
 }
-
-func runMarkdownTask(
-	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
-	agent, reviewer *store.Actor, task *store.BoardTask, runID string, skill *store.AgentSkill,
-) {
-	contextText, err := buildProjectContext(ctx, st, task)
-	if err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, "读取项目数据失败："+err.Error())
-		return
-	}
-	result, err := client.Chat(ctx, runID, []model.Message{
-		{Role: "system", Content: skill.Prompt},
-		{Role: "user", Content: contextText + "\n\n请完成任务：" + task.Name},
-	}, 8192)
-	if err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, err.Error())
-		return
-	}
-	fileName := safeFileName(task.Name) + ".md"
-	contentType := "text/markdown; charset=utf-8"
-	if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", fileName, "",
-		contentType, int64(len(result.Content)), []byte(result.Content), task.OwnerID, nil); err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, "保存产出失败："+err.Error())
-		return
-	}
-	summary := "平台执行者已生成：" + fileName
-	enterReview(ctx, st, log, agent, reviewer, task, runID, result.Usage, fileName, summary, "markdown")
-}
-
-func runPlanTask(
-	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
-	agent, reviewer *store.Actor, task *store.BoardTask, runID string, skill *store.AgentSkill,
-) {
-	project, err := st.GetProject(ctx, task.ProjectID)
-	if err != nil || project == nil {
-		finishFailure(ctx, st, log, agent, task, runID, "项目不存在")
-		return
-	}
-	milestones, err := st.ListMilestones(ctx, task.ProjectID)
-	if err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, "读取里程碑失败："+err.Error())
-		return
-	}
-	members, _ := st.ListMembers(ctx, task.ProjectID)
-	contextText, err := buildProjectContext(ctx, st, task)
-	if err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, "读取项目数据失败："+err.Error())
-		return
-	}
-	result, err := client.Chat(ctx, runID, []model.Message{
-		{Role: "system", Content: skill.Prompt},
-		{Role: "user", Content: contextText + "\n\n请为该项目生成《项目策划任务书》的 JSON 内容。"},
-	}, 8192)
-	if err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, err.Error())
-		return
-	}
-	doc, err := plandoc.ParseJSON(result.Content)
-	if err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, err.Error())
-		return
-	}
-	normalizePlan(doc, project, milestones, members, task)
-	if issues := planContentChecks(doc, project, milestones); len(issues) > 0 {
-		finishFailure(ctx, st, log, agent, task, runID, "策划内容检查未通过："+strings.Join(issues, "；"))
-		return
-	}
-	data, err := plandoc.Render(*doc)
-	if err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, "生成 docx 失败："+err.Error())
-		return
-	}
-	if _, err := plandoc.ParseBytes(data); err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, "生成的 docx 无法被模板解析："+err.Error())
-		return
-	}
-	parsed, _ := json.Marshal(doc)
-	meta, _ := json.Marshal(map[string]any{
-		"staged": true, "kind": "plan_draft", "parsed": json.RawMessage(parsed),
-	})
-	fileName := safeFileName(project.Name+"-项目策划书") + ".docx"
-	contentType := "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", fileName, "",
-		contentType, int64(len(data)), data, task.OwnerID, meta); err != nil {
-		finishFailure(ctx, st, log, agent, task, runID, "保存策划草稿失败："+err.Error())
-		return
-	}
-	_ = st.AddTaskEvent(ctx, task.ID, "plan", "已生成项目策划书草稿，等待复核", agent.ID, agent.Name, "info", task.AttemptCount)
-	summary := fmt.Sprintf("平台执行者已生成项目策划书草稿：%d 个阶段、%d 项经费、%d 项交付。",
-		len(doc.Schedule), len(doc.Budget), len(doc.Deliverables))
-	enterReview(ctx, st, log, agent, reviewer, task, runID, result.Usage, fileName, summary, "docx_plan")
-}
-
 func enterReview(
 	ctx context.Context, st *store.Store, log *slog.Logger, agent, reviewer *store.Actor,
 	task *store.BoardTask, runID string, usage model.Usage, fileName, summary, kind string,
@@ -642,7 +540,7 @@ func finishFailure(ctx context.Context, st *store.Store, log *slog.Logger, agent
 }
 
 // reviewTask 复核者对照验收标准和产出给结论。
-func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.Client, reviewer *store.Actor, task *store.BoardTask) {
+func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.Client, deps *skillDeps, reviewer *store.Actor, task *store.BoardTask) {
 	runID, err := st.StartRun(ctx, store.RunInput{
 		TaskID: task.ID, Attempt: task.AttemptCount, ExecutorActorID: reviewer.ID,
 		ModelProvider: "opencode-go", ModelName: cfg.ModelName,
@@ -661,7 +559,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 	}
 	if art == nil || len(art.Content) == 0 {
 		evidence, _ := json.Marshal(map[string]any{"checks": []string{"没有找到可复核的产出"}})
-		applyReviewOutcome(ctx, st, cfg, log, fm, reviewer, task, runID, "返工",
+		applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
 			"没有找到可复核的产出，请执行者重新生成。", evidence, model.Usage{})
 		return
 	}
@@ -673,7 +571,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		doc, err := plandoc.ParseBytes(art.Content)
 		if err != nil {
 			evidence, _ := json.Marshal(map[string]any{"checks": []string{"项目策划书无法解析"}})
-			applyReviewOutcome(ctx, st, cfg, log, fm, reviewer, task, runID, "返工",
+			applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
 				"项目策划书无法被模板解析，请重新生成。", evidence, model.Usage{})
 			return
 		}
@@ -682,19 +580,39 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 			milestones, _ := st.ListMilestones(ctx, task.ProjectID)
 			checks = planContentChecks(doc, project, milestones)
 		}
+	} else if strings.HasSuffix(strings.ToLower(art.Name), ".pptx") {
+		text, err := pptxPlainText(art.Content)
+		if err != nil {
+			evidence, _ := json.Marshal(map[string]any{"checks": []string{"PPT 无法解析：" + err.Error()}})
+			applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
+				"PPT 文件无法解析，请重新生成。", evidence, model.Usage{})
+			return
+		}
+		content = text
+		if qa := qaFromMeta(art.Meta); qa != "" {
+			content += "\n\n## 技能自检（qa.md）\n" + qa
+		}
+		hits, _ = st.SearchKnowledge(ctx, task.ProjectID, task.Name+" "+task.Stage, 5)
 	} else {
 		content = string(art.Content)
 		hits, _ = st.SearchKnowledge(ctx, task.ProjectID, task.Name+" "+task.Stage, 5)
 	}
 	if len(checks) > 0 {
 		evidence, _ := json.Marshal(map[string]any{"checks": checks})
-		applyReviewOutcome(ctx, st, cfg, log, fm, reviewer, task, runID, "返工",
+		applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
 			"确定性检查未通过："+strings.Join(checks, "；")+"。", evidence, model.Usage{})
 		return
 	}
 
 	projectContext, _ := buildProjectContext(ctx, st, task)
-	client := model.New(cfg.ModelBaseURL, cfg.ModelKey(), cfg.ModelName, cfg.ModelTimeout, cfg.ModelTLS12)
+	reviewerModel := reviewer.ModelName
+	if fresh, err := st.AgentByID(ctx, reviewer.ID); err == nil && fresh != nil && strings.TrimSpace(fresh.ModelName) != "" {
+		reviewerModel = fresh.ModelName
+	}
+	if strings.TrimSpace(reviewerModel) == "" {
+		reviewerModel = cfg.ModelName
+	}
+	client := model.New(cfg.ModelBaseURL, cfg.ModelKey(), reviewerModel, cfg.ModelTimeout, cfg.ModelTLS12)
 	result, err := client.Chat(ctx, runID, []model.Message{
 		{Role: "system", Content: reviewSystemPrompt},
 		{Role: "user", Content: reviewUserPrompt(task, content, checks, nil, hits, projectContext)},
@@ -706,7 +624,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		return
 	}
 	verdict, comments, evidence := parseReview(result.Content)
-	applyReviewOutcome(ctx, st, cfg, log, fm, reviewer, task, runID, verdict, comments, evidence, result.Usage)
+	applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, verdict, comments, evidence, result.Usage)
 }
 
 const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产出是否满足验收标准。
@@ -731,6 +649,11 @@ func reviewUserPrompt(task *store.BoardTask, content string, checks []string, re
 		b.WriteString("\n注意：项目策划书是新编制的计划，进度日期、人员投入和经费分解属于待批准的提案；" +
 			"只要阶段完整、顺序合理、与合同期/合同额不矛盾，不应以「项目数据里没有这些日期」为由判返工。\n")
 	}
+	if len(task.Skills) > 0 {
+		b.WriteString("\n注意：这是技能生成的交付文件，正文是从文件里自动抽取的文字（PPT 为每页文字），" +
+			"另附技能自检结果。核对章节结构、页数与验收标准是否一致，事实是否与项目数据矛盾，" +
+			"是否残留「占位/待补/TODO」等未完成内容；不要因为看不到图片或样式而判返工。\n")
+	}
 	if strings.TrimSpace(projectContext) != "" {
 		b.WriteString("\n生成时的项目数据（用于核对日期、里程碑、任务状态、风险）：\n")
 		b.WriteString(truncate(projectContext, 12000))
@@ -748,7 +671,11 @@ func reviewUserPrompt(task *store.BoardTask, content string, checks []string, re
 			fmt.Fprintf(&b, "- %s（%s）：%s\n", hit.Title, hit.SourceType, hit.Content)
 		}
 	}
-	fmt.Fprintf(&b, "\n产出：\n%s\n", truncate(content, 20000))
+	limit := 20000
+	if len(task.Skills) > 0 {
+		limit = 32000
+	}
+	fmt.Fprintf(&b, "\n产出：\n%s\n", truncate(content, limit))
 	return b.String()
 }
 
@@ -785,7 +712,7 @@ func parseReview(raw string) (string, string, []byte) {
 
 func applyReviewOutcome(
 	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.Client,
-	reviewer *store.Actor, task *store.BoardTask, runID, verdict, comments string,
+	deps *skillDeps, reviewer *store.Actor, task *store.BoardTask, runID, verdict, comments string,
 	evidence []byte, usage model.Usage,
 ) {
 	round := task.ReviewRounds + 1
@@ -828,21 +755,23 @@ func applyReviewOutcome(
 			emit(ctx, st, log, "agent", reviewer.ID, "task.review_pending_confirmation", "task", task.ID, task.ProjectID, map[string]any{
 				"round": round, "comments": comments, "reviewer": reviewer.Name,
 			})
-		} else {
-			summary := strings.TrimSpace(task.ExecutorSummary)
-			if summary == "" {
-				summary = "复核通过，任务完成"
-			} else {
-				summary += "（复核通过）"
-			}
-			_ = st.ApplyReviewPass(ctx, task.ID)
-			_ = st.CompleteTask(ctx, task.ID, "已完成", summary, reviewer.Name)
-			_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，任务完成", reviewer.ID, reviewer.Name, "success", task.AttemptCount)
-			emit(ctx, st, log, "agent", reviewer.ID, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
-				"name": task.Name, "review": true, "reviewer": reviewer.Name, "summary": summary,
-			})
+			return
 		}
+		if err := publishArtifactTask(ctx, st, deps, log, *reviewer, task); err != nil {
+			log.Warn("产出归档失败", "task", task.ID, "error", err)
+		}
+		return
 	case "返工":
+		if len(task.Skills) > 0 {
+			// 技能任务每次重跑要几十分钟，先转人工确认，由项目经理决定重跑还是接受。
+			_ = st.ApplyReviewPendingConfirm(ctx, task.ID, comments, round)
+			_ = st.AddTaskEvent(ctx, task.ID, "review", "复核未通过，等待项目经理确认", reviewer.ID, reviewer.Name, "warn", task.AttemptCount)
+			emit(ctx, st, log, "agent", reviewer.ID, "task.review_escalated", "task", task.ID, task.ProjectID, map[string]any{
+				"round": round, "comments": comments, "reviewer": reviewer.Name, "skill": true,
+			})
+			notifyRework(ctx, st, log, task.OwnerID, task.ID, task.Name, round, comments)
+			break
+		}
 		if round <= 2 {
 			_ = st.ApplyReviewRework(ctx, task.ID, comments, round)
 			_ = st.AddTaskEvent(ctx, task.ID, "review",
@@ -888,6 +817,29 @@ func reviewRequiresPM(project *store.Project, book *store.Playbook, stage string
 		}
 	}
 	return false
+}
+
+// publishTask 按任务类型分派发布：项目策划走策划书发布，其余走通用产出归档。
+func publishTask(ctx context.Context, st *store.Store, deps *skillDeps, log *slog.Logger, agent store.Actor, task *store.BoardTask) {
+	if task.TaskTypeCode == store.TaskTypeProjectPlanCode && isPlanArtifact(ctx, st, task) {
+		if err := publishPlanTask(ctx, st, deps.cfg, log, deps.fm, agent, task); err != nil {
+			log.Warn("项目策划书发布失败", "task", task.ID, "error", err)
+		}
+		return
+	}
+	if err := publishArtifactTask(ctx, st, deps, log, agent, task); err != nil {
+		log.Warn("产出归档失败", "task", task.ID, "error", err)
+	}
+}
+
+// isPlanArtifact 判断待归档产出是不是策划书 docx（策划书要解析回填项目）。
+func isPlanArtifact(ctx context.Context, st *store.Store, task *store.BoardTask) bool {
+	art, err := st.LatestArtifact(ctx, task.ID, task.AttemptCount)
+	if err != nil || art == nil {
+		return false
+	}
+	name := strings.ToLower(art.Name)
+	return strings.HasSuffix(name, ".docx") && !strings.HasSuffix(name, ".pptx")
 }
 
 func publishPlanTask(
@@ -970,8 +922,12 @@ func publishPlanTask(
 }
 
 func markArchiveFailed(ctx context.Context, st *store.Store, log *slog.Logger, task *store.BoardTask, message string) error {
+	subject := "产出"
+	if len(task.Skills) == 0 {
+		subject = "策划书"
+	}
 	_ = st.SetTaskArchive(ctx, task.ID, "待归档", message)
-	_ = st.AddTaskEvent(ctx, task.ID, "plan", "归档失败，草稿已保留："+message, "", "系统", "warn", task.AttemptCount)
+	_ = st.AddTaskEvent(ctx, task.ID, "run", subject+"归档失败，草稿已保留："+message, "", "系统", "warn", task.AttemptCount)
 	notifyArchiveResult(ctx, st, log, task, "待归档", message)
 	emit(ctx, st, log, "system", "", "task.archive_failed", "task", task.ID, task.ProjectID, map[string]any{
 		"error": message,
@@ -980,11 +936,18 @@ func markArchiveFailed(ctx context.Context, st *store.Store, log *slog.Logger, t
 }
 
 func notifyArchiveResult(ctx context.Context, st *store.Store, log *slog.Logger, task *store.BoardTask, status, message string) {
+	subject := "产出"
+	kind := "plan_archive"
+	if len(task.Skills) > 0 {
+		kind = "skill_archive"
+	} else {
+		subject = "项目策划书"
+	}
 	managers, _ := st.ProjectManagerIDs(ctx, task.ProjectID)
 	recipients := append([]string{task.OwnerID}, managers...)
 	for _, uid := range uniqueStrings(recipients) {
-		_, _ = st.CreateNotification(ctx, uid, "plan_archive",
-			"项目策划书"+status+"："+task.Name, message, "/tasks/"+task.ID, "plan_archive:"+task.ID+":"+status)
+		_, _ = st.CreateNotification(ctx, uid, kind,
+			subject+status+"："+task.Name, message, "/tasks/"+task.ID, kind+":"+task.ID+":"+status)
 	}
 }
 

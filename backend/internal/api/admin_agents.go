@@ -26,22 +26,66 @@ func (a *API) listAgents(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{"items": items})
 }
 
-// PATCH /api/admin/agents/{id} 启用/停用智能体。
-func (a *API) updateAgentStatus(w http.ResponseWriter, r *http.Request) {
+// PATCH /api/admin/agents/{id} 修改智能体：名称、模型、并发，或启用/停用。
+func (a *API) updateAgent(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
 		return
 	}
 	var payload struct {
-		Status string `json:"status"`
+		Name        *string `json:"name"`
+		ModelName   *string `json:"model_name"`
+		Concurrency *int    `json:"concurrency"`
+		Status      *string `json:"status"`
 	}
-	if err := decodeJSON(r, &payload); err != nil || (payload.Status != "启用" && payload.Status != "停用") {
-		writeError(w, http.StatusUnprocessableEntity, "INVALID_STATUS", "状态只能是 启用 / 停用", nil)
+	if err := decodeJSON(r, &payload); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_BODY", "请求格式错误", nil)
 		return
 	}
-	if err := a.store.SetActorStatus(r.Context(), r.PathValue("id"), payload.Status); err != nil {
-		a.fail(w, "更新智能体状态失败", err)
+	id := r.PathValue("id")
+	agent, err := a.store.AgentByID(r.Context(), id)
+	if err != nil || agent == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "智能体不存在", nil)
 		return
 	}
+	if payload.Status != nil {
+		if *payload.Status != "启用" && *payload.Status != "停用" {
+			writeError(w, http.StatusUnprocessableEntity, "INVALID_STATUS", "状态只能是 启用 / 停用", nil)
+			return
+		}
+		if err := a.store.SetActorStatus(r.Context(), id, *payload.Status); err != nil {
+			a.fail(w, "更新智能体状态失败", err)
+			return
+		}
+	}
+	if payload.Name != nil || payload.ModelName != nil || payload.Concurrency != nil {
+		name := agent.Name
+		if payload.Name != nil {
+			name = strings.TrimSpace(*payload.Name)
+			if name == "" {
+				writeError(w, http.StatusUnprocessableEntity, "INVALID_NAME", "名称不能为空", nil)
+				return
+			}
+		}
+		modelName := agent.ModelName
+		if payload.ModelName != nil {
+			modelName = strings.TrimSpace(*payload.ModelName)
+			if modelName == "" {
+				writeError(w, http.StatusUnprocessableEntity, "INVALID_MODEL", "模型名不能为空", nil)
+				return
+			}
+		}
+		concurrency := agent.Concurrency
+		if payload.Concurrency != nil {
+			concurrency = *payload.Concurrency
+		}
+		if err := a.store.UpdateAgent(r.Context(), id, name, modelName, concurrency); err != nil {
+			a.fail(w, "更新智能体失败", err)
+			return
+		}
+	}
+	a.emitEvent(r, "agent.config_updated", "actor", id, "", map[string]any{
+		"name": agent.Name, "model": agent.ModelName,
+	})
 	writeOK(w, map[string]any{"ok": true})
 }
 

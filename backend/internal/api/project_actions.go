@@ -407,6 +407,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		PlanDue       string            `json:"plan_due"`
 		EstimateHours *float64          `json:"estimate_hours"`
 		TaskTypeCode  string            `json:"task_type_code"`
+		ExecutionMode string            `json:"execution_mode"`
 		Approval      planApprovalInput `json:"approval"`
 	}
 	if err := decodeJSON(r, &payload); err != nil {
@@ -530,7 +531,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		ArchiveTarget:       taskType.ArchiveTarget,
 		RecommendedPlatform: taskType.RecommendedPlatform, RecommendedModel: taskType.RecommendedModel,
 		ApprovalInstanceID: instanceID, ApprovalStatus: approvalStatus,
-		ExecutorActorID: taskType.ExecutorActorID,
+		ExecutionMode: payload.ExecutionMode,
 	})
 	if err != nil {
 		// 钉钉单已发起但本地落库失败：撤销审批，避免孤儿单

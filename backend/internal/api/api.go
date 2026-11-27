@@ -79,7 +79,7 @@ func (a *API) Router() http.Handler {
 
 	// 智能体中心（M0）：身份、流程、事件、提议
 	mux.HandleFunc("GET /api/admin/agents", a.listAgents)
-	mux.HandleFunc("PATCH /api/admin/agents/{id}", a.updateAgentStatus)
+	mux.HandleFunc("PATCH /api/admin/agents/{id}", a.updateAgent)
 	mux.HandleFunc("GET /api/admin/playbooks", a.listPlaybooks)
 	mux.HandleFunc("GET /api/admin/events", a.listDomainEvents)
 	mux.HandleFunc("GET /api/admin/decisions", a.listDecisions)
@@ -101,11 +101,6 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/admin/exceptions/tasks/{id}/retry", a.retryAgentTask)
 	mux.HandleFunc("POST /api/admin/exceptions/tasks/{id}/retry-archive", a.retryTaskArchive)
 	mux.HandleFunc("GET /api/admin/insights", a.getInsights)
-	mux.HandleFunc("GET /api/admin/executors", a.listExecutors)
-	mux.HandleFunc("POST /api/admin/executors", a.createExecutor)
-	mux.HandleFunc("PATCH /api/admin/executors/{id}", a.updateExecutor)
-	mux.HandleFunc("GET /api/admin/skills-config", a.listAgentSkills)
-	mux.HandleFunc("PATCH /api/admin/skills-config/{id}", a.updateAgentSkill)
 	mux.HandleFunc("POST /api/admin/contracts/{instanceID}/sync", a.syncContractProject)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
@@ -152,7 +147,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/tasks/{id}/skill-inputs", a.listSkillInputs)
 	mux.HandleFunc("POST /api/tasks/{id}/skill-inputs/{requestId}/submit", a.submitSkillInput)
 	mux.HandleFunc("GET /api/tasks/{id}/skill-inputs/files/{fileId}", a.downloadSkillInputFile)
-	mux.HandleFunc("PATCH /api/tasks/{id}/executor", a.setTaskExecutor)
+	mux.HandleFunc("PATCH /api/tasks/{id}/execution-mode", a.setTaskExecutionMode)
 
 	mux.HandleFunc("GET /api/task-types", a.listTaskTypes)
 	mux.HandleFunc("POST /api/task-types", a.createTaskType)

@@ -18,6 +18,8 @@ export interface TaskFormModel {
     plan_start: string;
     plan_due: string;
     estimate_hours: string;
+    /** agent / human，默认 agent。 */
+    execution_mode: string;
 }
 
 /** 负责人下拉项（本项目参与中成员）。 */
@@ -43,6 +45,7 @@ export function emptyTaskForm(stage = ""): TaskFormModel {
         plan_start: "",
         plan_due: "",
         estimate_hours: "",
+        execution_mode: "agent",
     };
 }
 

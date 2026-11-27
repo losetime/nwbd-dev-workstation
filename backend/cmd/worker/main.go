@@ -45,7 +45,11 @@ func main() {
 	}
 	defer pool.Close()
 	st := store.New(pool)
-	modelClient := model.New(cfg.ModelBaseURL, cfg.ModelKey(), cfg.ModelName, cfg.ModelTimeout, cfg.ModelTLS12)
+	modelName := cfg.ModelName
+	if agent, err := st.AgentByRole(ctx, "orchestrator"); err == nil && agent != nil && strings.TrimSpace(agent.ModelName) != "" {
+		modelName = agent.ModelName
+	}
+	modelClient := model.New(cfg.ModelBaseURL, cfg.ModelKey(), modelName, cfg.ModelTimeout, cfg.ModelTLS12)
 
 	interval := time.Duration(cfg.AgentIntervalSeconds) * time.Second
 	if interval < time.Second {
@@ -580,10 +584,9 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			CreatedBy: createdBy, TaskType: tt.Name, TaskTypeCode: tt.Code,
 			ArchiveFolder: tt.ArchiveFolder, ArchiveTarget: tt.ArchiveTarget,
 			RecommendedPlatform: tt.RecommendedPlatform, RecommendedModel: tt.RecommendedModel,
-			DecisionID:      d.ID,
-			Acceptance:      parseStringList(tpl.Acceptance),
-			Skills:          parseSkills(tpl.Skills),
-			ExecutorActorID: tt.ExecutorActorID,
+			DecisionID: d.ID,
+			Acceptance: parseStringList(tpl.Acceptance),
+			Skills:     parseSkills(tpl.Skills),
 		})
 		if err != nil {
 			var pgErr *pgconn.PgError

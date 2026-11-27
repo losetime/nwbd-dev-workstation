@@ -75,6 +75,8 @@ export interface BoardTask {
     input_request_id: string;
     executor_actor_id: string;
     executor_error: string;
+    /** 执行方式：agent / human。 */
+    execution_mode: string;
 }
 
 export interface TaskStats {
@@ -463,11 +465,11 @@ export interface SkillInputList {
     requests: SkillInputRequest[];
 }
 
-/** 设置/取消平台执行。 */
-export function setTaskExecutor(id: string, enabled: boolean): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>(`/api/tasks/${id}/executor`, {
+/** 切换任务执行方式：agent / human。 */
+export function setTaskExecutionMode(id: string, mode: "agent" | "human"): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/tasks/${id}/execution-mode`, {
         method: "PATCH",
-        body: JSON.stringify({ enabled }),
+        body: JSON.stringify({ mode }),
     });
 }
 

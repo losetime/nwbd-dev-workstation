@@ -144,8 +144,8 @@ func (a *API) downloadSkillInputFile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// PATCH /api/tasks/{id}/executor 设置/取消任务的平台执行。
-func (a *API) setTaskExecutor(w http.ResponseWriter, r *http.Request) {
+// PATCH /api/tasks/{id}/execution-mode 切换 agent / 人工执行。
+func (a *API) setTaskExecutionMode(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.requirePerm(w, r, "mytask")
 	if !ok {
 		return
@@ -163,34 +163,32 @@ func (a *API) setTaskExecutor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Enabled *bool `json:"enabled"`
+		Mode string `json:"mode"`
 	}
-	if err := decodeJSON(r, &body); err != nil || body.Enabled == nil {
-		writeError(w, http.StatusUnprocessableEntity, "INVALID_BODY", "需要 enabled 字段", nil)
+	if err := decodeJSON(r, &body); err != nil || (body.Mode != "agent" && body.Mode != "human") {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_BODY", "mode 只能是 agent / human", nil)
 		return
 	}
-	executorID := ""
-	if *body.Enabled {
+	if body.Mode == "agent" {
 		agent, err := a.store.AgentByRole(r.Context(), "executor")
 		if err != nil || agent == nil {
 			writeError(w, http.StatusServiceUnavailable, "NO_EXECUTOR", "没有启用的执行者", nil)
 			return
 		}
-		executorID = agent.ID
 	}
-	if err := a.store.SetTaskExecutor(r.Context(), task.ID, executorID); err != nil {
+	if err := a.store.SetTaskExecutionMode(r.Context(), task.ID, body.Mode); err != nil {
 		a.fail(w, "更新执行方式失败", err)
 		return
 	}
-	action := "取消平台执行"
-	if executorID != "" {
-		action = "交给平台执行"
+	action := "改为人工执行"
+	if body.Mode == "agent" {
+		action = "改为 agent 执行"
 	}
 	_ = a.store.AddTaskEvent(r.Context(), task.ID, "executor", action, user.ID, user.Name, "info", task.AttemptCount)
-	a.emitEvent(r, "task.executor_changed", "task", task.ID, task.ProjectID, map[string]any{
-		"enabled": executorID != "", "executor_actor_id": executorID, "by": user.Name,
+	a.emitEvent(r, "task.execution_mode_changed", "task", task.ID, task.ProjectID, map[string]any{
+		"mode": body.Mode, "by": user.Name,
 	})
-	writeOK(w, map[string]any{"ok": true, "agent_state": task.AgentState})
+	writeOK(w, map[string]any{"ok": true, "execution_mode": body.Mode})
 }
 
 func (a *API) skillInputTask(w http.ResponseWriter, r *http.Request, user *store.Person) (*store.BoardTask, bool) {

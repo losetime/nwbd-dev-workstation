@@ -163,8 +163,23 @@ services:
       NWBD_WS_FILE_MANAGE_BASE: ${RUNNER_FILE_MANAGE_BASE:-http://127.0.0.1:8082}
       NWBD_WS_FILE_MANAGE_TOKEN: ${FILE_MANAGE_TOKEN:-}
       NWBD_WS_FILE_MANAGE_TIMEOUT_SECONDS: ${FILE_MANAGE_TIMEOUT_SECONDS:-300}
+      # 技能执行：技能库实时取最新发布版，沙箱按任务起一次性容器
+      NWBD_WS_SKILLS_BASE: ${SKILLS_BASE:-http://8.160.178.247:18138}
+      NWBD_WS_SKILL_CACHE_DIR: /var/lib/nwbd/skills
+      NWBD_WS_SANDBOX_ENABLED: ${SANDBOX_ENABLED:-true}
+      NWBD_WS_SANDBOX_IMAGE: ${SANDBOX_IMAGE:-nwbd-sandbox:latest}
+      NWBD_WS_SANDBOX_WORKDIR: /var/lib/nwbd/workspaces
+      NWBD_WS_SANDBOX_NETWORK: host
+      NWBD_WS_SANDBOX_MEMORY: ${SANDBOX_MEMORY:-4g}
+      NWBD_WS_SANDBOX_CPUS: ${SANDBOX_CPUS:-2}
+      NWBD_WS_SANDBOX_TIMEOUT_SECONDS: ${SANDBOX_TIMEOUT_SECONDS:-3600}
+      NWBD_WS_SANDBOX_EXTRA_HOST: opencode.ai:${MODEL_HOST_IP:-104.18.11.66}
     volumes:
       - ${MODEL_ENV_FILE:-/dev/null}:/run/secrets/model.env:ro
+      # runner 通过宿主 docker 起临时沙箱容器；workspace 和技能缓存放在命名卷里
+      - /var/run/docker.sock:/var/run/docker.sock
+      - workspace_data:/var/lib/nwbd/workspaces
+      - skill_cache:/var/lib/nwbd/skills
     # 本地 DNS 可能返回不可达的 Cloudflare 地址，用 MODEL_HOST_IP 固定一个可用 IP
     extra_hosts:
       - "opencode.ai:${MODEL_HOST_IP:-104.18.11.66}"
@@ -207,4 +222,12 @@ networks:
   nwbd-link-files-dev:
     name: nwbd-link-files-dev
     external: true
+
+volumes:
+  # 技能任务工作区：每任务一个子目录，run 完保留一段时间便于排查
+  workspace_data:
+    name: nwbd-ws-workspaces
+  # 技能包缓存：按 name@sha256 存解压后的技能，同一版本只下一次
+  skill_cache:
+    name: nwbd-ws-skill-cache
 

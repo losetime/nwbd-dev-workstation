@@ -24,7 +24,7 @@ FROM alpine:3.21
 
 ARG ALPINE_MIRROR=https://mirrors.aliyun.com/alpine
 RUN sed -i "s|https://dl-cdn.alpinelinux.org/alpine|${ALPINE_MIRROR}|g" /etc/apk/repositories \
-    && apk add --no-cache ca-certificates tzdata
+    && apk add --no-cache ca-certificates tzdata docker-cli
 
 ENV TZ=Asia/Shanghai
 WORKDIR /app

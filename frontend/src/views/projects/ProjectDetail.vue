@@ -386,6 +386,7 @@ async function saveTask(): Promise<void> {
                 plan_due: taskForm.value.plan_due || "",
                 estimate_hours: Number.isFinite(hours) ? hours : 0,
                 task_type_code: taskForm.value.task_type_code,
+                execution_mode: taskForm.value.execution_mode,
                 approval: needsPlanApproval
                     ? {
                           contract_instance_id: taskForm.value.contract_instance_id,

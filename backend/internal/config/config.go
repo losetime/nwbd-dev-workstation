@@ -82,6 +82,17 @@ type Config struct {
 	// 平台执行 runner：认领 agent 任务并执行
 	RunnerEnabled         bool
 	RunnerIntervalSeconds int
+
+	// 技能执行沙箱（M7）：技能包缓存 + 一次性容器
+	SkillCacheDir    string
+	SandboxEnabled   bool
+	SandboxImage     string
+	SandboxWorkDir   string
+	SandboxNetwork   string
+	SandboxMemory    string
+	SandboxCPUs      string
+	SandboxTimeout   time.Duration
+	SandboxExtraHost string
 }
 
 // Load 读取并校验配置。缺关键项时返回错误，让容器直接退出而不是带病运行。
@@ -140,6 +151,16 @@ func Load() (Config, error) {
 
 		RunnerEnabled:         envBool("NWBD_WS_RUNNER_ENABLED", false),
 		RunnerIntervalSeconds: envInt("NWBD_WS_RUNNER_INTERVAL_SECONDS", 5),
+
+		SkillCacheDir:    env("NWBD_WS_SKILL_CACHE_DIR", "/var/lib/nwbd/skills"),
+		SandboxEnabled:   envBool("NWBD_WS_SANDBOX_ENABLED", false),
+		SandboxImage:     env("NWBD_WS_SANDBOX_IMAGE", "nwbd-sandbox:latest"),
+		SandboxWorkDir:   env("NWBD_WS_SANDBOX_WORKDIR", "/var/lib/nwbd/workspaces"),
+		SandboxNetwork:   env("NWBD_WS_SANDBOX_NETWORK", "host"),
+		SandboxMemory:    env("NWBD_WS_SANDBOX_MEMORY", "4g"),
+		SandboxCPUs:      env("NWBD_WS_SANDBOX_CPUS", "2"),
+		SandboxTimeout:   time.Duration(envInt("NWBD_WS_SANDBOX_TIMEOUT_SECONDS", 3600)) * time.Second,
+		SandboxExtraHost: env("NWBD_WS_SANDBOX_EXTRA_HOST", ""),
 	}
 
 	for _, origin := range strings.Split(env("NWBD_WS_CORS_ORIGINS", ""), ",") {

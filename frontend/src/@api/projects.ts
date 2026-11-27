@@ -274,6 +274,8 @@ export interface TaskPayload {
     plan_due: string;
     estimate_hours: number;
     task_type_code: string;
+    /** agent / human，默认 agent。 */
+    execution_mode?: string;
     approval?: { contract_instance_id: string; source: string };
 }
 

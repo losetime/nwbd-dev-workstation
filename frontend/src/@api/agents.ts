@@ -362,64 +362,9 @@ export interface Insights {
 export function getInsights(): Promise<Insights> {
     return request("/api/admin/insights");
 }
-
-export interface ExecutorConfig {
-    id: string;
-    name: string;
-    status: string;
-    model_name: string;
-    concurrency: number;
-    capabilities: string[];
-    task_types: string[];
-}
-
-export interface AgentSkillConfig {
-    id: string;
-    code: string;
-    name: string;
-    kind: string;
-    task_type_code: string;
-    output_kind: "markdown" | "docx_plan";
-    prompt: string;
-    version: number;
-    enabled: boolean;
-}
-
-export interface ExecutorConfigResponse {
-    executors: ExecutorConfig[];
-    skills: AgentSkillConfig[];
-    task_types: { code: string; name: string; executor_actor_id: string }[];
-}
-
-export function getExecutorConfig(): Promise<ExecutorConfigResponse> {
-    return request("/api/admin/executors");
-}
-
-export function createExecutor(payload: {
-    name: string;
-    model_name: string;
-    concurrency: number;
-    task_types: string[];
-}): Promise<{ id: string }> {
-    return request("/api/admin/executors", { method: "POST", body: JSON.stringify(payload) });
-}
-
-export function updateExecutor(
+export function updateAgent(
     id: string,
-    payload: { name: string; model_name: string; concurrency: number; task_types: string[] },
+    payload: { name?: string; model_name?: string; concurrency?: number },
 ): Promise<{ ok: boolean }> {
-    return request(`/api/admin/executors/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
-}
-
-export function updateAgentSkill(
-    id: string,
-    payload: {
-        name: string;
-        task_type_code: string;
-        output_kind: string;
-        prompt: string;
-        enabled: boolean;
-    },
-): Promise<{ ok: boolean }> {
-    return request(`/api/admin/skills-config/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+    return request(`/api/admin/agents/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
 }

@@ -64,6 +64,23 @@ func (a *API) reviewMyTask(w http.ResponseWriter, r *http.Request) {
 		} else {
 			summary += "（复核通过）"
 		}
+		// 技能任务的产出要先进文件管理，交给 runner 归档后再完成任务。
+		if len(task.Skills) > 0 {
+			if err := a.store.ApplyReviewPass(r.Context(), task.ID); err != nil {
+				a.fail(w, "更新复核状态失败", err)
+				return
+			}
+			if err := a.store.SetTaskArchive(r.Context(), task.ID, "待归档", "人工确认通过，等待归档"); err != nil {
+				a.fail(w, "排队归档失败", err)
+				return
+			}
+			_ = a.store.AddTaskEvent(r.Context(), task.ID, "review", "人工确认通过，产出归档后完成任务", user.ID, user.Name, "info", task.AttemptCount)
+			a.emitEvent(r, "task.review_confirmed", "task", task.ID, task.ProjectID, map[string]any{
+				"decision": "通过", "comments": comments, "archive": true,
+			})
+			writeOK(w, map[string]any{"ok": true, "archiving": true})
+			return
+		}
 		if err := a.store.CompleteTask(r.Context(), task.ID, "已完成", summary, user.Name); err != nil {
 			a.fail(w, "提交结果失败", err)
 			return

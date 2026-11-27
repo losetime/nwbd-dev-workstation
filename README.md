@@ -106,14 +106,14 @@ docker compose -f docker-compose.prod.yml up -d
 
 ## 2.2 智能体（M0–M7）
 
-平台内置智能体的地基、流程执行、平台执行、复核、门禁、自动推进、项目知识、回归评测、受控自治、项目策划执行与任务技能输入。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后开启阶段、生成任务，M2 让平台自己执行任务，M3 加复核、阶段门禁与按风险自动推进，M4 加项目知识、回归用例与质量/成本看板，M5 加三级自治开关、可回滚的自动动作与例外看板，M6 让项目策划由执行者生成 docx 并经复核、审批、归档、回填，M7 加任务级平台执行、技能输入区与待补充/继续执行闭环：
+平台内置智能体的地基、流程执行、平台执行、复核、门禁、自动推进、项目知识、回归评测、受控自治、项目策划执行与任务技能输入。M0 做「感知 → 记录 → 可解释」，M1 让提议批准后开启阶段、生成任务，M2 让平台自己执行任务，M3 加复核、阶段门禁与按风险自动推进，M4 加项目知识、回归用例与质量/成本看板，M5 加三级自治开关、可回滚的自动动作与例外看板，M6 让项目策划由执行者生成 docx 并经复核、审批、归档、回填，M7 加任务执行方式、技能输入区、待补充闭环与 OpenCode 技能沙箱：
 
 - **actor**：人 / 智能体 / 系统统一身份；人的 ID 与 `app_user` 保持一致，内置流程管家、项目策划执行者、复核者。
 - **playbook**：项目类型 → 阶段 → 门禁策略 → 任务模板，版本化；任务模板已覆盖合同实施、自研、售前的主要阶段。
 - **domain_event**：关键动作写 append-only 事件（项目创建/状态、任务创建/状态/完成、产出上传、里程碑、工时、审批、提议批准/执行、平台执行/复核、门禁评估、自动批准）。
 - **decision**：智能体的提议与决定；L1 策略自动批准，L2/L3 等人确认；批准后由 worker 执行，失败会记录原因。
 - **worker**：独立容器消费事件，不碰钉钉；认领租约 + `event_consumer` 保证同一事件只处理一次，同一提议生成的任务由 `(decision_id, name)` 唯一约束兜底。
-- **runner**：独立容器认领 `executor_actor_id` 指定的任务，调用 OpenCode Go 生成产出，写 `run` 记录；负责人仍是人，执行者记录为智能体。
+- **runner**：独立容器先占空闲槽位再认领 `execution_mode = agent` 的任务，调用 OpenCode Go 或技能沙箱生成产出，写 `run` 记录；负责人仍是人，执行者记录为智能体。
 - **复核**：执行完进入「待复核」；确定性检查 + 复核者 agent 给结论。低风险通过直接完成；高风险或关键阶段转「待确认」由项目经理确认；返工最多 2 轮，再不过升级。
 - **门禁**：任务完成时按 playbook 模板评估阶段出口条件——必需任务完成、交付物存在、复核通过；结果写 `gate`。通过后生成「开启下一阶段并生成任务」提议；最后一个阶段通过即关闭当前里程碑。
 - **自动推进**：L1 自动批准并执行（写 `decided_by=system`、`decision.auto_approved` 事件）；L2 项目详情「阶段推进待确认」卡片由项目经理批准；L3 只有部门经理能批。项目状态按阶段/任务派生：全部阶段完成 → 已结束，有阶段或任务开始 → 进行中，暂停/取消/售后保持人工。
@@ -127,13 +127,16 @@ docker compose -f docker-compose.prod.yml up -d
 - **例外看板（M5）**：逾期任务、门禁驳回、复核待确认、执行失败、待确认提议集中展示，带项目入口；待确认提议可直接批准 / 拒绝，复核待确认可直接通过 / 退回返工，执行失败可重新排队。人只处理这些例外，低风险动作交给自治。高风险动作仍走 L2/L3 人工确认。
 - **效能洞察与校准（M5）**：评测页按任务类型汇总近 90 天完成量、有工时样本数、平均估算 / 实际、偏差和返工，并列出成员在办与逾期负载。`template.calibrate_estimate` 在样本 ≥5、偏差超过 ±30% 时把模板估算调整为平均实际工时（取整到 0.5h），可回滚；默认关闭，需要显式启用。
 - **站内通知（M5）**：顶部铃铛显示未读数；待确认提议、复核待确认、门禁驳回、执行失败、任务逾期、任务指派、复核返工、阶段跳过和归档结果都会按人写通知，同一条目只提醒一次，点击直达项目或任务。通知只存工作台，不推送钉钉。
-- **执行者与技能模板（M6）**：智能体中心「执行者」页可新增/配置执行者（名称、同一网关下的模型名、并发、默认任务类型）；runner 从数据库加载所有启用执行者，按任务类型路由，用执行者自己的模型名执行。技能模板（提示词、上下文、输出类型、版本）也在页面配置；任务下发时快照技能版本。
+- **智能体配置（M7 起）**：智能体中心只有一个「智能体」页，每行「配置」可改名称、模型名、并发；runner 每次认领任务重新读配置，改名和换模型立即生效。任务类型不再绑定默认执行者，内置提示词模板（agent_skill）已下线，技能统一走技能库。
 - **合同阶段对齐（M6）**：合同实施项目改为 11 个阶段（项目策划、需求分析、系统设计、硬件设计、采购生产、开发实现、测试出厂、现场调试、交付试用、合同验收、整改结项）。硬件设计、采购生产、现场调试是可选阶段；暂未配置任务模板时只能跳过，由流程管家调模型判断，跳过写「不适用」里程碑/门禁和 `stage.skip` 审计。
 - **项目策划执行（M6）**：合同项目可由管理员按合同实例补建；`TT01` 任务默认交给项目策划执行者。执行者按官方《项目策划任务书》骨架生成 docx（9 张表）、平台自检解析，草稿只存本系统；复核通过且 04 项目策划审批通过后，上传文件管理、写 `project_plan`、回填阶段计划和预算，最后删除本地草稿。
 - **归档状态（M6）**：文件管理上传失败时任务停在「待归档」，保留草稿、不完成、不触发门禁，任务详情和例外看板显示原因并可重试；合同项目严格归档，平台自建项目回退「平台存储」。
-- **任务级平台执行（M7）**：任务详情可以在「人工执行 / 平台执行」之间切换，不再只能靠任务类型默认执行者。执行者只有一个人（一个 runner 容器）；后续要加第二个执行者时走独立沙箱，不做逻辑隔离。
+- **任务执行方式（M7）**：每个任务带 execution_mode（agent / human），默认 agent；管家创建和人工创建都默认 agent，人工可在下发时或任务详情里改成人工。执行方式与是否绑定技能无关。runner 先拿到空闲槽位再认领，认领即执行，不会预领一堆任务排队；认领时才写入 executor_actor_id。
 - **技能输入区（M7）**：技能缺输入时任务转「待补充」，任务详情和例外看板可以上传文件、填写备注，保存后继续执行。输入文件单独存 `task_skill_input_*`，和任务产出时间线分开；任务完成后清理文件内容，只保留文件名/备注/提交人等元数据。
-- **技能输入契约（M7）**：第一版用「任务输入空间 + 自然语言备注」，不做按 skill 的字段表单；沙箱在 `workspace/inputs/` 读文件，在 `NOTES.md` 读备注。技能包解析、最新版本下载和 OpenCode 沙箱执行是 M7 的下一步。
+- **技能输入契约（M7）**：第一版用「任务输入空间 + 自然语言备注」，不做按 skill 的字段表单；沙箱在 `workspace/inputs/` 读文件，在 `NOTES.md` 读备注；输入文件与任务产出分开存，任务完成后清理文件内容、保留元数据。
+- **技能解析与下载（M7）**：执行时按 `task_skill` / `task_type_skill` 的 name 实时解析技能库当前发布版，下载 zip、校验 sha256、按 `name@sha` 缓存到 `skill_cache` 卷，并把实际版本写进 `run.skill_name/skill_version/skill_sha`。
+- **技能执行沙箱（M7）**：runner 是控制面，每个技能任务 `docker run` 一个一次性 `nwbd-sandbox` 容器（镜像预装 OpenCode CLI、Python、python-pptx/docx、LibreOffice、中文字体）。沙箱不连数据库、不认领任务，`docker cp` 导入 `inputs/ skill/ PROMPT.md NOTES.md`，跑完取回 `output/` 和 `result.json`。缺输入返回 `needs_input` 转「待补充」，失败重试 2 次后停在「执行失败」。超时 60 分钟，到点已有产出仍按成功回收；复核判返工先转人工确认，不自动重跑。详见 `deploy/sandbox/README.md`。
+- **技能产出的复核与归档（M7）**：复核者读 pptx 每页文字和技能自检 `qa.md`，不直接读二进制；通过后合同项目归档到文件管理（按任务类型的归档目录），自建项目留平台存储。
 - **平台产出**：没有合同实例的项目也能保存产出（`task_artifact_blob`），下载走平台；有合同的项目后续再补归档到文件管理。
 
 配置：
@@ -154,12 +157,21 @@ docker compose -f docker-compose.prod.yml up -d
 | `MODEL_HOST_IP` | `104.18.11.66` | 本地 compose 固定 `opencode.ai` 的可用 IP（只影响本地 runner/worker，生产不用） |
 | `NWBD_WS_FILE_MANAGE_BASE` | `http://nwbd-fm-api:8000` | 文件管理内部地址；本地 runner 用 `http://127.0.0.1:8082` |
 | `NWBD_WS_FILE_MANAGE_TOKEN` | 空 | 文件管理内部令牌，归档必填 |
+| `NWBD_WS_SKILLS_BASE` | `http://8.160.178.247:18138` | 技能库地址，执行时按名称取当前发布版 |
+| `NWBD_WS_SKILL_CACHE_DIR` | `/var/lib/nwbd/skills` | 技能包缓存目录（按 `name@sha256` 存） |
+| `NWBD_WS_SANDBOX_ENABLED` | `false` | 技能沙箱开关；本地 compose 默认 `true` |
+| `NWBD_WS_SANDBOX_IMAGE` | `nwbd-sandbox:latest` | 沙箱镜像 |
+| `NWBD_WS_SANDBOX_WORKDIR` | `/var/lib/nwbd/workspaces` | 任务工作区根目录 |
+| `NWBD_WS_SANDBOX_NETWORK` | `host` | 沙箱容器网络 |
+| `NWBD_WS_SANDBOX_MEMORY` / `_CPUS` | `4g` / `2` | 单任务资源上限 |
+| `NWBD_WS_SANDBOX_TIMEOUT_SECONDS` | `3600` | 单任务超时；到点已有产出按成功回收 |
+| `NWBD_WS_SANDBOX_EXTRA_HOST` | 空 | 固定 `opencode.ai` 的 IP，写成 `opencode.ai:1.2.3.4` |
 
 本地 `deploy/.env` 里的 `MODEL_ENV_FILE` 指向用户目录的密钥文件；生产把 `NWBD_WS_MODEL_API_KEY` 放 `.env.server`（或同样挂载密钥文件），不要写进仓库。
 
 本地 runner 和 worker 用 host 网络并固定 `opencode.ai` 的 IP，绕开 Docker Desktop 桥接网络访问 Cloudflare 的 TLS 超时；IP 写在 `deploy/.env` 的 `MODEL_HOST_IP`，Cloudflare 地址不可用时改这里即可。生产 runner/worker 仍用 bridge 网络。
 
-页面：侧边栏 → 智能体中心（智能体 / 执行者 / 流程 / 事件 / 提议 / 例外 / 知识 / 评测 / 自治；例外可处理待确认项、待归档与待补充，评测含效能洞察与回归用例）；顶部铃铛为站内通知；任务详情的「执行方式」「技能输入」「复核」「归档」卡片；项目详情的「阶段推进待确认」和「门禁」列。
+页面：侧边栏 → 智能体中心（智能体 / 流程 / 事件 / 提议 / 例外 / 知识 / 评测 / 自治；例外可处理待确认项、待归档与待补充，评测含效能洞察与回归用例）；顶部铃铛为站内通知；任务详情的「执行方式」「技能输入」「复核」「归档」卡片；项目详情的「阶段推进待确认」和「门禁」列。
 
 演示链路：
 
@@ -270,11 +282,7 @@ http://127.0.0.1:8090/login
 | GET | `/api/admin/exceptions` | 例外看板（逾期 / 门禁 / 复核 / 执行 / 提议） |
 | POST | `/api/admin/exceptions/tasks/{id}/retry` | 清除执行错误，重新排队 |
 | GET | `/api/admin/insights` | 任务类型估算偏差与成员负载（近 90 天） |
-| GET | `/api/admin/executors` | 执行者、技能模板与任务类型配置 |
-| POST | `/api/admin/executors` | 新增执行者 |
-| PATCH | `/api/admin/executors/{id}` | 修改执行者模型、并发、任务类型 |
-| GET | `/api/admin/skills-config` | 技能模板列表 |
-| PATCH | `/api/admin/skills-config/{id}` | 保存技能提示词/输出类型 |
+| PATCH | `/api/admin/agents/{id}` | 修改智能体名称 / 模型 / 并发，或启用停用 |
 | POST | `/api/admin/contracts/{instanceID}/sync` | 按合同审批实例补建/关联项目 |
 | POST | `/api/admin/exceptions/tasks/{id}/retry-archive` | 重新排队归档 |
 | GET | `/api/notifications?limit=` | 当前用户的站内通知与未读数 |
@@ -289,7 +297,7 @@ http://127.0.0.1:8090/login
 | POST | `/api/projects/{id}/tasks` | 下发任务 |
 | PATCH | `/api/projects/{id}/decisions/{decisionId}` | 项目经理 / 部门经理确认阶段推进提议 |
 | PATCH | `/api/tasks/{id}/status` | 任务状态流转 |
-| PATCH | `/api/tasks/{id}/executor` | 切换人工 / 平台执行 |
+| PATCH | `/api/tasks/{id}/execution-mode` | 切换 agent / 人工执行 |
 | GET | `/api/tasks/{id}/skill-inputs` | 任务技能输入轮次与文件 |
 | POST | `/api/tasks/{id}/skill-inputs/{requestId}/submit` | 保存技能输入并继续执行 |
 | GET | `/api/tasks/{id}/skill-inputs/files/{fileId}` | 下载技能输入文件 |

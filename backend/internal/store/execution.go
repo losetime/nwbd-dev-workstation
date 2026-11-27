@@ -3,34 +3,39 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// ClaimAgentTask 认领一条由智能体执行的任务：置为进行中、attempt+1、写认领时间。
-// 30 分钟租约，崩溃后可被重新认领。
-func (s *Store) ClaimAgentTask(ctx context.Context, agentID string) (*BoardTask, error) {
+// ClaimAgentTask 认领一条 agent 执行的任务：置为进行中、attempt+1、写认领时间和执行者。
+// runner 必须先有空闲槽位再调用，避免认领后排队。租约到期后可被重新认领。
+func (s *Store) ClaimAgentTask(ctx context.Context, agentID string, lease time.Duration) (*BoardTask, error) {
+	if lease <= 0 {
+		lease = 30 * time.Minute
+	}
 	var id string
 	err := s.pool.QueryRow(ctx, `
 		UPDATE task SET
 			executor_claimed_at = now(),
+			executor_actor_id = $1,
 			status = CASE WHEN status = '未开始' THEN '进行中' ELSE status END,
 			agent_state = '执行中',
 			attempt_count = attempt_count + 1,
 			updated_at = now()
 		WHERE id = (
 			SELECT id FROM task
-			WHERE executor_actor_id = $1
+			WHERE COALESCE(execution_mode, 'agent') = 'agent'
 			  AND status IN ('未开始', '进行中', '已延期')
 			  AND COALESCE(review_status, '') = ''
 			  AND COALESCE(agent_state, '') IN ('', '待执行')
-			  AND (executor_claimed_at IS NULL OR executor_claimed_at < now() - interval '30 minutes')
+			  AND (executor_claimed_at IS NULL OR executor_claimed_at < now() - $2::interval)
 			ORDER BY created_at
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED
 		)
-		RETURNING id`, agentID).Scan(&id)
+		RETURNING id`, agentID, fmt.Sprintf("%d seconds", int(lease.Seconds()))).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -69,6 +74,25 @@ func (s *Store) ClearAgentTask(ctx context.Context, taskID string) error {
 	return err
 }
 
+// FailAgentTask 停止自动重试，任务停在「执行失败」等人工处理。
+func (s *Store) FailAgentTask(ctx context.Context, taskID, message string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE task SET executor_claimed_at = NULL, executor_error = $2,
+			agent_state = '执行失败', updated_at = now()
+		WHERE id = $1`, taskID, truncateText(message, 500))
+	return err
+}
+
+// CountRecentFailures 统计任务最近一段时间内失败的执行次数，用于判断是否停止自动重试。
+func (s *Store) CountRecentFailures(ctx context.Context, taskID string, window time.Duration) (int, error) {
+	var count int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM run
+		WHERE task_id = $1 AND status = '失败' AND finished_at > now() - $2::interval`,
+		taskID, fmt.Sprintf("%d seconds", int(window.Seconds()))).Scan(&count)
+	return count, err
+}
+
 // RunInput 是一次平台执行的参数。
 type RunInput struct {
 	TaskID          string
@@ -76,6 +100,13 @@ type RunInput struct {
 	ExecutorActorID string
 	ModelProvider   string
 	ModelName       string
+	// 技能执行：记录本次实际使用的技能包版本与沙箱容器。
+	SkillName    string
+	SkillVersion int
+	SkillSHA     string
+	SandboxID    string
+	// Lease 是认领租约；技能任务耗时长，需要放大。
+	Lease time.Duration
 }
 
 // StartRun 创建执行记录；同一任务已有活跃 run 时先清理超时的。
@@ -85,13 +116,19 @@ func (s *Store) StartRun(ctx context.Context, in RunInput) (string, error) {
 		WHERE task_id = $1 AND status IN ('排队', '运行中') AND lease_until IS NOT NULL AND lease_until < now()`,
 		in.TaskID)
 
+	lease := in.Lease
+	if lease <= 0 {
+		lease = 15 * time.Minute
+	}
 	id := NewID()
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO run (id, task_id, attempt, executor_actor_id, executor_kind,
-			model_provider, model_name, status, lease_until)
-		VALUES ($1, $2, $3, NULLIF($4, ''), 'agent', $5, $6, '运行中', $7)`,
+			model_provider, model_name, status, lease_until,
+			skill_name, skill_version, skill_sha, sandbox_id)
+		VALUES ($1, $2, $3, NULLIF($4, ''), 'agent', $5, $6, '运行中', $7,
+			$8, NULLIF($9, 0), $10, $11)`,
 		id, in.TaskID, in.Attempt, in.ExecutorActorID, in.ModelProvider, in.ModelName,
-		time.Now().Add(15*time.Minute))
+		time.Now().Add(lease), in.SkillName, in.SkillVersion, in.SkillSHA, in.SandboxID)
 	if err != nil {
 		return "", err
 	}

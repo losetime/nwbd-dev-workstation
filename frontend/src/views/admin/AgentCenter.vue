@@ -4,13 +4,11 @@ import { computed, onMounted, reactive, ref } from "vue";
 
 import {
     createEvalCase,
-    createExecutor,
     decideProposal,
     deleteEvalCase,
     getAutonomy,
     getEvalSummary,
     getExceptions,
-    getExecutorConfig,
     getInsights,
     getKnowledge,
     listAgents,
@@ -27,10 +25,8 @@ import {
     setAgentStatus,
     setEvalCaseEnabled,
     setProjectAutonomy,
-    updateAgentSkill,
-    updateExecutor,
+    updateAgent,
     type AgentItem,
-    type AgentSkillConfig,
     type AutonomyOverview,
     type DecisionItem,
     type DomainEvent,
@@ -40,8 +36,6 @@ import {
     type EventSummary,
     type ExceptionBoard,
     type ExceptionItem,
-    type ExecutorConfig,
-    type ExecutorConfigResponse,
     type Insights,
     type KnowledgeDoc,
     type KnowledgeHit,
@@ -56,7 +50,6 @@ const toast = useToast();
 
 type TabKey =
     | "agents"
-    | "executors"
     | "playbooks"
     | "events"
     | "decisions"
@@ -66,7 +59,6 @@ type TabKey =
     | "autonomy";
 const TABS: { key: TabKey; label: string }[] = [
     { key: "agents", label: "智能体" },
-    { key: "executors", label: "执行者" },
     { key: "playbooks", label: "流程" },
     { key: "events", label: "事件" },
     { key: "decisions", label: "提议" },
@@ -111,105 +103,41 @@ const exceptionLoading = ref(false);
 const skillModalTask = ref("");
 const skillModalRequest = ref<SkillInputRequest | null>(null);
 const insights = ref<Insights | null>(null);
-const executorConfig = ref<ExecutorConfigResponse | null>(null);
-const executorLoading = ref(false);
-const executorSaving = ref(false);
-const executorFormOpen = ref(false);
-const executorForm = reactive({
-    id: "",
-    name: "",
-    model_name: "deepseek-v4.1-flash",
-    concurrency: 1,
-    task_types: [] as string[],
-});
-const skillDrafts = ref<Record<string, { prompt: string; enabled: boolean }>>({});
+const agentFormOpen = ref(false);
+const agentSaving = ref(false);
+const agentForm = reactive({ id: "", name: "", model_name: "", concurrency: 1 });
 
-async function loadExecutors(): Promise<void> {
-    executorLoading.value = true;
-    try {
-        const data = await getExecutorConfig();
-        executorConfig.value = data;
-        const drafts: Record<string, { prompt: string; enabled: boolean }> = {};
-        for (const sk of data.skills) {
-            drafts[sk.id] = { prompt: sk.prompt, enabled: sk.enabled };
-        }
-        skillDrafts.value = drafts;
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "读取执行者配置失败");
-    } finally {
-        executorLoading.value = false;
+function openAgentForm(item: AgentItem): void {
+    agentForm.id = item.id;
+    agentForm.name = item.name;
+    agentForm.model_name = item.model_name;
+    agentForm.concurrency = item.concurrency || 1;
+    agentFormOpen.value = true;
+}
+
+async function saveAgentForm(): Promise<void> {
+    const name = agentForm.name.trim();
+    const modelName = agentForm.model_name.trim();
+    if (!name || !modelName) {
+        toast.error("名称和模型名必填");
+        return;
     }
-}
-
-function openExecutorForm(item?: ExecutorConfig): void {
-    if (item) {
-        executorForm.id = item.id;
-        executorForm.name = item.name;
-        executorForm.model_name = item.model_name;
-        executorForm.concurrency = item.concurrency;
-        executorForm.task_types = [...item.task_types];
-    } else {
-        executorForm.id = "";
-        executorForm.name = "";
-        executorForm.model_name = "deepseek-v4.1-flash";
-        executorForm.concurrency = 1;
-        executorForm.task_types = [];
-    }
-    executorFormOpen.value = true;
-}
-
-function toggleExecutorTaskType(code: string): void {
-    const idx = executorForm.task_types.indexOf(code);
-    if (idx >= 0) executorForm.task_types.splice(idx, 1);
-    else executorForm.task_types.push(code);
-}
-
-async function saveExecutorForm(): Promise<void> {
-    executorSaving.value = true;
+    agentSaving.value = true;
     try {
-        const payload = {
-            name: executorForm.name.trim(),
-            model_name: executorForm.model_name.trim(),
-            concurrency: Number(executorForm.concurrency) || 1,
-            task_types: executorForm.task_types,
-        };
-        if (!payload.name || !payload.model_name) {
-            toast.error("名称和模型名必填");
-            return;
-        }
-        if (executorForm.id) {
-            await updateExecutor(executorForm.id, payload);
-        } else {
-            await createExecutor(payload);
-        }
-        toast.success("执行者已保存");
-        executorFormOpen.value = false;
-        await loadExecutors();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "保存失败");
-    } finally {
-        executorSaving.value = false;
-    }
-}
-
-async function saveSkill(sk: AgentSkillConfig): Promise<void> {
-    const draft = skillDrafts.value[sk.id];
-    if (!draft) return;
-    try {
-        await updateAgentSkill(sk.id, {
-            name: sk.name,
-            task_type_code: sk.task_type_code,
-            output_kind: sk.output_kind,
-            prompt: draft.prompt,
-            enabled: draft.enabled,
+        await updateAgent(agentForm.id, {
+            name,
+            model_name: modelName,
+            concurrency: Number(agentForm.concurrency) || 1,
         });
-        toast.success("技能模板已保存");
-        await loadExecutors();
+        toast.success("智能体已保存，换模型对下一次认领生效");
+        agentFormOpen.value = false;
+        await load();
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "保存失败");
+    } finally {
+        agentSaving.value = false;
     }
 }
-
 const autonomyLabels = computed(() =>
     [...(autonomy.value?.action_labels ?? [])].sort((a, b) => a.key.localeCompare(b.key)),
 );
@@ -274,8 +202,8 @@ const EVENT_LABEL: Record<string, string> = {
     "task.plan_published": "策划已归档",
     "task.archive_failed": "归档失败",
     "task.archive_retry_requested": "重试归档",
+    "agent.config_updated": "修改智能体配置",
     "agent.executor_created": "新增执行者",
-    "agent.executor_updated": "更新执行者",
     "task.execution_retry_requested": "重新执行",
     "autonomy.rolled_back": "自动动作回滚",
 };
@@ -316,7 +244,6 @@ async function selectTab(key: TabKey): Promise<void> {
     if (key === "eval") await loadEval();
     if (key === "exceptions") await loadExceptions();
     if (key === "autonomy") await loadAutonomy();
-    if (key === "executors") await loadExecutors();
 }
 
 async function loadKnowledge(): Promise<void> {
@@ -760,130 +687,23 @@ onMounted(() => {
                                     <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(agent.status)">{{ agent.status }}</span>
                                 </td>
                                 <td class="px-4 py-2.5">
-                                    <button
-                                        class="btn-quiet !px-2 !py-0.5 text-[11px]"
-                                        type="button"
-                                        :disabled="acting === agent.id"
-                                        @click="toggleAgent(agent)"
-                                    >
-                                        {{ agent.status === "启用" ? "停用" : "启用" }}
-                                    </button>
+                                    <div class="flex gap-1">
+                                        <button class="btn-quiet !px-2 !py-0.5 text-[11px]" type="button" @click="openAgentForm(agent)">
+                                            配置
+                                        </button>
+                                        <button
+                                            class="btn-quiet !px-2 !py-0.5 text-[11px]"
+                                            type="button"
+                                            :disabled="acting === agent.id"
+                                            @click="toggleAgent(agent)"
+                                        >
+                                            {{ agent.status === "启用" ? "停用" : "启用" }}
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
-            </div>
-
-            <!-- 执行者 -->
-            <div v-else-if="tab === 'executors'" class="mt-4">
-                <div class="flex flex-wrap items-center gap-2">
-                    <p class="text-[11px] text-ink-faint">
-                        执行者从数据库加载；任务类型指定默认执行者后，下发任务会自动挂上该执行者，runner 按它的模型执行。
-                    </p>
-                    <button class="btn-solid ml-auto !py-1.5 text-[12px]" type="button" @click="openExecutorForm()">
-                        + 新增执行者
-                    </button>
-                </div>
-
-                <div v-if="executorFormOpen" class="mt-2 shell-card px-4 py-3">
-                    <div class="grid gap-3 sm:grid-cols-3">
-                        <label class="flex flex-col gap-1">
-                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">名称</span>
-                            <input v-model="executorForm.name" class="field !py-1.5 !text-[12.5px]" placeholder="例如：项目策划执行者" />
-                        </label>
-                        <label class="flex flex-col gap-1">
-                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">模型名</span>
-                            <input v-model="executorForm.model_name" class="field !py-1.5 !text-[12.5px]" placeholder="deepseek-v4.1-flash" />
-                        </label>
-                        <label class="flex flex-col gap-1">
-                            <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">并发</span>
-                            <input v-model.number="executorForm.concurrency" class="field !py-1.5 !text-[12.5px]" type="number" min="1" max="4" />
-                        </label>
-                    </div>
-                    <div class="mt-3 border-t border-line pt-3">
-                        <p class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">默认执行任务类型</p>
-                        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-                            <label v-for="t in executorConfig?.task_types ?? []" :key="t.code" class="flex items-center gap-1.5 text-[12px] text-ink-soft">
-                                <input
-                                    type="checkbox"
-                                    :checked="executorForm.task_types.includes(t.code)"
-                                    @change="toggleExecutorTaskType(t.code)"
-                                />
-                                {{ t.code }} · {{ t.name }}
-                            </label>
-                        </div>
-                    </div>
-                    <div class="mt-3 flex justify-end gap-2">
-                        <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="executorFormOpen = false">取消</button>
-                        <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="executorSaving" @click="saveExecutorForm">
-                            {{ executorSaving ? "保存中…" : "保存" }}
-                        </button>
-                    </div>
-                </div>
-
-                <div class="mt-2 shell-card overflow-x-auto">
-                    <table class="w-full min-w-[760px] text-[12px]">
-                        <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
-                            <tr>
-                                <th class="px-4 py-2 font-medium">执行者</th>
-                                <th class="px-4 py-2 font-medium">模型</th>
-                                <th class="px-4 py-2 font-medium">并发</th>
-                                <th class="px-4 py-2 font-medium">任务类型</th>
-                                <th class="px-4 py-2 font-medium">状态</th>
-                                <th class="px-4 py-2 font-medium">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-line">
-                            <tr v-for="item in executorConfig?.executors ?? []" :key="item.id">
-                                <td class="px-4 py-2.5 text-ink">{{ item.name }}</td>
-                                <td class="px-4 py-2.5 font-mono text-[11px] text-ink-soft">{{ item.model_name }}</td>
-                                <td class="px-4 py-2.5 text-ink-soft">{{ item.concurrency }}</td>
-                                <td class="px-4 py-2.5 text-ink-soft">
-                                    <span v-if="item.task_types.length">{{ item.task_types.join("、") }}</span>
-                                    <span v-else class="text-ink-faint">未分配</span>
-                                </td>
-                                <td class="px-4 py-2.5">
-                                    <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(item.status)">{{ item.status }}</span>
-                                </td>
-                                <td class="px-4 py-2.5">
-                                    <button class="btn-quiet !px-2 !py-0.5 text-[11px]" type="button" @click="openExecutorForm(item)">配置</button>
-                                </td>
-                            </tr>
-                            <tr v-if="!(executorConfig?.executors.length)">
-                                <td colspan="6" class="px-4 py-8 text-center text-[12px] text-ink-faint">还没有执行者。</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <div class="mt-5 flex flex-wrap items-center gap-2">
-                    <h3 class="font-display text-[15px] text-ink">技能模板</h3>
-                    <span class="text-[11px] text-ink-faint">任务类型 → 提示词与输出格式；保存后新任务使用新版本</span>
-                    <button class="btn-quiet ml-auto !py-1.5 text-[12px]" type="button" @click="loadExecutors">刷新</button>
-                </div>
-                <div class="mt-2 space-y-3">
-                    <div v-for="sk in executorConfig?.skills ?? []" :key="sk.id" class="shell-card px-4 py-3">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-[13px] text-ink">{{ sk.name }}</span>
-                            <span class="font-mono text-[10px] text-ink-faint">{{ sk.code }}</span>
-                            <span class="border border-line bg-paper px-1.5 py-0.5 text-[10px] text-ink-faint">
-                                {{ sk.task_type_code || "未绑定" }} · {{ sk.output_kind }} · v{{ sk.version }}
-                            </span>
-                            <label class="ml-auto flex items-center gap-1.5 text-[11px] text-ink-soft">
-                                <input v-model="skillDrafts[sk.id].enabled" type="checkbox" />
-                                启用
-                            </label>
-                            <button class="btn-solid !py-1 text-[11px]" type="button" @click="saveSkill(sk)">保存</button>
-                        </div>
-                        <textarea
-                            v-model="skillDrafts[sk.id].prompt"
-                            class="field mt-2 font-mono !text-[11px]"
-                            rows="8"
-                        ></textarea>
-                    </div>
-                    <p v-if="executorLoading" class="text-[11px] text-ink-faint">正在读取…</p>
-                    <p v-if="!(executorConfig?.skills.length)" class="text-[11px] text-ink-faint">还没有技能模板。</p>
                 </div>
             </div>
 
@@ -1628,6 +1448,39 @@ onMounted(() => {
                 </div>
             </div>
         </template>
+
+        <div v-if="agentFormOpen" class="fixed inset-0 z-40 flex items-center justify-center bg-ink/30 px-4" @click.self="agentFormOpen = false">
+            <div class="w-full max-w-[460px] border border-line bg-white shadow-[0_20px_60px_rgba(18,19,22,0.18)]">
+                <header class="flex items-start justify-between border-b border-line px-5 py-3.5">
+                    <div>
+                        <h3 class="font-display text-[15px] text-ink">配置智能体</h3>
+                        <p class="mt-0.5 text-[11px] text-ink-faint">改名和换模型在 runner 下一次认领任务时生效。</p>
+                    </div>
+                    <button class="text-[18px] leading-none text-ink-faint hover:text-ink" type="button" @click="agentFormOpen = false">×</button>
+                </header>
+                <div class="space-y-3 px-5 py-4">
+                    <label class="flex flex-col gap-1">
+                        <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">名称</span>
+                        <input v-model="agentForm.name" class="field !py-1.5 !text-[12.5px]" placeholder="例如：项目策划执行者" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">模型名</span>
+                        <input v-model="agentForm.model_name" class="field font-mono !py-1.5 !text-[12px]" placeholder="deepseek-v4.1-flash" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">并发</span>
+                        <input v-model.number="agentForm.concurrency" class="field !py-1.5 !text-[12.5px]" type="number" min="1" max="4" />
+                        <span class="text-[10.5px] text-ink-faint">技能任务耗时长，建议保持 1。</span>
+                    </label>
+                </div>
+                <footer class="flex justify-end gap-2 border-t border-line px-5 py-3">
+                    <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="agentFormOpen = false">取消</button>
+                    <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="agentSaving" @click="saveAgentForm">
+                        {{ agentSaving ? "保存中…" : "保存" }}
+                    </button>
+                </footer>
+            </div>
+        </div>
 
         <SkillInputModal
             v-if="skillModalRequest"

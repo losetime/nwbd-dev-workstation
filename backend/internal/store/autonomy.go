@@ -381,7 +381,9 @@ func (s *Store) DeleteOpenSubtasks(ctx context.Context, taskID string, ids []str
 // ResetAgentTaskForRetry 清除执行认领与错误，让 runner 重新认领。
 func (s *Store) ResetAgentTaskForRetry(ctx context.Context, taskID string) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
-		UPDATE task SET executor_claimed_at = NULL, executor_error = '', updated_at = now()
+		UPDATE task SET executor_claimed_at = NULL, executor_error = '',
+			agent_state = CASE WHEN agent_state = '执行失败' THEN '待执行' ELSE agent_state END,
+			updated_at = now()
 		WHERE id = $1
 		  AND status IN ('未开始', '进行中', '已延期')
 		  AND executor_actor_id IS NOT NULL

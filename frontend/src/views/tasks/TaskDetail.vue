@@ -15,7 +15,8 @@ import {
     listSkills,
     priorityTone,
     saveTimesheet,
-    setTaskExecutor,
+    setTaskExecutionMode,
+    skillInputFileURL,
     startTask,
     taskTone,
     updateMyTask,
@@ -91,7 +92,13 @@ const taskId = computed(() => String(route.params.id));
 const openSkillRequest = computed(
     () => skillInputs.value?.requests.find((item) => item.status === "待补充") ?? null,
 );
-const agentEnabled = computed(() => Boolean(task.value?.executor_actor_id));
+const latestInputRequest = computed(
+    () => skillInputs.value?.requests.find((item) => item.status === "已提交") ?? null,
+);
+const latestInputFiles = computed(
+    () => (latestInputRequest.value?.files ?? []).filter((file) => !file.deleted),
+);
+const agentEnabled = computed(() => (task.value?.execution_mode || (task.value?.executor_actor_id ? "agent" : "human")) === "agent");
 const tsTotal = computed(() =>
     tsRows.value.reduce((sum, row) => sum + (Number(row.hours) || 0), 0),
 );
@@ -386,9 +393,10 @@ async function retryArchive(): Promise<void> {
 async function toggleAgentExecution(): Promise<void> {
     if (executorSaving.value) return;
     executorSaving.value = true;
+    const next = agentEnabled.value ? "human" : "agent";
     try {
-        await setTaskExecutor(taskId.value, !agentEnabled.value);
-        toast.success(agentEnabled.value ? "已改为人工执行" : "已交给平台执行");
+        await setTaskExecutionMode(taskId.value, next);
+        toast.success(next === "agent" ? "已改为 agent 执行" : "已改为人工执行");
         await load();
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "切换失败");
@@ -420,6 +428,7 @@ async function openEdit(): Promise<void> {
         plan_start: fmtDate(t.plan_start),
         plan_due: fmtDate(t.plan_due),
         estimate_hours: t.estimate_hours ? String(t.estimate_hours) : "",
+        execution_mode: t.execution_mode || "agent",
     };
     modal.value = "edit";
     if (!skills.value.length) {
@@ -586,7 +595,7 @@ onUnmounted(() => {
                                 :disabled="executorSaving || task.agent_state === '执行中'"
                                 @click="toggleAgentExecution"
                             >
-                                {{ agentEnabled ? "改为人工执行" : "交给平台执行" }}
+                                {{ agentEnabled ? "改为人工执行" : "改为 agent 执行" }}
                             </button>
                             <button
                                 v-if="openSkillRequest"
@@ -600,6 +609,22 @@ onUnmounted(() => {
                         <p v-if="openSkillRequest" class="mt-2 text-[11.5px] leading-6 text-amber-700">
                             {{ openSkillRequest.message }}
                         </p>
+                        <div v-if="latestInputFiles.length" class="mt-2 border-t border-line pt-2">
+                            <p class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">
+                                技能输入（第 {{ latestInputRequest?.round }} 轮）
+                            </p>
+                            <ul class="mt-1 space-y-1">
+                                <li v-for="file in latestInputFiles" :key="file.id" class="flex items-center gap-2 text-[12px]">
+                                    <a class="min-w-0 flex-1 truncate text-ink hover:underline" :href="skillInputFileURL(taskId, file.id)">
+                                        {{ file.name }}
+                                    </a>
+                                    <span class="text-[10.5px] text-ink-faint">{{ (file.size / 1024 / 1024).toFixed(1) }} MB</span>
+                                </li>
+                            </ul>
+                            <p v-if="latestInputRequest?.note" class="mt-1 text-[11px] leading-5 text-ink-soft">
+                                备注：{{ latestInputRequest.note }}
+                            </p>
+                        </div>
                     </section>
 
                     <section v-if="task.archive_status" class="shell-card px-5 py-4">

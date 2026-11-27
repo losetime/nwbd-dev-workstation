@@ -83,7 +83,7 @@ func (s *Store) CreateSkillInputRequest(ctx context.Context, taskID, message str
 
 	if _, err := tx.Exec(ctx, `
 		UPDATE task SET agent_state = '待补充', input_request_id = $2,
-			executor_claimed_at = NULL, updated_at = now()
+			executor_claimed_at = NULL, executor_error = '', updated_at = now()
 		WHERE id = $1`, taskID, existing); err != nil {
 		return nil, err
 	}
@@ -272,16 +272,20 @@ func (s *Store) SetTaskAgentState(ctx context.Context, taskID, state string) err
 	return err
 }
 
-// SetTaskExecutor 手动设置/取消任务的平台执行者。
-func (s *Store) SetTaskExecutor(ctx context.Context, taskID, actorID string) error {
+// SetTaskExecutionMode 切换任务的执行方式：agent / human。
+func (s *Store) SetTaskExecutionMode(ctx context.Context, taskID, mode string) error {
+	if mode != "human" {
+		mode = "agent"
+	}
 	state := ""
-	if actorID != "" {
+	if mode == "agent" {
 		state = "待执行"
 	}
 	_, err := s.pool.Exec(ctx, `
-		UPDATE task SET executor_actor_id = NULLIF($2, ''), agent_state = $3,
-			executor_claimed_at = NULL, executor_error = '', updated_at = now()
-		WHERE id = $1`, taskID, actorID, state)
+		UPDATE task SET execution_mode = $2, agent_state = $3,
+			executor_claimed_at = NULL, executor_error = '', executor_actor_id = NULL,
+			updated_at = now()
+		WHERE id = $1`, taskID, mode, state)
 	return err
 }
 
