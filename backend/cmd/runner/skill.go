@@ -108,7 +108,7 @@ func runSkillTask(
 
 	switch result.Status {
 	case "needs_input":
-		finishSkillRun(ctx, st, log, runID, "失败", "等待补充输入："+result.Message)
+		finishSkillRun(ctx, st, log, runID, "等待输入", "等待补充输入："+result.Message)
 		requestSkillInput(ctx, st, log, task, result.Message, agent)
 		return
 	case "failed":

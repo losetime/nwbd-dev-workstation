@@ -130,6 +130,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 			"status": run.Status, "model": run.ModelName, "skill": run.SkillName,
 			"progress": run.Progress, "log_tail": run.LogTail, "error": run.Error,
 			"started_at": run.StartedAt, "finished_at": run.FinishedAt, "elapsed": elapsed,
+			"attempt": run.Attempt,
 		})
 	}
 

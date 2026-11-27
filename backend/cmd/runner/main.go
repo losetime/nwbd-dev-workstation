@@ -543,7 +543,7 @@ func finishFailure(ctx context.Context, st *store.Store, log *slog.Logger, agent
 func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.Client, deps *skillDeps, reviewer *store.Actor, task *store.BoardTask) {
 	runID, err := st.StartRun(ctx, store.RunInput{
 		TaskID: task.ID, Attempt: task.AttemptCount, ExecutorActorID: reviewer.ID,
-		ModelProvider: "opencode-go", ModelName: cfg.ModelName,
+		ModelProvider: "opencode-go", ModelName: cfg.ModelName, Kind: "reviewer",
 	})
 	if err != nil {
 		log.Error("创建复核记录失败", "task", task.ID, "error", err)

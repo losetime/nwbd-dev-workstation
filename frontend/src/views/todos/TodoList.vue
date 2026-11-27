@@ -82,6 +82,11 @@ async function decide(item: PendingItem, status: "已批准" | "已拒绝"): Pro
     }
 }
 
+function runHint(run: ExecutionItem): string {
+    if (run.status === "运行中") return run.progress || "启动中…";
+    if (run.status === "等待输入") return (run.error || "等待补充输入").replace(/^等待补充输入：/, "");
+    return run.error || "已完成";
+}
 function elapsedText(seconds: number): string {
     if (seconds < 60) return `${seconds} 秒`;
     if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟`;
@@ -90,6 +95,7 @@ function elapsedText(seconds: number): string {
 
 function statusTone(status: string): string {
     if (status === "运行中") return "border-info/40 bg-blue-50 text-info";
+    if (status === "等待输入") return "border-amber-500/40 bg-amber-50 text-amber-700";
     if (status === "成功") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     return "border-accent/40 bg-accent-soft text-accent";
 }
@@ -206,13 +212,14 @@ onMounted(() => {
                     <li v-for="run in executions" :key="run.run_id" class="relative px-3 py-2.5 text-[12px]">
                         <div class="flex items-center gap-2">
                             <span class="border px-1.5 py-0.5 text-[10px]" :class="statusTone(run.status)">{{ run.status }}</span>
+                            <span v-if="run.attempt > 1" class="shrink-0 border border-line bg-paper px-1 py-0.5 text-[10px] text-ink-faint">第 {{ run.attempt }} 次</span>
                             <a class="min-w-0 flex-1 cursor-pointer truncate text-ink hover:underline" @click="router.push(`/tasks/${run.task_id}`)">
                                 {{ run.task_name }}
                             </a>
                             <span class="shrink-0 text-[10px] text-ink-faint">{{ elapsedText(run.elapsed) }}</span>
                         </div>
                         <p class="mt-1 truncate text-[10.5px] text-ink-faint">
-                            {{ run.status === "运行中" ? run.progress || "启动中…" : run.error || "已完成" }}
+                            {{ runHint(run) }}
                         </p>
                         <div class="mt-1 flex items-center gap-2 text-[10px] text-ink-faint">
                             <span class="shrink-0">{{ run.project_name }}</span>

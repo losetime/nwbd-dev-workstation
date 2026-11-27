@@ -108,6 +108,8 @@ type RunInput struct {
 	SandboxID    string
 	// Lease 是认领租约；技能任务耗时长，需要放大。
 	Lease time.Duration
+	// Kind 是执行记录类型：agent（执行）/ reviewer（复核）。
+	Kind string
 }
 
 // StartRun 创建执行记录；同一任务已有活跃 run 时先清理超时的。
@@ -121,14 +123,18 @@ func (s *Store) StartRun(ctx context.Context, in RunInput) (string, error) {
 	if lease <= 0 {
 		lease = 15 * time.Minute
 	}
+	kind := in.Kind
+	if kind == "" {
+		kind = "agent"
+	}
 	id := NewID()
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO run (id, task_id, attempt, executor_actor_id, executor_kind,
 			model_provider, model_name, status, lease_until,
 			skill_name, skill_version, skill_sha, sandbox_id)
-		VALUES ($1, $2, $3, NULLIF($4, ''), 'agent', $5, $6, '运行中', $7,
-			$8, NULLIF($9, 0), $10, $11)`,
-		id, in.TaskID, in.Attempt, in.ExecutorActorID, in.ModelProvider, in.ModelName,
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, '运行中', $8,
+			$9, NULLIF($10, 0), $11, $12)`,
+		id, in.TaskID, in.Attempt, in.ExecutorActorID, kind, in.ModelProvider, in.ModelName,
 		time.Now().Add(lease), in.SkillName, in.SkillVersion, in.SkillSHA, in.SandboxID)
 	if err != nil {
 		return "", err
@@ -178,6 +184,7 @@ type ExecutionRow struct {
 	Progress    string
 	LogTail     string
 	Error       string
+	Attempt     int
 	StartedAt   time.Time
 	FinishedAt  *time.Time
 	HeartbeatAt *time.Time
@@ -204,11 +211,11 @@ func (s *Store) listExecutions(ctx context.Context, projectIDs []string, where s
 		SELECT r.id, t.id, t.name, p.id, p.name, r.status,
 			COALESCE(r.model_name, ''), COALESCE(r.skill_name, ''),
 			COALESCE(r.progress_text, ''), COALESCE(r.log_tail, ''), COALESCE(r.error, ''),
-			r.started_at, r.finished_at, r.heartbeat_at
+			r.started_at, r.finished_at, r.heartbeat_at, r.attempt
 		FROM run r
 		JOIN task t ON t.id = r.task_id
 		JOIN project p ON p.id = t.project_id
-		WHERE ` + where
+		WHERE r.executor_kind <> 'reviewer' AND ` + where
 	args := []any{}
 	if projectIDs != nil {
 		query += ` AND t.project_id = ANY($1)`
@@ -228,7 +235,7 @@ func (s *Store) listExecutions(ctx context.Context, projectIDs []string, where s
 		var row ExecutionRow
 		if err := rows.Scan(&row.RunID, &row.TaskID, &row.TaskName, &row.ProjectID, &row.ProjectName,
 			&row.Status, &row.ModelName, &row.SkillName, &row.Progress, &row.LogTail, &row.Error,
-			&row.StartedAt, &row.FinishedAt, &row.HeartbeatAt); err != nil {
+			&row.StartedAt, &row.FinishedAt, &row.HeartbeatAt, &row.Attempt); err != nil {
 			return nil, err
 		}
 		out = append(out, row)

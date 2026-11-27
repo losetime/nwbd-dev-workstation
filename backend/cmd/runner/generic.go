@@ -87,7 +87,7 @@ func runGenericTask(
 	}
 
 	if needsInput, message := detectNeedsInput(result.Content); needsInput {
-		_ = st.FinishRun(ctx, runID, "失败", result.Usage.PromptTokens, result.Usage.CompletionTokens, result.Usage.CostUSD,
+		_ = st.FinishRun(ctx, runID, "等待输入", result.Usage.PromptTokens, result.Usage.CompletionTokens, result.Usage.CostUSD,
 			"等待补充输入："+message)
 		requestSkillInput(ctx, st, log, task, message, agent)
 		return
