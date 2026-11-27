@@ -100,7 +100,7 @@ onMounted(() => {
 </script>
 
 <template>
-    <section class="mx-auto max-w-[1080px]">
+    <section class="mx-auto max-w-[1280px]">
         <header class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h1 class="font-display text-[26px] leading-tight tracking-tight text-ink">我的待办</h1>
@@ -120,106 +120,109 @@ onMounted(() => {
             </span>
         </div>
 
-        <div class="mt-4 flex flex-wrap items-center gap-1 border-b border-line">
-            <button
-                class="px-3 py-2 text-[12.5px] transition-colors"
-                :class="filter === 'all' ? 'border-b-2 border-accent text-ink' : 'text-ink-soft hover:text-ink'"
-                type="button"
-                @click="filter = 'all'"
-            >
-                全部
-                <span class="ml-1 text-[10.5px] text-ink-faint">{{ pending.length }}</span>
-            </button>
-            <button
-                v-for="k in KINDS"
-                :key="k.key"
-                class="px-3 py-2 text-[12.5px] transition-colors"
-                :class="filter === k.key ? 'border-b-2 border-accent text-ink' : 'text-ink-soft hover:text-ink'"
-                type="button"
-                @click="filter = k.key"
-            >
-                {{ k.label }}
-                <span class="ml-1 text-[10.5px] text-ink-faint">{{ kindCounts[k.key] ?? 0 }}</span>
-            </button>
-        </div>
-
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">{{ error }}</p>
-
-        <div v-if="loading" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
-            正在加载…
-        </div>
-        <div v-else-if="!visible.length" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
-            当前没有待处理事项
-        </div>
-        <ul v-else class="mt-4 divide-y divide-line border border-line bg-white">
-            <li
-                v-for="item in visible"
-                :key="`${item.kind}-${item.target_id}`"
-                class="px-5 py-3 text-[12.5px] transition-colors hover:bg-paper"
-            >
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ item.label }}</span>
-                    <span class="min-w-0 flex-1 cursor-pointer truncate text-ink" @click="open(item)">{{ item.title }}</span>
-                    <span v-if="item.level" class="shrink-0 text-[10.5px] text-ink-faint">{{ item.level }}</span>
-                    <span class="shrink-0 text-[11px] text-ink-faint">{{ item.project_name }}</span>
+        <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <!-- 左：待处理 -->
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1 border-b border-line">
+                    <button
+                        class="px-3 py-2 text-[12.5px] transition-colors"
+                        :class="filter === 'all' ? 'border-b-2 border-accent text-ink' : 'text-ink-soft hover:text-ink'"
+                        type="button"
+                        @click="filter = 'all'"
+                    >
+                        全部
+                        <span class="ml-1 text-[10.5px] text-ink-faint">{{ pending.length }}</span>
+                    </button>
+                    <button
+                        v-for="k in KINDS"
+                        :key="k.key"
+                        class="px-3 py-2 text-[12.5px] transition-colors"
+                        :class="filter === k.key ? 'border-b-2 border-accent text-ink' : 'text-ink-soft hover:text-ink'"
+                        type="button"
+                        @click="filter = k.key"
+                    >
+                        {{ k.label }}
+                        <span class="ml-1 text-[10.5px] text-ink-faint">{{ kindCounts[k.key] ?? 0 }}</span>
+                    </button>
                 </div>
-                <div class="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px] text-ink-faint">
-                    <span class="min-w-0 flex-1">{{ item.detail }}</span>
-                    <span>{{ fmtDate(item.occurred_at) }}</span>
-                    <template v-if="item.kind === 'decision'">
-                        <button
-                            class="btn-solid !px-2 !py-0.5 text-[10.5px]"
-                            type="button"
-                            :disabled="deciding === item.target_id"
-                            @click.stop="decide(item, '已批准')"
-                        >
-                            批准
-                        </button>
-                        <button
-                            class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
-                            type="button"
-                            :disabled="deciding === item.target_id"
-                            @click.stop="decide(item, '已拒绝')"
-                        >
-                            拒绝
-                        </button>
-                    </template>
-                    <span v-else class="cursor-pointer hover:text-ink" @click="open(item)">查看 →</span>
-                </div>
-            </li>
-        </ul>
 
-        <section class="mt-6">
-            <header class="flex items-center justify-between">
-                <h2 class="font-display text-[16px] text-ink">执行监控</h2>
-                <span class="text-[10.5px] text-ink-faint">最近 20 条，运行中置顶</span>
-            </header>
-            <div v-if="!executions.length" class="mt-2 border border-line bg-white px-5 py-10 text-center text-[12px] text-ink-faint">
-                还没有执行记录
+                <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">{{ error }}</p>
+
+                <div v-if="loading" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+                    正在加载…
+                </div>
+                <div v-else-if="!visible.length" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+                    当前没有待处理事项
+                </div>
+                <ul v-else class="mt-4 divide-y divide-line border border-line bg-white">
+                    <li
+                        v-for="item in visible"
+                        :key="`${item.kind}-${item.target_id}`"
+                        class="px-5 py-3 text-[12.5px] transition-colors hover:bg-paper"
+                    >
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ item.label }}</span>
+                            <span class="min-w-0 flex-1 cursor-pointer truncate text-ink" @click="open(item)">{{ item.title }}</span>
+                            <span v-if="item.level" class="shrink-0 text-[10.5px] text-ink-faint">{{ item.level }}</span>
+                            <span class="shrink-0 text-[11px] text-ink-faint">{{ item.project_name }}</span>
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px] text-ink-faint">
+                            <span class="min-w-0 flex-1">{{ item.detail }}</span>
+                            <span>{{ fmtDate(item.occurred_at) }}</span>
+                            <template v-if="item.kind === 'decision'">
+                                <button
+                                    class="btn-solid !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="deciding === item.target_id"
+                                    @click.stop="decide(item, '已批准')"
+                                >
+                                    批准
+                                </button>
+                                <button
+                                    class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="deciding === item.target_id"
+                                    @click.stop="decide(item, '已拒绝')"
+                                >
+                                    拒绝
+                                </button>
+                            </template>
+                            <span v-else class="cursor-pointer hover:text-ink" @click="open(item)">查看 →</span>
+                        </div>
+                    </li>
+                </ul>
             </div>
-            <ul v-else class="mt-2 divide-y divide-line border border-line bg-white">
-                <li v-for="run in executions" :key="run.run_id" class="px-5 py-3 text-[12px]">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(run.status)">{{ run.status }}</span>
-                        <a class="min-w-0 flex-1 cursor-pointer truncate text-ink hover:underline" @click="router.push(`/tasks/${run.task_id}`)">
-                            {{ run.task_name }}
-                        </a>
-                        <span class="shrink-0 text-[10.5px] text-ink-faint">{{ run.project_name }}</span>
-                    </div>
-                    <div class="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px] text-ink-faint">
-                        <span v-if="run.skill">技能 {{ run.skill }}</span>
-                        <span v-else>模型 {{ run.model }}</span>
-                        <span>耗时 {{ elapsedText(run.elapsed) }}</span>
-                        <span class="min-w-0 flex-1 truncate">
+
+            <!-- 右：执行监控 -->
+            <aside class="min-w-0 lg:sticky lg:top-4">
+                <header class="flex items-center justify-between">
+                    <h2 class="font-display text-[15px] text-ink">执行监控</h2>
+                    <span class="text-[10px] text-ink-faint">最近 20 条</span>
+                </header>
+                <div v-if="!executions.length" class="mt-2 border border-line bg-white px-4 py-10 text-center text-[11.5px] text-ink-faint">
+                    还没有执行记录
+                </div>
+                <ul v-else class="mt-2 divide-y divide-line border border-line bg-white">
+                    <li v-for="run in executions" :key="run.run_id" class="relative px-3 py-2.5 text-[12px]">
+                        <div class="flex items-center gap-2">
+                            <span class="border px-1.5 py-0.5 text-[10px]" :class="statusTone(run.status)">{{ run.status }}</span>
+                            <a class="min-w-0 flex-1 cursor-pointer truncate text-ink hover:underline" @click="router.push(`/tasks/${run.task_id}`)">
+                                {{ run.task_name }}
+                            </a>
+                            <span class="shrink-0 text-[10px] text-ink-faint">{{ elapsedText(run.elapsed) }}</span>
+                        </div>
+                        <p class="mt-1 truncate text-[10.5px] text-ink-faint">
                             {{ run.status === "运行中" ? run.progress || "启动中…" : run.error || "已完成" }}
-                        </span>
-                        <details v-if="run.log_tail || run.progress" class="shrink-0">
-                            <summary class="cursor-pointer select-none text-ink-soft">日志</summary>
-                            <pre class="mt-1 max-h-[220px] w-full overflow-auto whitespace-pre-wrap border border-line bg-paper p-2 text-[10.5px] leading-relaxed text-ink-soft">{{ run.log_tail || run.progress }}</pre>
-                        </details>
-                    </div>
-                </li>
-            </ul>
-        </section>
-    </section>
+                        </p>
+                        <div class="mt-1 flex items-center gap-2 text-[10px] text-ink-faint">
+                            <span class="shrink-0">{{ run.project_name }}</span>
+                            <details v-if="run.log_tail || run.progress" class="ml-auto shrink-0">
+                                <summary class="cursor-pointer select-none text-ink-soft">日志</summary>
+                                <pre class="absolute right-0 z-10 mt-1 max-h-[240px] w-[320px] overflow-auto whitespace-pre-wrap border border-line bg-white p-2 text-[10px] leading-relaxed text-ink-soft shadow-[0_8px_24px_rgba(18,19,22,0.12)]">{{ run.log_tail || run.progress }}</pre>
+                            </details>
+                        </div>
+                    </li>
+                </ul>
+            </aside>
+        </div>    </section>
 </template>
