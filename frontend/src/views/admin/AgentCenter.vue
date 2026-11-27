@@ -1241,5 +1241,6 @@ onMounted(() => {
                 </footer>
             </div>
         </div>
-\n    </section>
+
+    </section>
 </template>
