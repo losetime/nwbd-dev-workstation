@@ -120,12 +120,12 @@ onMounted(() => {
             </span>
         </div>
 
-        <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,620px)_340px] lg:justify-between">
+        <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
             <!-- 左：待处理 -->
             <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-1 border-b border-line">
+                <div class="flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-line">
                     <button
-                        class="px-3 py-2 text-[12.5px] transition-colors"
+                        class="shrink-0 whitespace-nowrap px-2.5 py-2 text-[12px] transition-colors"
                         :class="filter === 'all' ? 'border-b-2 border-accent text-ink' : 'text-ink-soft hover:text-ink'"
                         type="button"
                         @click="filter = 'all'"
@@ -136,7 +136,7 @@ onMounted(() => {
                     <button
                         v-for="k in KINDS"
                         :key="k.key"
-                        class="px-3 py-2 text-[12.5px] transition-colors"
+                        class="shrink-0 whitespace-nowrap px-2.5 py-2 text-[12px] transition-colors"
                         :class="filter === k.key ? 'border-b-2 border-accent text-ink' : 'text-ink-soft hover:text-ink'"
                         type="button"
                         @click="filter = k.key"
