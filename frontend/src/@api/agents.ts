@@ -309,6 +309,7 @@ export interface ExceptionBoard {
         executions: number;
         decisions: number;
         archives: number;
+        needs_input: number;
     };
     overdue: ExceptionItem[];
     gates: ExceptionItem[];
@@ -316,6 +317,7 @@ export interface ExceptionBoard {
     executions: ExceptionItem[];
     decisions: ExceptionItem[];
     archives: ExceptionItem[];
+    needs_input: ExceptionItem[];
 }
 
 export function getExceptions(): Promise<ExceptionBoard> {

@@ -68,6 +68,10 @@ type BoardTask struct {
 	ExecutorSummary  string
 	ArchiveStatus    string
 	ArchiveError     string
+	AgentState       string
+	InputRequestID   string
+	ExecutorActorID  string
+	ExecutorError    string
 	// SubtaskTotal / SubtaskDone 子任务进度（0/0 表示没有子任务）
 	SubtaskTotal int
 	SubtaskDone  int
@@ -94,6 +98,9 @@ const boardTaskColumns = `t.id, t.project_id, p.name, COALESCE(t.stage, ''), t.n
 	COALESCE(t.review_status, ''), t.review_rounds, COALESCE(t.reviewer_actor_id, ''),
 	COALESCE(t.executor_feedback, ''), COALESCE(t.executor_summary, ''),
 	COALESCE(t.archive_status, ''), COALESCE(t.archive_error, ''),
+	COALESCE(t.agent_state, ''), COALESCE(t.input_request_id, ''),
+	COALESCE(t.executor_actor_id, ''),
+	COALESCE(t.executor_error, ''),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done)`
 
@@ -111,6 +118,9 @@ func scanBoardTask(row pgx.Row) (BoardTask, error) {
 		&t.ApprovalInstanceID, &t.ApprovalStatus,
 		&t.ReviewStatus, &t.ReviewRounds, &t.ReviewerActorID, &t.ExecutorFeedback, &t.ExecutorSummary,
 		&t.ArchiveStatus, &t.ArchiveError,
+		&t.AgentState, &t.InputRequestID,
+		&t.ExecutorActorID,
+		&t.ExecutorError,
 		&t.SubtaskTotal, &t.SubtaskDone)
 	if err != nil {
 		return t, err
@@ -496,9 +506,13 @@ func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor str
 			result_agent = NULLIF($4, ''),
 			finished_at = now(),
 			actual_done = COALESCE(actual_done, CURRENT_DATE),
+			agent_state = '',
 			updated_at = now()
 		WHERE id = $1`,
 		id, status, summary, actor)
+	if err == nil {
+		_ = s.CleanupSkillInputs(ctx, id)
+	}
 	return err
 }
 

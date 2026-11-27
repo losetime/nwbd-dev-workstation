@@ -16,6 +16,7 @@ func (s *Store) ClaimAgentTask(ctx context.Context, agentID string) (*BoardTask,
 		UPDATE task SET
 			executor_claimed_at = now(),
 			status = CASE WHEN status = '未开始' THEN '进行中' ELSE status END,
+			agent_state = '执行中',
 			attempt_count = attempt_count + 1,
 			updated_at = now()
 		WHERE id = (
@@ -23,6 +24,7 @@ func (s *Store) ClaimAgentTask(ctx context.Context, agentID string) (*BoardTask,
 			WHERE executor_actor_id = $1
 			  AND status IN ('未开始', '进行中', '已延期')
 			  AND COALESCE(review_status, '') = ''
+			  AND COALESCE(agent_state, '') IN ('', '待执行')
 			  AND (executor_claimed_at IS NULL OR executor_claimed_at < now() - interval '30 minutes')
 			ORDER BY created_at
 			LIMIT 1
@@ -41,7 +43,9 @@ func (s *Store) ClaimAgentTask(ctx context.Context, agentID string) (*BoardTask,
 // ReleaseAgentTask 释放认领并记录错误（保留进行中状态，下一轮重试）。
 func (s *Store) ReleaseAgentTask(ctx context.Context, taskID, message string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE task SET executor_claimed_at = NULL, executor_error = $2, updated_at = now()
+		UPDATE task SET executor_claimed_at = NULL, executor_error = $2,
+			agent_state = CASE WHEN agent_state = '执行中' THEN '待执行' ELSE agent_state END,
+			updated_at = now()
 		WHERE id = $1`, taskID, truncateText(message, 500))
 	return err
 }
@@ -49,7 +53,9 @@ func (s *Store) ReleaseAgentTask(ctx context.Context, taskID, message string) er
 // DeferAgentTask 保留认领 30 分钟再重试，避免模型故障时每 5 秒重试。
 func (s *Store) DeferAgentTask(ctx context.Context, taskID, message string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE task SET executor_claimed_at = now(), executor_error = $2, updated_at = now()
+		UPDATE task SET executor_claimed_at = now(), executor_error = $2,
+			agent_state = CASE WHEN agent_state = '执行中' THEN '待执行' ELSE agent_state END,
+			updated_at = now()
 		WHERE id = $1`, taskID, truncateText(message, 500))
 	return err
 }
@@ -57,7 +63,8 @@ func (s *Store) DeferAgentTask(ctx context.Context, taskID, message string) erro
 // ClearAgentTask 清除认领与错误（执行成功后）。
 func (s *Store) ClearAgentTask(ctx context.Context, taskID string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE task SET executor_claimed_at = NULL, executor_error = '', updated_at = now()
+		UPDATE task SET executor_claimed_at = NULL, executor_error = '', agent_state = '',
+			updated_at = now()
 		WHERE id = $1`, taskID)
 	return err
 }

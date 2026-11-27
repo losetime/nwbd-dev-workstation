@@ -38,6 +38,7 @@ const KIND_LABEL: Record<string, string> = {
     task_rework: "返工",
     plan_archive: "归档",
     stage_skipped: "阶段跳过",
+    skill_input: "技能输入",
 };
 
 async function loadNotifications(): Promise<void> {

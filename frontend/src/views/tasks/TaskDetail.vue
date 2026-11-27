@@ -11,9 +11,11 @@ import {
     deleteSubtask,
     getMyTask,
     getTimesheet,
+    listSkillInputs,
     listSkills,
     priorityTone,
     saveTimesheet,
+    setTaskExecutor,
     startTask,
     taskTone,
     updateMyTask,
@@ -21,6 +23,7 @@ import {
     updateSubtask,
     uploadArtifact,
     type BoardTask,
+    type SkillInputList,
     type SkillItem,
     type Subtask,
     type TaskArtifact,
@@ -32,6 +35,7 @@ import { getProject } from "@/@api/projects";
 import { getTaskApproval, type TaskApproval } from "@/@api/approvals";
 import { retryTaskArchive } from "@/@api/agents";
 import { useAuth } from "@/store/auth";
+import SkillInputModal from "@/components/task/SkillInputModal.vue";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
 import { acceptanceText, emptyTaskForm, parseAcceptance, type MemberOption, type TaskFormModel } from "@/components/task/types";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
@@ -65,6 +69,9 @@ const reviewSaving = ref(false);
 const canEdit = ref(false);
 const canOperate = ref(false);
 const isOwner = ref(false);
+const skillInputs = ref<SkillInputList | null>(null);
+const skillModalOpen = ref(false);
+const executorSaving = ref(false);
 
 const modal = ref("");
 const saving = ref(false);
@@ -81,6 +88,10 @@ const tsRows = ref<{ date: string; suggested: number; already: number; hours: st
 const uploading = ref(false);
 
 const taskId = computed(() => String(route.params.id));
+const openSkillRequest = computed(
+    () => skillInputs.value?.requests.find((item) => item.status === "待补充") ?? null,
+);
+const agentEnabled = computed(() => Boolean(task.value?.executor_actor_id));
 const tsTotal = computed(() =>
     tsRows.value.reduce((sum, row) => sum + (Number(row.hours) || 0), 0),
 );
@@ -156,6 +167,11 @@ async function load(silent = false): Promise<void> {
         canEdit.value = data.can_edit;
         canOperate.value = data.can_operate;
         isOwner.value = data.is_owner;
+        try {
+            skillInputs.value = await listSkillInputs(taskId.value);
+        } catch {
+            skillInputs.value = null;
+        }
         if (data.can_operate && !silent) await loadTimesheet();
         if (data.task.task_type === "项目策划" && data.task.approval_instance_id) {
             try {
@@ -367,6 +383,26 @@ async function retryArchive(): Promise<void> {
     }
 }
 
+async function toggleAgentExecution(): Promise<void> {
+    if (executorSaving.value) return;
+    executorSaving.value = true;
+    try {
+        await setTaskExecutor(taskId.value, !agentEnabled.value);
+        toast.success(agentEnabled.value ? "已改为人工执行" : "已交给平台执行");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "切换失败");
+    } finally {
+        executorSaving.value = false;
+    }
+}
+
+async function onSkillInputSubmitted(): Promise<void> {
+    skillModalOpen.value = false;
+    toast.success("输入已保存，继续执行");
+    await load();
+}
+
 async function openEdit(): Promise<void> {
     const t = task.value;
     if (!t) return;
@@ -522,6 +558,48 @@ onUnmounted(() => {
                             <li v-for="item in task.acceptance" :key="item">{{ item }}</li>
                         </ul>
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未设置验收标准</p>
+                    </section>
+
+                    <section v-if="task.status !== '已完成' && task.status !== '已取消'" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-display text-[15px] text-ink">执行方式</h3>
+                            <span class="border px-2 py-0.5 text-[10.5px]" :class="agentEnabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-line bg-paper text-ink-soft'">
+                                {{ agentEnabled ? "平台执行" : "人工执行" }}
+                            </span>
+                        </div>
+                        <p class="mt-2 text-[12px] leading-6 text-ink-soft">
+                            <template v-if="agentEnabled">
+                                执行者会按任务绑定的技能执行。
+                                <span v-if="task.agent_state">当前状态：{{ task.agent_state }}。</span>
+                                <span v-if="typeSkillNames.length">技能：{{ typeSkillNames.join("、") }}。</span>
+                            </template>
+                            <template v-else>由负责人本人执行，产出上传到任务产出。</template>
+                        </p>
+                        <p v-if="task.executor_error" class="mt-1 text-[11.5px] leading-6 text-accent">
+                            {{ task.executor_error }}
+                        </p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <button
+                                v-if="isOwner || canReview"
+                                class="btn-quiet !py-1.5 text-[12px]"
+                                type="button"
+                                :disabled="executorSaving || task.agent_state === '执行中'"
+                                @click="toggleAgentExecution"
+                            >
+                                {{ agentEnabled ? "改为人工执行" : "交给平台执行" }}
+                            </button>
+                            <button
+                                v-if="openSkillRequest"
+                                class="btn-solid !py-1.5 text-[12px]"
+                                type="button"
+                                @click="skillModalOpen = true"
+                            >
+                                补充输入
+                            </button>
+                        </div>
+                        <p v-if="openSkillRequest" class="mt-2 text-[11.5px] leading-6 text-amber-700">
+                            {{ openSkillRequest.message }}
+                        </p>
                     </section>
 
                     <section v-if="task.archive_status" class="shell-card px-5 py-4">
@@ -992,6 +1070,14 @@ onUnmounted(() => {
             tone="danger"
             @confirm="removeSubtask"
             @cancel="subtaskDeleteOpen = false"
+        />
+
+        <SkillInputModal
+            v-if="skillModalOpen && openSkillRequest"
+            :task-id="taskId"
+            :request="openSkillRequest"
+            @close="skillModalOpen = false"
+            @submitted="onSkillInputSubmitted"
         />
     </section>
 </template>

@@ -102,7 +102,9 @@ func (s *Store) ApplyReviewPass(ctx context.Context, taskID string) error {
 func (s *Store) ApplyReviewRework(ctx context.Context, taskID, comments string, round int) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE task SET review_status = '', review_rounds = $2, executor_feedback = $3,
-			review_claimed_at = NULL, executor_claimed_at = NULL, status = '进行中', updated_at = now()
+			review_claimed_at = NULL, executor_claimed_at = NULL, status = '进行中',
+			agent_state = CASE WHEN executor_actor_id IS NOT NULL THEN '待执行' ELSE '' END,
+			updated_at = now()
 		WHERE id = $1`, taskID, round, comments)
 	return err
 }

@@ -78,6 +78,10 @@ func taskView(t *store.BoardTask) map[string]any {
 		"executor_feedback":    t.ExecutorFeedback,
 		"archive_status":       t.ArchiveStatus,
 		"archive_error":        t.ArchiveError,
+		"agent_state":          t.AgentState,
+		"input_request_id":     t.InputRequestID,
+		"executor_actor_id":    t.ExecutorActorID,
+		"executor_error":       t.ExecutorError,
 	}
 }
 

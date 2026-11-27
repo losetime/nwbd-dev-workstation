@@ -70,6 +70,11 @@ export interface BoardTask {
     /** 归档状态：'' / 待审批 / 待归档 / 已归档 / 平台存储。 */
     archive_status: string;
     archive_error: string;
+    /** 平台执行状态：'' / 待执行 / 执行中 / 待补充。 */
+    agent_state: string;
+    input_request_id: string;
+    executor_actor_id: string;
+    executor_error: string;
 }
 
 export interface TaskStats {
@@ -425,3 +430,69 @@ export function saveTimesheet(id: string, items: { date: string; hours: number }
     });
 }
 
+
+/** 技能输入文件。 */
+export interface SkillInputFile {
+    id: string;
+    name: string;
+    content_type: string;
+    size: number;
+    uploaded_by: string;
+    created_at: string;
+    deleted: boolean;
+}
+
+/** 一次技能输入补充请求。 */
+export interface SkillInputRequest {
+    id: string;
+    task_id: string;
+    round: number;
+    status: "待补充" | "已提交";
+    message: string;
+    note: string;
+    created_at: string;
+    submitted_at: string | null;
+    submitted_by: string;
+    files: SkillInputFile[];
+}
+
+export interface SkillInputList {
+    task_id: string;
+    agent_state: string;
+    input_request_id: string;
+    requests: SkillInputRequest[];
+}
+
+/** 设置/取消平台执行。 */
+export function setTaskExecutor(id: string, enabled: boolean): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/tasks/${id}/executor`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled }),
+    });
+}
+
+/** 任务技能输入轮次。 */
+export function listSkillInputs(id: string): Promise<SkillInputList> {
+    return request<SkillInputList>(`/api/tasks/${id}/skill-inputs`);
+}
+
+/** 提交技能输入并继续执行。 */
+export function submitSkillInput(
+    taskId: string,
+    requestId: string,
+    note: string,
+    files: File[],
+): Promise<{ ok: boolean }> {
+    const form = new FormData();
+    form.set("note", note);
+    files.forEach((file) => form.append("files", file));
+    return request<{ ok: boolean }>(`/api/tasks/${taskId}/skill-inputs/${requestId}/submit`, {
+        method: "POST",
+        body: form,
+    });
+}
+
+/** 技能输入文件下载地址。 */
+export function skillInputFileURL(taskId: string, fileId: string): string {
+    return `/api/tasks/${taskId}/skill-inputs/files/${fileId}`;
+}

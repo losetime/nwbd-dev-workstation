@@ -47,7 +47,8 @@ import {
     type KnowledgeHit,
     type PlaybookItem,
 } from "@/@api/agents";
-import { confirmTaskReview } from "@/@api/tasks";
+import { confirmTaskReview, listSkillInputs, type SkillInputRequest } from "@/@api/tasks";
+import SkillInputModal from "@/components/task/SkillInputModal.vue";
 import { listProjects, type Project } from "@/@api/projects";
 import { useToast } from "@/composables/useToast";
 
@@ -107,6 +108,8 @@ const actionToggles = ref<Record<string, boolean>>({});
 const rollingBack = ref("");
 const exceptions = ref<ExceptionBoard | null>(null);
 const exceptionLoading = ref(false);
+const skillModalTask = ref("");
+const skillModalRequest = ref<SkillInputRequest | null>(null);
 const insights = ref<Insights | null>(null);
 const executorConfig = ref<ExecutorConfigResponse | null>(null);
 const executorLoading = ref(false);
@@ -228,6 +231,7 @@ const exceptionSections = computed(() => {
         { key: "reviews", title: "复核待确认", hint: "两次不过或高风险", items: board.reviews },
         { key: "executions", title: "执行失败", hint: "平台执行报错", items: board.executions },
         { key: "archives", title: "待归档", hint: "文件管理失败或待审批", items: board.archives ?? [] },
+        { key: "needs_input", title: "待补充", hint: "技能缺少输入", items: board.needs_input ?? [] },
         { key: "decisions", title: "待确认提议", hint: "L2 / L3 需要人批准", items: board.decisions },
     ];
 });
@@ -553,6 +557,28 @@ async function retryArchive(item: ExceptionItem): Promise<void> {
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "重试归档失败");
     }
+}
+
+async function openSkillInput(item: ExceptionItem): Promise<void> {
+    try {
+        const data = await listSkillInputs(item.id);
+        const req = data.requests.find((r) => r.status === "待补充");
+        if (!req) {
+            toast.error("没有待补充的输入请求");
+            return;
+        }
+        skillModalTask.value = item.id;
+        skillModalRequest.value = req;
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "读取输入请求失败");
+    }
+}
+
+async function onSkillSubmitted(): Promise<void> {
+    skillModalTask.value = "";
+    skillModalRequest.value = null;
+    toast.success("输入已保存，任务继续执行");
+    await loadExceptions();
 }
 
 function fmtRatio(value: number): string {
@@ -1022,7 +1048,7 @@ onMounted(() => {
                     <p class="text-[11px] text-ink-faint">需要人处理的异常集中在这里；只有低风险动作交给自治。</p>
                     <button class="btn-quiet ml-auto !py-1.5 text-[12px]" type="button" @click="loadExceptions">刷新</button>
                 </div>
-                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div class="shell-card px-4 py-3">
                         <p class="text-[11px] text-ink-faint">逾期任务</p>
                         <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.overdue ?? 0) > 0 ? 'text-accent' : 'text-ink'">
@@ -1051,6 +1077,12 @@ onMounted(() => {
                         <p class="text-[11px] text-ink-faint">待归档</p>
                         <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.archives ?? 0) > 0 ? 'text-accent' : 'text-ink'">
                             {{ exceptions?.summary.archives ?? 0 }}
+                        </p>
+                    </div>
+                    <div class="shell-card px-4 py-3">
+                        <p class="text-[11px] text-ink-faint">待补充</p>
+                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.needs_input ?? 0) > 0 ? 'text-accent' : 'text-ink'">
+                            {{ exceptions?.summary.needs_input ?? 0 }}
                         </p>
                     </div>
                     <div class="shell-card px-4 py-3">
@@ -1128,6 +1160,15 @@ onMounted(() => {
                                         @click="retryArchive(item)"
                                     >
                                         重试归档
+                                    </button>
+                                </div>
+                                <div v-else-if="section.key === 'needs_input'" class="mt-1">
+                                    <button
+                                        class="btn-quiet !px-2 !py-0.5 text-[11px]"
+                                        type="button"
+                                        @click="openSkillInput(item)"
+                                    >
+                                        补充输入
                                     </button>
                                 </div>
                             </li>
@@ -1587,5 +1628,13 @@ onMounted(() => {
                 </div>
             </div>
         </template>
+
+        <SkillInputModal
+            v-if="skillModalRequest"
+            :task-id="skillModalTask"
+            :request="skillModalRequest"
+            @close="skillModalRequest = null"
+            @submitted="onSkillSubmitted"
+        />
     </section>
 </template>

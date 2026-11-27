@@ -149,6 +149,10 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("DELETE /api/my/tasks/{id}/subtasks/{sid}", a.deleteSubtask)
 	mux.HandleFunc("GET /api/my/tasks/{id}/timesheet", a.getTaskTimesheet)
 	mux.HandleFunc("POST /api/my/tasks/{id}/timesheet", a.saveTaskTimesheet)
+	mux.HandleFunc("GET /api/tasks/{id}/skill-inputs", a.listSkillInputs)
+	mux.HandleFunc("POST /api/tasks/{id}/skill-inputs/{requestId}/submit", a.submitSkillInput)
+	mux.HandleFunc("GET /api/tasks/{id}/skill-inputs/files/{fileId}", a.downloadSkillInputFile)
+	mux.HandleFunc("PATCH /api/tasks/{id}/executor", a.setTaskExecutor)
 
 	mux.HandleFunc("GET /api/task-types", a.listTaskTypes)
 	mux.HandleFunc("POST /api/task-types", a.createTaskType)

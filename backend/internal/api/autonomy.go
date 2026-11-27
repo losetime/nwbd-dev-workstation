@@ -312,6 +312,11 @@ func (a *API) listExceptions(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取待归档任务失败", err)
 		return
 	}
+	needsInput, err := a.store.ListNeedsInputTasks(ctx, 20)
+	if err != nil {
+		a.fail(w, "读取待补充任务失败", err)
+		return
+	}
 
 	overdueItems := make([]map[string]any, 0, len(overdue))
 	for _, t := range overdue {
@@ -329,13 +334,15 @@ func (a *API) listExceptions(w http.ResponseWriter, r *http.Request) {
 		"summary": map[string]any{
 			"overdue": len(overdue), "gates": len(gates), "reviews": len(reviews),
 			"executions": len(failures), "decisions": len(decisions), "archives": len(archives),
+			"needs_input": len(needsInput),
 		},
-		"overdue":    overdueItems,
-		"gates":      exceptionViews(gates),
-		"reviews":    exceptionViews(reviews),
-		"executions": exceptionViews(failures),
-		"decisions":  exceptionViews(decisions),
-		"archives":   exceptionViews(archives),
+		"overdue":     overdueItems,
+		"gates":       exceptionViews(gates),
+		"reviews":     exceptionViews(reviews),
+		"executions":  exceptionViews(failures),
+		"decisions":   exceptionViews(decisions),
+		"archives":    exceptionViews(archives),
+		"needs_input": exceptionViews(needsInput),
 	})
 }
 

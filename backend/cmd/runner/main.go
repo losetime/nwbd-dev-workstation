@@ -177,6 +177,35 @@ func executorLoop(
 }
 
 func runTask(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, agent, reviewer *store.Actor, task *store.BoardTask) {
+	// 技能任务：先检查输入；没有输入区就让任务转「待补充」。
+	if len(task.Skills) > 0 {
+		requests, err := st.ListSkillInputRequests(ctx, task.ID)
+		if err != nil {
+			log.Warn("读取技能输入失败", "task", task.ID, "error", err)
+		} else if len(requests) == 0 {
+			if _, err := st.CreateSkillInputRequest(ctx, task.ID,
+				"该任务由技能执行，请补充输入文件（内容文档、模板等）后点「保存并继续执行」。"); err != nil {
+				log.Warn("创建技能输入请求失败", "task", task.ID, "error", err)
+			} else {
+				_ = st.AddTaskEvent(ctx, task.ID, "input", "技能需要输入，已转待补充", "", "平台", "warn", task.AttemptCount)
+				emit(ctx, st, log, "system", "", "task.needs_input", "task", task.ID, task.ProjectID, map[string]any{
+					"name": task.Name, "skills": len(task.Skills),
+				})
+				managers, _ := st.ProjectManagerIDs(ctx, task.ProjectID)
+				recipients := append([]string{task.OwnerID}, managers...)
+				notifyUsers(ctx, st, log, recipients, "skill_input",
+					"任务待补充技能输入："+task.Name,
+					"请上传技能需要的输入文件后继续执行。", "/tasks/"+task.ID, "skill_input:"+task.ID+":"+strconv.Itoa(len(requests)))
+				log.Info("技能任务等待输入", "task", task.ID, "skills", len(task.Skills))
+			}
+			return
+		} else {
+			// 输入已提交；沙箱接入前先保留任务，避免误用通用执行。
+			_ = st.DeferAgentTask(ctx, task.ID, "技能执行沙箱尚未接入")
+			return
+		}
+	}
+
 	runID, err := st.StartRun(ctx, store.RunInput{
 		TaskID: task.ID, Attempt: task.AttemptCount, ExecutorActorID: agent.ID,
 		ModelProvider: "opencode-go", ModelName: client.ModelName(),
@@ -994,6 +1023,20 @@ func notifyRework(ctx context.Context, st *store.Store, log *slog.Logger, userID
 	_, _ = st.CreateNotification(ctx, userID, "task_rework",
 		fmt.Sprintf("复核退回返工：%s（第 %d 轮）", taskName, round), truncate(comments, 500),
 		"/tasks/"+taskID, fmt.Sprintf("task_rework:%s:%d", taskID, round))
+}
+
+func notifyUsers(ctx context.Context, st *store.Store, log *slog.Logger,
+	userIDs []string, kind, title, body, link, key string) {
+	seen := map[string]bool{}
+	for _, userID := range userIDs {
+		if userID == "" || seen[userID] {
+			continue
+		}
+		seen[userID] = true
+		if _, err := st.CreateNotification(ctx, userID, kind, title, body, link, key); err != nil {
+			log.Warn("写站内通知失败", "user", userID, "kind", kind, "error", err)
+		}
+	}
 }
 
 // safeFileName 去掉文件名里的非法字符。
