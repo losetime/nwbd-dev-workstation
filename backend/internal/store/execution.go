@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -142,9 +143,97 @@ func (s *Store) FinishRun(
 ) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE run SET status = $2, prompt_tokens = $3, completion_tokens = $4,
-			cost_usd = $5, error = $6, finished_at = now()
+			cost_usd = $5, error = $6, finished_at = now(), heartbeat_at = NULL
 		WHERE id = $1`, id, status, promptTokens, completionTokens, costUSD, truncateText(errText, 500))
 	return err
+}
+
+// UpdateRunProgress 写入执行进度（runner 心跳），供待办页执行监控读取。
+func (s *Store) UpdateRunProgress(ctx context.Context, id, text string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE run SET progress_text = $2, heartbeat_at = now()
+		WHERE id = $1 AND status = '运行中'`, id, truncateText(text, 300))
+	return err
+}
+
+// SaveRunLog 保存执行日志尾部，workspace 清理后仍可排查。
+func (s *Store) SaveRunLog(ctx context.Context, id, log string) error {
+	if len(log) > 8192 {
+		log = log[len(log)-8192:]
+	}
+	_, err := s.pool.Exec(ctx, `UPDATE run SET log_tail = $2 WHERE id = $1`, id, log)
+	return err
+}
+
+// ExecutionRow 是一次执行的展示数据。
+type ExecutionRow struct {
+	RunID       string
+	TaskID      string
+	TaskName    string
+	ProjectID   string
+	ProjectName string
+	Status      string
+	ModelName   string
+	SkillName   string
+	Progress    string
+	LogTail     string
+	Error       string
+	StartedAt   time.Time
+	FinishedAt  *time.Time
+	HeartbeatAt *time.Time
+}
+
+// ListRunningExecutions 正在执行的记录（按开始时间）。
+func (s *Store) ListRunningExecutions(ctx context.Context, projectIDs []string, limit int) ([]ExecutionRow, error) {
+	return s.listExecutions(ctx, projectIDs, "r.status = '运行中'", limit)
+}
+
+// ListRecentExecutions 最近的执行记录（运行中 + 已结束）。
+func (s *Store) ListRecentExecutions(ctx context.Context, projectIDs []string, limit int) ([]ExecutionRow, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	return s.listExecutions(ctx, projectIDs, "1=1", limit)
+}
+
+func (s *Store) listExecutions(ctx context.Context, projectIDs []string, where string, limit int) ([]ExecutionRow, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	query := `
+		SELECT r.id, t.id, t.name, p.id, p.name, r.status,
+			COALESCE(r.model_name, ''), COALESCE(r.skill_name, ''),
+			COALESCE(r.progress_text, ''), COALESCE(r.log_tail, ''), COALESCE(r.error, ''),
+			r.started_at, r.finished_at, r.heartbeat_at
+		FROM run r
+		JOIN task t ON t.id = r.task_id
+		JOIN project p ON p.id = t.project_id
+		WHERE ` + where
+	args := []any{}
+	if projectIDs != nil {
+		query += ` AND t.project_id = ANY($1)`
+		args = append(args, projectIDs)
+	}
+	query += ` ORDER BY (r.status = '运行中') DESC, r.started_at DESC LIMIT $` + strconv.Itoa(len(args)+1)
+	args = append(args, limit)
+
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]ExecutionRow, 0, limit)
+	for rows.Next() {
+		var row ExecutionRow
+		if err := rows.Scan(&row.RunID, &row.TaskID, &row.TaskName, &row.ProjectID, &row.ProjectName,
+			&row.Status, &row.ModelName, &row.SkillName, &row.Progress, &row.LogTail, &row.Error,
+			&row.StartedAt, &row.FinishedAt, &row.HeartbeatAt); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
 }
 
 // AddArtifactWithContent 保存平台生成的产出（文件本体在平台，不依赖文件管理）。

@@ -33,6 +33,7 @@ func runGenericTask(
 		return
 	}
 	_ = st.AddTaskEvent(ctx, task.ID, "run", "平台执行者开始处理任务", agent.ID, agent.Name, "info", task.AttemptCount)
+	_ = st.UpdateRunProgress(ctx, runID, "读取任务与项目数据")
 	emit(ctx, st, log, "agent", agent.ID, "task.execution_started", "task", task.ID, task.ProjectID, map[string]any{
 		"run_id": runID, "executor": agent.Name, "model": client.ModelName(), "mode": "generic",
 	})
@@ -75,6 +76,7 @@ func runGenericTask(
 	b.WriteString("\n项目数据：\n")
 	b.WriteString(truncate(projectText, 12000))
 
+	_ = st.UpdateRunProgress(ctx, runID, "调用模型生成内容")
 	result, err := client.Chat(ctx, runID, []model.Message{
 		{Role: "system", Content: genericSystemPrompt},
 		{Role: "user", Content: b.String()},

@@ -87,6 +87,11 @@ func runSkillTask(
 		SkillName: pkg.Name, SkillVersion: pkg.Version, SkillSHA: pkg.SHA256, SkillDir: skillDir,
 		Inputs: files, Note: request.Note, ProjectBrief: truncate(brief, 4000),
 		ModelBase: deps.cfg.ModelBaseURL, ModelName: deps.cfg.ModelName, ModelKey: deps.cfg.ModelKey(),
+		Progress: func(text string) {
+			heartbeat, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = st.UpdateRunProgress(heartbeat, runID, text)
+		},
 	}
 	result, err := deps.sandbox.Run(ctx, job)
 	if err != nil {
@@ -96,6 +101,9 @@ func runSkillTask(
 	}
 	if result.WorkDir != "" {
 		defer deps.sandbox.Cleanup(result.WorkDir)
+	}
+	if strings.TrimSpace(result.Logs) != "" {
+		_ = st.SaveRunLog(ctx, runID, result.Logs)
 	}
 
 	switch result.Status {

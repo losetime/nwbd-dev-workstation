@@ -557,6 +557,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		log.Error("读取复核产出失败", "task", task.ID, "error", err)
 		return
 	}
+	_ = st.UpdateRunProgress(ctx, runID, "复核产出中")
 	if art == nil || len(art.Content) == 0 {
 		evidence, _ := json.Marshal(map[string]any{"checks": []string{"没有找到可复核的产出"}})
 		applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
@@ -613,6 +614,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		reviewerModel = cfg.ModelName
 	}
 	client := model.New(cfg.ModelBaseURL, cfg.ModelKey(), reviewerModel, cfg.ModelTimeout, cfg.ModelTLS12)
+	_ = st.UpdateRunProgress(ctx, runID, "复核结论生成中")
 	result, err := client.Chat(ctx, runID, []model.Message{
 		{Role: "system", Content: reviewSystemPrompt},
 		{Role: "user", Content: reviewUserPrompt(task, content, checks, nil, hits, projectContext)},

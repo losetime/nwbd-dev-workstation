@@ -77,6 +77,69 @@ func runNotificationScan(ctx context.Context, st *store.Store, log *slog.Logger)
 				"overdue:"+task.ID+":"+task.PlanDue.Format("2006-01-02"))
 		}
 	}
+
+	// 困难：待项目经理处理
+	issues, err := st.ListPendingIssues(ctx, 100)
+	if err != nil {
+		log.Warn("读取待处理困难失败", "error", err)
+	} else {
+		for _, item := range issues {
+			managers, _ := st.ProjectManagerIDs(ctx, item.ProjectID)
+			body := item.ProjectName + " · 严重程度 " + item.Severity
+			notifyUsers(ctx, st, log, managers, "issue",
+				"困难待处理："+item.Title, body, "/help", "issue:"+item.ID)
+		}
+	}
+
+	// 风险：高等级未解决，提醒负责人和项目经理
+	risks, err := st.ListRiskRows(ctx, store.RiskFilter{Status: "未解决"})
+	if err != nil {
+		log.Warn("读取未解决风险失败", "error", err)
+	} else {
+		for i := range risks {
+			risk := &risks[i]
+			if risk.Level != "高" {
+				continue
+			}
+			managers, _ := st.ProjectManagerIDs(ctx, risk.ProjectID)
+			recipients := append([]string{risk.OwnerID}, managers...)
+			notifyUsers(ctx, st, log, recipients, "risk",
+				"高风险未解决："+risk.Title, risk.ProjectName, "/risks", "risk_high:"+risk.ID)
+		}
+	}
+
+	// 审批：审批中提醒项目经理，出结果提醒申请人
+	approvals, err := st.ListApprovalNotices(ctx, 100)
+	if err != nil {
+		log.Warn("读取审批提醒失败", "error", err)
+	} else {
+		for _, item := range approvals {
+			label := "任务"
+			if item.Kind == "change" {
+				label = "变更"
+			}
+			key := "approval:" + item.Kind + ":" + item.ID + ":" + item.Status
+			if item.Status == "审批中" {
+				managers, _ := st.ProjectManagerIDs(ctx, item.ProjectID)
+				notifyUsers(ctx, st, log, managers, "approval",
+					label+"审批中："+item.Title, item.ProjectName, projectLink(item.ProjectID), key)
+				continue
+			}
+			notifyUsers(ctx, st, log, []string{item.UserID}, "approval",
+				label+"审批"+item.Status+"："+item.Title, item.ProjectName, projectLink(item.ProjectID), key)
+		}
+	}
+
+	// 系统待办：例如「为项目创建项目策划任务」，现在只走通知
+	systemTodos, err := st.ListPendingSystemTodos(ctx, 100)
+	if err != nil {
+		log.Warn("读取系统待办失败", "error", err)
+	} else {
+		for _, item := range systemTodos {
+			notifyUsers(ctx, st, log, []string{item.UserID}, "system_todo",
+				item.Title, item.ProjectName, projectLink(item.ProjectID), "system_todo:"+item.ID)
+		}
+	}
 }
 
 // notifyAssigned 任务派给某个人时提醒一次。

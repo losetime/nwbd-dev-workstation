@@ -4,22 +4,18 @@ import { computed, onMounted, reactive, ref } from "vue";
 
 import {
     createEvalCase,
-    decideProposal,
     deleteEvalCase,
     getAutonomy,
     getEvalSummary,
-    getExceptions,
     getInsights,
     getKnowledge,
     listAgents,
-    listDecisions,
     listDomainEvents,
+    listLedger,
     listEvalCases,
     listEvalRuns,
     listPlaybooks,
     rollbackAutonomyAction,
-    retryAgentTask,
-    retryTaskArchive,
     runEvalCase,
     saveAutonomyGlobal,
     setAgentStatus,
@@ -28,21 +24,17 @@ import {
     updateAgent,
     type AgentItem,
     type AutonomyOverview,
-    type DecisionItem,
     type DomainEvent,
     type EvalCase,
     type EvalRun,
     type EvalSummary,
     type EventSummary,
-    type ExceptionBoard,
-    type ExceptionItem,
     type Insights,
     type KnowledgeDoc,
     type KnowledgeHit,
+    type LedgerItem,
     type PlaybookItem,
 } from "@/@api/agents";
-import { confirmTaskReview, listSkillInputs, type SkillInputRequest } from "@/@api/tasks";
-import SkillInputModal from "@/components/task/SkillInputModal.vue";
 import { listProjects, type Project } from "@/@api/projects";
 import { useToast } from "@/composables/useToast";
 
@@ -51,21 +43,19 @@ const toast = useToast();
 type TabKey =
     | "agents"
     | "playbooks"
+    | "ledger"
     | "events"
-    | "decisions"
-    | "exceptions"
     | "knowledge"
     | "eval"
     | "autonomy";
 const TABS: { key: TabKey; label: string }[] = [
     { key: "agents", label: "智能体" },
     { key: "playbooks", label: "流程" },
-    { key: "events", label: "事件" },
-    { key: "decisions", label: "提议" },
-    { key: "exceptions", label: "例外" },
+    { key: "ledger", label: "台账" },
     { key: "knowledge", label: "知识" },
     { key: "eval", label: "评测" },
     { key: "autonomy", label: "自治" },
+    { key: "events", label: "日志" },
 ];
 
 const tab = ref<TabKey>("agents");
@@ -98,10 +88,6 @@ const autonomySaving = ref(false);
 const globalEnabled = ref(false);
 const actionToggles = ref<Record<string, boolean>>({});
 const rollingBack = ref("");
-const exceptions = ref<ExceptionBoard | null>(null);
-const exceptionLoading = ref(false);
-const skillModalTask = ref("");
-const skillModalRequest = ref<SkillInputRequest | null>(null);
 const insights = ref<Insights | null>(null);
 const agentFormOpen = ref(false);
 const agentSaving = ref(false);
@@ -150,25 +136,65 @@ const AUTONOMY_ACTION_LABEL: Record<string, string> = {
     "stage.skip": "跳过阶段",
 };
 
-const exceptionSections = computed(() => {
-    const board = exceptions.value;
-    if (!board) return [];
-    return [
-        { key: "overdue", title: "逾期任务", hint: "已过计划完成日", items: board.overdue },
-        { key: "gates", title: "门禁驳回", hint: "阶段出口条件未满足", items: board.gates },
-        { key: "reviews", title: "复核待确认", hint: "两次不过或高风险", items: board.reviews },
-        { key: "executions", title: "执行失败", hint: "平台执行报错", items: board.executions },
-        { key: "archives", title: "待归档", hint: "文件管理失败或待审批", items: board.archives ?? [] },
-        { key: "needs_input", title: "待补充", hint: "技能缺少输入", items: board.needs_input ?? [] },
-        { key: "decisions", title: "待确认提议", hint: "L2 / L3 需要人批准", items: board.decisions },
-    ];
-});
-
 const agents = ref<AgentItem[]>([]);
 const playbooks = ref<PlaybookItem[]>([]);
 const events = ref<DomainEvent[]>([]);
 const eventSummary = ref<EventSummary>({ total: 0, pending: 0, today: 0 });
-const decisions = ref<DecisionItem[]>([]);
+const ledgerItems = ref<LedgerItem[]>([]);
+const ledgerLoading = ref(false);
+const ledgerProject = ref("");
+const ledgerKind = ref("");
+
+/** 流程按项目类型聚合：只展示当前发布版本。 */
+const playbookCards = computed(() => {
+    const byType = new Map<string, PlaybookItem[]>();
+    for (const book of playbooks.value) {
+        const list = byType.get(book.project_type) ?? [];
+        list.push(book);
+        byType.set(book.project_type, list);
+    }
+    return [...byType.entries()].map(([type, list]) => {
+        const published = list.filter((b) => b.status === "已发布").sort((a, b) => b.version - a.version);
+        return {
+            projectType: type,
+            current: published[0] ?? list.sort((a, b) => b.version - a.version)[0],
+            versions: list.length,
+        };
+    });
+});
+
+const visibleLedger = computed(() =>
+    ledgerKind.value ? ledgerItems.value.filter((row) => row.kind === ledgerKind.value) : ledgerItems.value,
+);
+
+function ledgerKindLabel(kind: string): string {
+    switch (kind) {
+        case "decision":
+            return "提议";
+        case "gate":
+            return "门禁";
+        case "review":
+            return "复核";
+        case "run":
+            return "执行";
+        case "task":
+            return "任务动作";
+        default:
+            return kind;
+    }
+}
+
+async function loadLedger(): Promise<void> {
+    ledgerLoading.value = true;
+    try {
+        const data = await listLedger(ledgerProject.value);
+        ledgerItems.value = data.items;
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "读取台账失败");
+    } finally {
+        ledgerLoading.value = false;
+    }
+}
 
 const ROLE_LABEL: Record<string, string> = {
     orchestrator: "流程管家",
@@ -208,24 +234,21 @@ const EVENT_LABEL: Record<string, string> = {
     "autonomy.rolled_back": "自动动作回滚",
 };
 
-const pendingDecisions = computed(() => decisions.value.filter((d) => d.status === "提议").length);
 
 async function load(): Promise<void> {
     loading.value = true;
     error.value = "";
     try {
-        const [a, p, e, d, pr] = await Promise.all([
+        const [a, p, e, pr] = await Promise.all([
             listAgents(),
             listPlaybooks(),
             listDomainEvents(),
-            listDecisions(),
             listProjects(),
         ]);
         agents.value = a.items;
         playbooks.value = p.items;
         events.value = e.items;
         eventSummary.value = e.summary;
-        decisions.value = d.items;
         projects.value = pr;
         if (!selectedProject.value && pr.length) selectedProject.value = pr[0].id;
     } catch (err) {
@@ -242,7 +265,7 @@ async function selectTab(key: TabKey): Promise<void> {
     tab.value = key;
     if (key === "knowledge") await loadKnowledge();
     if (key === "eval") await loadEval();
-    if (key === "exceptions") await loadExceptions();
+    if (key === "ledger") await loadLedger();
     if (key === "autonomy") await loadAutonomy();
 }
 
@@ -425,87 +448,11 @@ async function rollbackAction(id: string): Promise<void> {
         const result = await rollbackAutonomyAction(id);
         toast.success(result.note || "已回滚");
         await loadAutonomy();
-        if (tab.value === "exceptions") await loadExceptions();
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "回滚失败");
     } finally {
         rollingBack.value = "";
     }
-}
-
-async function loadExceptions(): Promise<void> {
-    exceptionLoading.value = true;
-    try {
-        exceptions.value = await getExceptions();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "读取例外失败");
-    } finally {
-        exceptionLoading.value = false;
-    }
-}
-
-async function decideException(item: ExceptionItem, status: "已批准" | "已拒绝"): Promise<void> {
-    const verb = status === "已批准" ? "批准" : "拒绝";
-    if (!window.confirm(`${verb}「${item.title}」？`)) return;
-    try {
-        await decideProposal(item.id, status);
-        toast.success(`已${verb}`);
-        await Promise.all([loadExceptions(), load()]);
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "操作失败");
-    }
-}
-
-async function confirmExceptionReview(item: ExceptionItem, decision: "通过" | "返工"): Promise<void> {
-    try {
-        await confirmTaskReview(item.id, decision, decision === "返工" ? "按例外看板退回返工" : "");
-        toast.success(decision === "通过" ? "复核已通过，任务完成" : "已退回返工");
-        await loadExceptions();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "操作失败");
-    }
-}
-
-async function retryExecution(item: ExceptionItem): Promise<void> {
-    try {
-        await retryAgentTask(item.id);
-        toast.success("已清除错误并重新排队");
-        await loadExceptions();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "重试失败");
-    }
-}
-
-async function retryArchive(item: ExceptionItem): Promise<void> {
-    try {
-        await retryTaskArchive(item.id);
-        toast.success("已重新排队归档");
-        await loadExceptions();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "重试归档失败");
-    }
-}
-
-async function openSkillInput(item: ExceptionItem): Promise<void> {
-    try {
-        const data = await listSkillInputs(item.id);
-        const req = data.requests.find((r) => r.status === "待补充");
-        if (!req) {
-            toast.error("没有待补充的输入请求");
-            return;
-        }
-        skillModalTask.value = item.id;
-        skillModalRequest.value = req;
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "读取输入请求失败");
-    }
-}
-
-async function onSkillSubmitted(): Promise<void> {
-    skillModalTask.value = "";
-    skillModalRequest.value = null;
-    toast.success("输入已保存，任务继续执行");
-    await loadExceptions();
 }
 
 function fmtRatio(value: number): string {
@@ -551,19 +498,6 @@ async function toggleAgent(agent: AgentItem): Promise<void> {
     }
 }
 
-async function decide(item: DecisionItem, status: "已批准" | "已拒绝"): Promise<void> {
-    acting.value = item.id;
-    try {
-        await decideProposal(item.id, status);
-        toast.success(status === "已批准" ? "已批准，后台执行中" : "已拒绝");
-        await load();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "操作失败");
-    } finally {
-        acting.value = "";
-    }
-}
-
 function fmtTime(value?: string | null): string {
     if (!value) return "—";
     const d = new Date(value);
@@ -598,21 +532,6 @@ function policyStages(book: PlaybookItem, key: string): string {
     return Array.isArray(value) && value.length ? value.join("、") : "无";
 }
 
-interface DraftTask {
-    name: string;
-    task_type_code?: string;
-    estimate_hours?: number;
-}
-
-/** 提议里附带的待生成任务（批准前预览）。 */
-function draftTasks(item: DecisionItem): DraftTask[] {
-    const raw = item.payload?.tasks;
-    if (!Array.isArray(raw)) return [];
-    return raw
-        .filter((t): t is DraftTask => !!t && typeof t === "object" && typeof (t as DraftTask).name === "string")
-        .slice(0, 12);
-}
-
 onMounted(() => {
     void load();
 });
@@ -640,9 +559,6 @@ onMounted(() => {
                 @click="selectTab(t.key)"
             >
                 {{ t.label }}
-                <span v-if="t.key === 'decisions' && pendingDecisions" class="ml-1 text-[10.5px] text-accent">
-                    {{ pendingDecisions }}
-                </span>
             </button>
         </div>
 
@@ -708,44 +624,50 @@ onMounted(() => {
             </div>
 
             <!-- 流程 -->
-            <div v-else-if="tab === 'playbooks'" class="mt-4 grid gap-3 lg:grid-cols-2">
-                <article v-for="book in playbooks" :key="book.id" class="shell-card px-5 py-4">
-                    <header class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <h3 class="font-display text-[15px] text-ink">{{ book.project_type }}</h3>
-                            <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">v{{ book.version }}</span>
-                            <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(book.status)">{{ book.status }}</span>
+            <div v-else-if="tab === 'playbooks'" class="mt-4">
+                <p class="text-[11px] text-ink-faint">
+                    流程内容随平台版本发布（系统内置），页面只读；同一项目类型只展示当前发布版本。
+                </p>
+                <div class="mt-2 grid gap-3 lg:grid-cols-2">
+                    <article v-for="card in playbookCards" :key="card.projectType" class="shell-card px-5 py-4">
+                        <header class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-display text-[15px] text-ink">{{ card.projectType }}</h3>
+                                <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">v{{ card.current.version }}</span>
+                                <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(card.current.status)">{{ card.current.status }}</span>
+                            </div>
+                            <span class="text-[10.5px] text-ink-faint">
+                                {{ card.current.stages.length }} 个阶段 · {{ card.versions }} 个版本
+                            </span>
+                        </header>
+                        <div class="mt-3 flex flex-wrap gap-1.5">
+                            <span v-for="stage in card.current.stages" :key="stage.key" class="border border-line bg-white px-2 py-0.5 text-[11px] text-ink-soft">
+                                {{ stage.name }}
+                            </span>
                         </div>
-                        <span class="text-[10.5px] text-ink-faint">{{ book.stages.length }} 个阶段</span>
-                    </header>
-                    <div class="mt-3 flex flex-wrap gap-1.5">
-                        <span v-for="stage in book.stages" :key="stage.key" class="border border-line bg-white px-2 py-0.5 text-[11px] text-ink-soft">
-                            {{ stage.name }}
-                        </span>
-                    </div>
-                    <dl class="mt-3 divide-y divide-line border-t border-line text-[11.5px]">
-                        <div class="flex justify-between py-1.5">
-                            <dt class="text-ink-faint">L1 自动（金额上限）</dt>
-                            <dd class="text-ink-soft">{{ policyNumber(book, "l1_max_amount") }} 万</dd>
-                        </div>
-                        <div class="flex justify-between py-1.5">
-                            <dt class="text-ink-faint">L2 项目经理（金额上限）</dt>
-                            <dd class="text-ink-soft">{{ policyNumber(book, "l2_max_amount") }} 万</dd>
-                        </div>
-                        <div class="flex justify-between py-1.5">
-                            <dt class="text-ink-faint">关键阶段</dt>
-                            <dd class="text-ink-soft">{{ policyStages(book, "critical_stages") }}</dd>
-                        </div>
-                        <div class="flex justify-between py-1.5">
-                            <dt class="text-ink-faint">中等阶段</dt>
-                            <dd class="text-ink-soft">{{ policyStages(book, "medium_stages") }}</dd>
-                        </div>
-                    </dl>
-                </article>
-                <p v-if="!playbooks.length" class="text-[12px] text-ink-faint">还没有流程定义。</p>
+                        <dl class="mt-3 divide-y divide-line border-t border-line text-[11.5px]">
+                            <div class="flex justify-between py-1.5">
+                                <dt class="text-ink-faint">L1 自动（金额上限）</dt>
+                                <dd class="text-ink-soft">{{ policyNumber(card.current, "l1_max_amount") }} 万</dd>
+                            </div>
+                            <div class="flex justify-between py-1.5">
+                                <dt class="text-ink-faint">L2 项目经理（金额上限）</dt>
+                                <dd class="text-ink-soft">{{ policyNumber(card.current, "l2_max_amount") }} 万</dd>
+                            </div>
+                            <div class="flex justify-between py-1.5">
+                                <dt class="text-ink-faint">关键阶段</dt>
+                                <dd class="text-ink-soft">{{ policyStages(card.current, "critical_stages") }}</dd>
+                            </div>
+                            <div class="flex justify-between py-1.5">
+                                <dt class="text-ink-faint">中等阶段</dt>
+                                <dd class="text-ink-soft">{{ policyStages(card.current, "medium_stages") }}</dd>
+                            </div>
+                        </dl>
+                    </article>
+                    <p v-if="!playbookCards.length" class="text-[12px] text-ink-faint">还没有流程定义。</p>
+                </div>
             </div>
-
-            <!-- 事件 -->
+            <!-- 日志 -->
             <div v-else-if="tab === 'events'" class="mt-4">
                 <div class="grid gap-3 sm:grid-cols-3">
                     <div class="shell-card px-4 py-3">
@@ -798,208 +720,46 @@ onMounted(() => {
                 </div>
             </div>
 
-            <!-- 提议 -->
-            <div v-else-if="tab === 'decisions'" class="mt-4">
-                <p class="text-[11px] text-ink-faint">
-                    批准后会开启阶段并按 playbook 生成任务，由后台 worker 执行；执行结果在这里更新，项目页可看到新任务。
-                </p>
-                <div class="mt-2 shell-card overflow-x-auto">
-                    <table class="w-full min-w-[980px] text-[12px]">
-                        <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
-                            <tr>
-                                <th class="px-4 py-2 font-medium">时间</th>
-                                <th class="px-4 py-2 font-medium">提议</th>
-                                <th class="px-4 py-2 font-medium">项目</th>
-                                <th class="px-4 py-2 font-medium">智能体</th>
-                                <th class="px-4 py-2 font-medium">风险</th>
-                                <th class="px-4 py-2 font-medium">状态</th>
-                                <th class="px-4 py-2 font-medium">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-line">
-                            <tr v-for="item in decisions" :key="item.id" class="bg-white">
-                                <td class="whitespace-nowrap px-4 py-2 text-ink-soft">{{ fmtTime(item.proposed_at) }}</td>
-                                <td class="px-4 py-2">
-                                    <p class="text-ink">{{ item.title }}</p>
-                                    <p class="mt-0.5 text-[11px] text-ink-faint">{{ item.reason }}</p>
-                                    <ul v-if="draftTasks(item).length" class="mt-1 flex flex-wrap gap-1.5">
-                                        <li
-                                            v-for="task in draftTasks(item)"
-                                            :key="task.name"
-                                            class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft"
-                                        >
-                                            {{ task.name }}<template v-if="task.estimate_hours"> · {{ task.estimate_hours }}h</template>
-                                        </li>
-                                    </ul>
-                                </td>
-                                <td class="px-4 py-2 text-ink-soft">{{ item.project_name || "—" }}</td>
-                                <td class="px-4 py-2 text-ink-soft">{{ item.agent_name }}</td>
-                                <td class="px-4 py-2">
-                                    <span class="border px-1.5 py-0.5 text-[10.5px]" :class="riskTone(item.risk_level)">{{ item.risk_level }}</span>
-                                </td>
-                                <td class="px-4 py-2">
-                                    <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(item.status)">{{ item.status }}</span>
-                                    <span v-if="item.status === '已批准' && !item.executed_at" class="ml-1 text-[10px] text-ink-faint">执行中…</span>
-                                </td>
-                                <td class="px-4 py-2">
-                                    <div v-if="item.status === '提议'" class="flex gap-1.5">
-                                        <button class="btn-quiet !px-2 !py-0.5 text-[11px]" type="button" :disabled="acting === item.id" @click="decide(item, '已批准')">
-                                            批准并执行
-                                        </button>
-                                        <button class="btn-quiet !px-2 !py-0.5 text-[11px] !text-accent" type="button" :disabled="acting === item.id" @click="decide(item, '已拒绝')">
-                                            拒绝
-                                        </button>
-                                    </div>
-                                    <span v-else-if="item.status === '失败'" class="text-[11px] text-accent">{{ item.error || "执行失败" }}</span>
-                                    <span v-else class="text-ink-faint">—</span>
-                                </td>
-                            </tr>
-                            <tr v-if="!decisions.length">
-                                <td colspan="7" class="px-4 py-10 text-center text-[12px] text-ink-faint">还没有提议。</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- 例外 -->
-            <div v-else-if="tab === 'exceptions'" class="mt-4">
+            <!-- 台账 -->
+            <div v-else-if="tab === 'ledger'" class="mt-4">
                 <div class="flex flex-wrap items-center gap-2">
-                    <p class="text-[11px] text-ink-faint">需要人处理的异常集中在这里；只有低风险动作交给自治。</p>
-                    <button class="btn-quiet ml-auto !py-1.5 text-[12px]" type="button" @click="loadExceptions">刷新</button>
+                    <p class="text-[11px] text-ink-faint">
+                        按项目汇总的只读时间线：提议、门禁、复核、执行和任务处理动作。
+                    </p>
+                    <select v-model="ledgerProject" class="field ml-auto !w-auto !py-1.5 !text-[12px]">
+                        <option value="">全部项目</option>
+                        <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+                    </select>
+                    <select v-model="ledgerKind" class="field !w-auto !py-1.5 !text-[12px]">
+                        <option value="">全部类型</option>
+                        <option value="decision">提议</option>
+                        <option value="gate">门禁</option>
+                        <option value="review">复核</option>
+                        <option value="run">执行</option>
+                        <option value="task">任务动作</option>
+                    </select>
+                    <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="loadLedger">刷新</button>
                 </div>
-                <div class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div class="shell-card px-4 py-3">
-                        <p class="text-[11px] text-ink-faint">逾期任务</p>
-                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.overdue ?? 0) > 0 ? 'text-accent' : 'text-ink'">
-                            {{ exceptions?.summary.overdue ?? 0 }}
-                        </p>
-                    </div>
-                    <div class="shell-card px-4 py-3">
-                        <p class="text-[11px] text-ink-faint">门禁驳回</p>
-                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.gates ?? 0) > 0 ? 'text-accent' : 'text-ink'">
-                            {{ exceptions?.summary.gates ?? 0 }}
-                        </p>
-                    </div>
-                    <div class="shell-card px-4 py-3">
-                        <p class="text-[11px] text-ink-faint">复核待确认</p>
-                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.reviews ?? 0) > 0 ? 'text-accent' : 'text-ink'">
-                            {{ exceptions?.summary.reviews ?? 0 }}
-                        </p>
-                    </div>
-                    <div class="shell-card px-4 py-3">
-                        <p class="text-[11px] text-ink-faint">执行失败</p>
-                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.executions ?? 0) > 0 ? 'text-accent' : 'text-ink'">
-                            {{ exceptions?.summary.executions ?? 0 }}
-                        </p>
-                    </div>
-                    <div class="shell-card px-4 py-3">
-                        <p class="text-[11px] text-ink-faint">待归档</p>
-                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.archives ?? 0) > 0 ? 'text-accent' : 'text-ink'">
-                            {{ exceptions?.summary.archives ?? 0 }}
-                        </p>
-                    </div>
-                    <div class="shell-card px-4 py-3">
-                        <p class="text-[11px] text-ink-faint">待补充</p>
-                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.needs_input ?? 0) > 0 ? 'text-accent' : 'text-ink'">
-                            {{ exceptions?.summary.needs_input ?? 0 }}
-                        </p>
-                    </div>
-                    <div class="shell-card px-4 py-3">
-                        <p class="text-[11px] text-ink-faint">待确认提议</p>
-                        <p class="mt-1 font-display text-[24px] leading-none" :class="(exceptions?.summary.decisions ?? 0) > 0 ? 'text-accent' : 'text-ink'">
-                            {{ exceptions?.summary.decisions ?? 0 }}
-                        </p>
-                    </div>
-                </div>
-                <p v-if="exceptionLoading" class="mt-2 text-[11px] text-ink-faint">正在读取…</p>
-                <div class="mt-3 grid gap-3 lg:grid-cols-2">
-                    <div v-for="section in exceptionSections" :key="section.key" class="shell-card">
-                        <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
-                            <h3 class="font-display text-[14px] text-ink">{{ section.title }}</h3>
-                            <span class="text-[10.5px] text-ink-faint">{{ section.items.length }} 项 · {{ section.hint }}</span>
-                        </header>
-                        <ul class="divide-y divide-line">
-                            <li v-for="item in section.items" :key="item.id" class="px-4 py-2.5 text-[12px]">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="text-ink">{{ item.title }}</span>
-                                    <span class="text-[10.5px] text-ink-faint">{{ item.project_name }}</span>
-                                    <router-link class="ml-auto text-[10.5px] text-accent" :to="`/projects/${item.project_id}`">
-                                        查看项目
-                                    </router-link>
-                                </div>
-                                <p v-if="item.detail" class="mt-0.5 text-[11px] leading-relaxed text-ink-soft">{{ item.detail }}</p>
-                                <p class="mt-0.5 text-[10px] text-ink-faint">
-                                    {{ fmtTime(item.occurred_at) }}<span v-if="item.level"> · {{ item.level }}</span>
-                                </p>
-                                <div v-if="section.key === 'decisions'" class="mt-1 flex items-center gap-1">
-                                    <button
-                                        class="btn-quiet !px-2 !py-0.5 text-[11px] !text-emerald-700"
-                                        type="button"
-                                        @click="decideException(item, '已批准')"
-                                    >
-                                        批准
-                                    </button>
-                                    <button
-                                        class="btn-quiet !px-2 !py-0.5 text-[11px] !text-accent"
-                                        type="button"
-                                        @click="decideException(item, '已拒绝')"
-                                    >
-                                        拒绝
-                                    </button>
-                                </div>
-                                <div v-else-if="section.key === 'reviews'" class="mt-1 flex items-center gap-1">
-                                    <button
-                                        class="btn-quiet !px-2 !py-0.5 text-[11px] !text-emerald-700"
-                                        type="button"
-                                        @click="confirmExceptionReview(item, '通过')"
-                                    >
-                                        通过
-                                    </button>
-                                    <button
-                                        class="btn-quiet !px-2 !py-0.5 text-[11px] !text-accent"
-                                        type="button"
-                                        @click="confirmExceptionReview(item, '返工')"
-                                    >
-                                        退回返工
-                                    </button>
-                                </div>
-                                <div v-else-if="section.key === 'executions'" class="mt-1">
-                                    <button
-                                        class="btn-quiet !px-2 !py-0.5 text-[11px]"
-                                        type="button"
-                                        @click="retryExecution(item)"
-                                    >
-                                        重新执行
-                                    </button>
-                                </div>
-                                <div v-else-if="section.key === 'archives'" class="mt-1">
-                                    <button
-                                        class="btn-quiet !px-2 !py-0.5 text-[11px]"
-                                        type="button"
-                                        @click="retryArchive(item)"
-                                    >
-                                        重试归档
-                                    </button>
-                                </div>
-                                <div v-else-if="section.key === 'needs_input'" class="mt-1">
-                                    <button
-                                        class="btn-quiet !px-2 !py-0.5 text-[11px]"
-                                        type="button"
-                                        @click="openSkillInput(item)"
-                                    >
-                                        补充输入
-                                    </button>
-                                </div>
-                            </li>
-                            <li v-if="!section.items.length" class="px-4 py-6 text-center text-[11.5px] text-ink-faint">
-                                没有待处理项。
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
 
+                <p v-if="ledgerLoading" class="mt-3 text-[11.5px] text-ink-faint">正在读取…</p>
+                <ul v-else class="mt-3 divide-y divide-line border border-line bg-white">
+                    <li v-for="row in visibleLedger" :key="`${row.kind}-${row.id}`" class="px-5 py-3 text-[12px]">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ ledgerKindLabel(row.kind) }}</span>
+                            <span class="min-w-0 flex-1 truncate text-ink">{{ row.title }}</span>
+                            <span class="shrink-0 text-[10.5px] text-ink-faint">{{ row.project_name }}</span>
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px] text-ink-faint">
+                            <span v-if="row.detail" class="min-w-0 flex-1 truncate">{{ row.detail }}</span>
+                            <span v-if="row.actor">{{ row.actor }}</span>
+                            <span>{{ fmtTime(row.at) }}</span>
+                        </div>
+                    </li>
+                    <li v-if="!visibleLedger.length" class="px-5 py-10 text-center text-[12px] text-ink-faint">
+                        还没有记录
+                    </li>
+                </ul>
+            </div>
             <!-- 自治 -->
             <div v-else-if="tab === 'autonomy'" class="mt-4">
                 <p class="text-[11px] text-ink-faint">
@@ -1481,13 +1241,5 @@ onMounted(() => {
                 </footer>
             </div>
         </div>
-
-        <SkillInputModal
-            v-if="skillModalRequest"
-            :task-id="skillModalTask"
-            :request="skillModalRequest"
-            @close="skillModalRequest = null"
-            @submitted="onSkillSubmitted"
-        />
-    </section>
+\n    </section>
 </template>

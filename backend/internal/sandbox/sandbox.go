@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -54,6 +55,8 @@ type Job struct {
 	ModelBase    string
 	ModelName    string
 	ModelKey     string
+	// Progress 由 runner 传入，沙箱执行期间定期收到一条当前步骤说明。
+	Progress func(text string)
 }
 
 // Result 是沙箱返回的结果。
@@ -189,6 +192,29 @@ func (r *Runner) Run(ctx context.Context, job Job) (*Result, error) {
 	started := time.Now()
 	runCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
 	defer cancel()
+	// 心跳：沙箱产出日志后，每 30 秒把最近一步写给 runner。
+	if job.Progress != nil {
+		stop := make(chan struct{})
+		go func() {
+			ticker := time.NewTicker(30 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-runCtx.Done():
+					return
+				case <-ticker.C:
+					out, _ := r.docker(context.Background(), "logs", "--tail", "40", name)
+					if line := lastProgressLine(out); line != "" {
+						job.Progress(line)
+					}
+				}
+			}
+		}()
+		defer close(stop)
+	}
+
 	startOut, startErr := r.docker(runCtx, "start", "-a", name)
 	result := &Result{Duration: time.Since(started), WorkDir: dir}
 	timeoutMessage := ""
@@ -490,6 +516,26 @@ func tail(text string, limit int) string {
 		return text
 	}
 	return "…" + text[len(text)-limit:]
+}
+
+var ansiPattern = regexp.MustCompile("\x1b\\[[0-9;]*[a-zA-Z]")
+
+// lastProgressLine 从沙箱日志里取最近一条有效步骤，给待办页显示"当前在干嘛"。
+func lastProgressLine(logs string) string {
+	clean := ansiPattern.ReplaceAllString(logs, "")
+	lines := strings.Split(clean, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" || strings.HasPrefix(line, "[sandbox]") {
+			continue
+		}
+		runes := []rune(line)
+		if len(runes) > 160 {
+			line = string(runes[:160]) + "…"
+		}
+		return line
+	}
+	return ""
 }
 
 func errorHint(logs string) string {

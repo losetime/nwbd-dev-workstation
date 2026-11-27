@@ -368,3 +368,20 @@ export function updateAgent(
 ): Promise<{ ok: boolean }> {
     return request(`/api/admin/agents/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
 }
+
+export interface LedgerItem {
+    id: string;
+    project_id: string;
+    project_name: string;
+    kind: "decision" | "gate" | "review" | "run" | "task";
+    title: string;
+    detail: string;
+    actor: string;
+    at: string;
+    level: string;
+    status: string;
+}
+
+export function listLedger(projectId = "", limit = 300): Promise<{ items: LedgerItem[] }> {
+    return request(`/api/admin/ledger${query({ project_id: projectId, limit })}`);
+}

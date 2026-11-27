@@ -101,6 +101,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/admin/exceptions/tasks/{id}/retry", a.retryAgentTask)
 	mux.HandleFunc("POST /api/admin/exceptions/tasks/{id}/retry-archive", a.retryTaskArchive)
 	mux.HandleFunc("GET /api/admin/insights", a.getInsights)
+	mux.HandleFunc("GET /api/admin/ledger", a.listLedger)
 	mux.HandleFunc("POST /api/admin/contracts/{instanceID}/sync", a.syncContractProject)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
