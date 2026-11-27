@@ -100,7 +100,7 @@ onMounted(() => {
 </script>
 
 <template>
-    <section class="mx-auto max-w-[1280px]">
+    <section class="mx-auto max-w-[1080px]">
         <header class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h1 class="font-display text-[26px] leading-tight tracking-tight text-ink">我的待办</h1>
@@ -120,7 +120,7 @@ onMounted(() => {
             </span>
         </div>
 
-        <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,620px)_340px] lg:justify-between">
             <!-- 左：待处理 -->
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-1 border-b border-line">
