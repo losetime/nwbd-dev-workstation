@@ -65,6 +65,7 @@ JSON
 RUN NWBD_MODEL_KEY=warmup timeout 120 opencode run --standalone --model nwbd/warmup --auto "ping" >/dev/null 2>&1 || true
 
 COPY run.py /app/run.py
+COPY chat.py /app/chat.py
 COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 

@@ -84,15 +84,18 @@ type Config struct {
 	RunnerIntervalSeconds int
 
 	// 技能执行沙箱（M7）：技能包缓存 + 一次性容器
-	SkillCacheDir    string
-	SandboxEnabled   bool
-	SandboxImage     string
-	SandboxWorkDir   string
-	SandboxNetwork   string
-	SandboxMemory    string
-	SandboxCPUs      string
-	SandboxTimeout   time.Duration
+	SkillCacheDir  string
+	SandboxEnabled bool
+	SandboxImage   string
+	SandboxWorkDir string
+	SandboxNetwork string
+	SandboxMemory  string
+	SandboxCPUs    string
+	SandboxTimeout time.Duration
+	// 任务对话：单条消息超时与并发
 	SandboxExtraHost string
+	ChatTimeout      time.Duration
+	ChatConcurrency  int
 }
 
 // Load 读取并校验配置。缺关键项时返回错误，让容器直接退出而不是带病运行。
@@ -161,6 +164,8 @@ func Load() (Config, error) {
 		SandboxCPUs:      env("NWBD_WS_SANDBOX_CPUS", "2"),
 		SandboxTimeout:   time.Duration(envInt("NWBD_WS_SANDBOX_TIMEOUT_SECONDS", 3600)) * time.Second,
 		SandboxExtraHost: env("NWBD_WS_SANDBOX_EXTRA_HOST", ""),
+		ChatTimeout:      time.Duration(envInt("NWBD_WS_CHAT_TIMEOUT_SECONDS", 1200)) * time.Second,
+		ChatConcurrency:  envInt("NWBD_WS_CHAT_CONCURRENCY", 2),
 	}
 
 	for _, origin := range strings.Split(env("NWBD_WS_CORS_ORIGINS", ""), ",") {

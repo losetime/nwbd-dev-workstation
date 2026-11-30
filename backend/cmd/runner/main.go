@@ -103,6 +103,14 @@ func main() {
 		}()
 	}
 
+	if cfg.SandboxEnabled {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			chatLoop(ctx, st, deps, log, interval)
+		}()
+	}
+
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {

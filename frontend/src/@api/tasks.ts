@@ -498,3 +498,36 @@ export function submitSkillInput(
 export function skillInputFileURL(taskId: string, fileId: string): string {
     return `/api/tasks/${taskId}/skill-inputs/files/${fileId}`;
 }
+
+/** 任务对话消息。 */
+export interface ChatMessage {
+    id: string;
+    role: "user" | "assistant";
+    source: "chat" | "execution";
+    content: string;
+    job_status: string;
+    job_error: string;
+    created_by: string;
+    created_at: string;
+}
+
+export interface TaskConversation {
+    can_chat: boolean;
+    busy: boolean;
+    messages: ChatMessage[];
+}
+
+export function getTaskConversation(id: string): Promise<TaskConversation> {
+    return request<TaskConversation>(`/api/my/tasks/${id}/conversation`);
+}
+
+export function sendTaskChatMessage(id: string, content: string): Promise<{ message_id: string; job_id: string }> {
+    return request<{ message_id: string; job_id: string }>(`/api/my/tasks/${id}/conversation/messages`, {
+        method: "POST",
+        body: JSON.stringify({ content }),
+    });
+}
+
+export function saveTaskChatArtifact(id: string): Promise<{ job_id: string }> {
+    return request<{ job_id: string }>(`/api/my/tasks/${id}/conversation/save`, { method: "POST" });
+}

@@ -73,6 +73,7 @@ type BoardTask struct {
 	ExecutorActorID  string
 	ExecutorError    string
 	ExecutionMode    string
+	ChatSessionID    string
 	// SubtaskTotal / SubtaskDone 子任务进度（0/0 表示没有子任务）
 	SubtaskTotal int
 	SubtaskDone  int
@@ -103,6 +104,7 @@ const boardTaskColumns = `t.id, t.project_id, p.name, COALESCE(t.stage, ''), t.n
 	COALESCE(t.executor_actor_id, ''),
 	COALESCE(t.executor_error, ''),
 	COALESCE(t.execution_mode, 'agent'),
+	COALESCE(t.chat_session_id, ''),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done)`
 
@@ -124,6 +126,7 @@ func scanBoardTask(row pgx.Row) (BoardTask, error) {
 		&t.ExecutorActorID,
 		&t.ExecutorError,
 		&t.ExecutionMode,
+		&t.ChatSessionID,
 		&t.SubtaskTotal, &t.SubtaskDone)
 	if err != nil {
 		return t, err

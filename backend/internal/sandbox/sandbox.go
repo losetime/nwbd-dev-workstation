@@ -544,3 +544,6 @@ func errorHint(logs string) string {
 	}
 	return "：" + tail(logs, 600)
 }
+
+// CopyDir 复制目录（工作区/技能包复制给对话使用）。
+func CopyDir(src, dst string) error { return copyDir(src, dst) }

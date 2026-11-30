@@ -143,6 +143,7 @@ func runSkillTask(
 		return
 	}
 	_ = st.FinishRun(ctx, runID, "成功", 0, 0, 0, "")
+	_ = st.AppendExecutionMessage(ctx, task.ID, fmt.Sprintf("技能执行完成（%s v%d），产出：%s", pkg.Name, pkg.Version, fileName))
 	_ = st.AddTaskEvent(ctx, task.ID, "run",
 		fmt.Sprintf("技能执行完成：%s（%d 个文件）", fileName, len(outputs)), agent.ID, agent.Name, "success", task.AttemptCount)
 	emit(ctx, st, log, "agent", agent.ID, "task.skill_output", "task", task.ID, task.ProjectID, map[string]any{

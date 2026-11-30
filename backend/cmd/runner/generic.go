@@ -105,6 +105,7 @@ func runGenericTask(
 		finishFailure(ctx, st, log, agent, task, runID, "保存产出失败："+err.Error())
 		return
 	}
+	_ = st.AppendExecutionMessage(ctx, task.ID, content)
 	summary := "平台执行者已生成：" + fileName
 	enterReview(ctx, st, log, agent, reviewer, task, runID, result.Usage, fileName, summary, "markdown")
 }
