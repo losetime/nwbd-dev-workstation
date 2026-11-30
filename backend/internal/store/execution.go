@@ -179,6 +179,7 @@ type ExecutionRow struct {
 	ProjectID   string
 	ProjectName string
 	Status      string
+	Actor       string
 	ModelName   string
 	SkillName   string
 	Progress    string
@@ -209,12 +210,13 @@ func (s *Store) listExecutions(ctx context.Context, projectIDs []string, where s
 	}
 	query := `
 		SELECT r.id, t.id, t.name, p.id, p.name, r.status,
-			COALESCE(r.model_name, ''), COALESCE(r.skill_name, ''),
+			COALESCE(a.name, ''), COALESCE(r.model_name, ''), COALESCE(r.skill_name, ''),
 			COALESCE(r.progress_text, ''), COALESCE(r.log_tail, ''), COALESCE(r.error, ''),
 			r.started_at, r.finished_at, r.heartbeat_at, r.attempt
 		FROM run r
 		JOIN task t ON t.id = r.task_id
 		JOIN project p ON p.id = t.project_id
+		LEFT JOIN actor a ON a.id = r.executor_actor_id
 		WHERE r.executor_kind <> 'reviewer' AND ` + where
 	args := []any{}
 	if projectIDs != nil {
@@ -234,7 +236,7 @@ func (s *Store) listExecutions(ctx context.Context, projectIDs []string, where s
 	for rows.Next() {
 		var row ExecutionRow
 		if err := rows.Scan(&row.RunID, &row.TaskID, &row.TaskName, &row.ProjectID, &row.ProjectName,
-			&row.Status, &row.ModelName, &row.SkillName, &row.Progress, &row.LogTail, &row.Error,
+			&row.Status, &row.Actor, &row.ModelName, &row.SkillName, &row.Progress, &row.LogTail, &row.Error,
 			&row.StartedAt, &row.FinishedAt, &row.HeartbeatAt, &row.Attempt); err != nil {
 			return nil, err
 		}

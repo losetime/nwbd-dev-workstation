@@ -32,6 +32,7 @@ export interface ExecutionItem {
     status: string;
     /** 第几次尝试，>1 时页面显示「第 N 次」。 */
     attempt: number;
+    actor: string;
     model: string;
     skill: string;
     progress: string;

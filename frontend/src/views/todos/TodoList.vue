@@ -87,10 +87,17 @@ function runHint(run: ExecutionItem): string {
     if (run.status === "等待输入") return (run.error || "等待补充输入").replace(/^等待补充输入：/, "");
     return run.error || "已完成";
 }
-function elapsedText(seconds: number): string {
-    if (seconds < 60) return `${seconds} 秒`;
-    if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟`;
-    return `${(seconds / 3600).toFixed(1)} 小时`;
+function fmtTime(value: string): string {
+    if (!value) return "";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value.slice(0, 16).replace("T", " ");
+    return d.toLocaleString("zh-CN", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    });
 }
 
 function statusTone(status: string): string {
@@ -212,18 +219,17 @@ onMounted(() => {
                     <li v-for="run in executions" :key="run.run_id" class="relative px-3 py-2.5 text-[12px]">
                         <div class="flex items-center gap-2">
                             <span class="border px-1.5 py-0.5 text-[10px]" :class="statusTone(run.status)">{{ run.status }}</span>
-                            <span v-if="run.attempt > 1" class="shrink-0 border border-line bg-paper px-1 py-0.5 text-[10px] text-ink-faint">第 {{ run.attempt }} 次</span>
                             <a class="min-w-0 flex-1 cursor-pointer truncate text-ink hover:underline" @click="router.push(`/tasks/${run.task_id}`)">
                                 {{ run.task_name }}
                             </a>
-                            <span class="shrink-0 text-[10px] text-ink-faint">{{ elapsedText(run.elapsed) }}</span>
+                            <span v-if="run.attempt > 1" class="shrink-0 border border-line bg-paper px-1 py-0.5 text-[10px] text-ink-faint">第 {{ run.attempt }} 次</span>
+                            <span class="shrink-0 text-[10px] text-ink-faint">{{ run.project_name }}</span>
                         </div>
-                        <p class="mt-1 truncate text-[10.5px] text-ink-faint">
-                            {{ runHint(run) }}
-                        </p>
-                        <div class="mt-1 flex items-center gap-2 text-[10px] text-ink-faint">
-                            <span class="shrink-0">{{ run.project_name }}</span>
-                            <details v-if="run.log_tail || run.progress" class="ml-auto shrink-0">
+                        <div class="mt-1 flex items-center gap-x-3 text-[10.5px] text-ink-faint">
+                            <span class="min-w-0 flex-1 truncate">{{ runHint(run) }}</span>
+                            <span v-if="run.actor" class="shrink-0">{{ run.actor }}</span>
+                            <span class="shrink-0">{{ fmtTime(run.started_at) }}</span>
+                            <details v-if="run.log_tail || run.progress" class="shrink-0">
                                 <summary class="cursor-pointer select-none text-ink-soft">日志</summary>
                                 <pre class="absolute right-0 z-10 mt-1 max-h-[240px] w-[320px] overflow-auto whitespace-pre-wrap border border-line bg-white p-2 text-[10px] leading-relaxed text-ink-soft shadow-[0_8px_24px_rgba(18,19,22,0.12)]">{{ run.log_tail || run.progress }}</pre>
                             </details>
