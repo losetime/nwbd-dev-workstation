@@ -578,15 +578,17 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			}
 		}
 		start := today
+		execMode := st.ResolveTaskExecutionMode(ctx, project.ID, tt.Code)
 		id, err := st.CreateTask(ctx, project.ID, store.TaskInput{
 			Name: tpl.Name, Stage: stage, OwnerID: assignID, JobType: assignJob,
 			PlanStart: &start, PlanDue: &due, EstimateHours: tpl.EstimateHours,
 			CreatedBy: createdBy, TaskType: tt.Name, TaskTypeCode: tt.Code,
 			ArchiveFolder: tt.ArchiveFolder, ArchiveTarget: tt.ArchiveTarget,
 			RecommendedPlatform: tt.RecommendedPlatform, RecommendedModel: tt.RecommendedModel,
-			DecisionID: d.ID,
-			Acceptance: parseStringList(tpl.Acceptance),
-			Skills:     parseSkills(tpl.Skills),
+			DecisionID:    d.ID,
+			Acceptance:    parseStringList(tpl.Acceptance),
+			Skills:        parseSkills(tpl.Skills),
+			ExecutionMode: execMode,
 		})
 		if err != nil {
 			var pgErr *pgconn.PgError

@@ -945,9 +945,7 @@ func notifyArchiveResult(ctx context.Context, st *store.Store, log *slog.Logger,
 	} else {
 		subject = "项目策划书"
 	}
-	managers, _ := st.ProjectManagerIDs(ctx, task.ProjectID)
-	recipients := append([]string{task.OwnerID}, managers...)
-	for _, uid := range uniqueStrings(recipients) {
+	for _, uid := range uniqueStrings([]string{task.OwnerID}) {
 		_, _ = st.CreateNotification(ctx, uid, kind,
 			subject+status+"："+task.Name, message, "/tasks/"+task.ID, kind+":"+task.ID+":"+status)
 	}

@@ -376,3 +376,26 @@ export function setMemberStatus(id: string, userId: string, status: string): Pro
         body: JSON.stringify({ status }),
     });
 }
+
+/** 项目执行配置：任务类型 → agent / 人工。 */
+export interface ProjectExecutionItem {
+    code: string;
+    name: string;
+    group_name: string;
+    mode: "agent" | "human";
+    skills: string[];
+}
+
+export function getExecutionConfig(id: string): Promise<{ items: ProjectExecutionItem[] }> {
+    return request(`/api/projects/${id}/execution-config`);
+}
+
+export function saveExecutionConfig(
+    id: string,
+    items: { code: string; mode: "agent" | "human" }[],
+): Promise<{ ok: boolean }> {
+    return request(`/api/projects/${id}/execution-config`, {
+        method: "PUT",
+        body: JSON.stringify({ items }),
+    });
+}

@@ -521,6 +521,10 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		merged = append(merged, sk)
 	}
 
+	execMode := payload.ExecutionMode
+	if execMode == "" {
+		execMode = a.store.ResolveTaskExecutionMode(r.Context(), projectID, taskType.Code)
+	}
 	id, err := a.store.CreateTask(r.Context(), projectID, store.TaskInput{
 		Name: payload.Name, Description: payload.Description, Acceptance: payload.Acceptance,
 		Priority: payload.Priority, Tags: payload.Tags,
@@ -531,7 +535,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		ArchiveTarget:       taskType.ArchiveTarget,
 		RecommendedPlatform: taskType.RecommendedPlatform, RecommendedModel: taskType.RecommendedModel,
 		ApprovalInstanceID: instanceID, ApprovalStatus: approvalStatus,
-		ExecutionMode: payload.ExecutionMode,
+		ExecutionMode: execMode,
 	})
 	if err != nil {
 		// 钉钉单已发起但本地落库失败：撤销审批，避免孤儿单

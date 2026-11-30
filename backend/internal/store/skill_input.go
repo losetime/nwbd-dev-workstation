@@ -295,7 +295,7 @@ func (s *Store) ListNeedsInputTasks(ctx context.Context, limit int) ([]Exception
 		limit = 20
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT t.id, t.project_id, p.name, t.name,
+		SELECT t.id, t.project_id, p.name, t.name, COALESCE(t.owner_id, ''),
 			COALESCE(r.message, '等待补充技能输入'), t.updated_at, COALESCE(r.id, '')
 		FROM task t
 		JOIN project p ON p.id = t.project_id
@@ -310,14 +310,14 @@ func (s *Store) ListNeedsInputTasks(ctx context.Context, limit int) ([]Exception
 
 	out := make([]ExceptionRow, 0, limit)
 	for rows.Next() {
-		var id, projectID, projectName, name, message, requestID string
+		var id, projectID, projectName, name, ownerID, message, requestID string
 		var at time.Time
-		if err := rows.Scan(&id, &projectID, &projectName, &name, &message, &at, &requestID); err != nil {
+		if err := rows.Scan(&id, &projectID, &projectName, &name, &ownerID, &message, &at, &requestID); err != nil {
 			return nil, err
 		}
 		out = append(out, ExceptionRow{
 			ID: id, ProjectID: projectID, ProjectName: projectName, Kind: "needs_input",
-			Title: name, Detail: truncateText(message, 200), OccurredAt: at,
+			Title: name, Detail: truncateText(message, 200), OwnerID: ownerID, OccurredAt: at,
 			TargetType: "task", TargetID: id,
 		})
 	}

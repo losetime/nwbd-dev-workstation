@@ -29,6 +29,11 @@ import {
 import { listManagers, type ManagerOption } from "@/@api/users";
 import type { DecisionItem } from "@/@api/agents";
 import { listSkills, listTaskTypes, type SkillItem, type TaskTypeOption } from "@/@api/tasks";
+import {
+    getExecutionConfig,
+    saveExecutionConfig,
+    type ProjectExecutionItem,
+} from "@/@api/projects";
 import { listContractApprovals, type ContractApproval } from "@/@api/approvals";
 import { listProjectChanges, type ChangeRecord } from "@/@api/changes";
 import ChangeCreateModal from "@/components/change/ChangeCreateModal.vue";
@@ -85,6 +90,53 @@ async function load(): Promise<void> {
     }
 }
 
+const execItems = ref<ProjectExecutionItem[]>([]);
+const execLoading = ref(false);
+const execSaving = ref(false);
+
+const execGroups = computed(() => {
+    const out: { name: string; items: ProjectExecutionItem[] }[] = [];
+    for (const item of execItems.value) {
+        let group = out.find((g) => g.name === item.group_name);
+        if (!group) {
+            group = { name: item.group_name || "其他", items: [] };
+            out.push(group);
+        }
+        group.items.push(item);
+    }
+    return out;
+});
+
+async function openExecConfig(): Promise<void> {
+    modal.value = "exec";
+    modalError.value = "";
+    execLoading.value = true;
+    try {
+        const data = await getExecutionConfig(projectId.value);
+        execItems.value = data.items;
+    } catch (err) {
+        modalError.value = err instanceof Error ? err.message : "读取执行配置失败";
+    } finally {
+        execLoading.value = false;
+    }
+}
+
+async function saveExecConfig(): Promise<void> {
+    if (execSaving.value) return;
+    execSaving.value = true;
+    try {
+        await saveExecutionConfig(
+            projectId.value,
+            execItems.value.map((item) => ({ code: item.code, mode: item.mode })),
+        );
+        toast.success("执行配置已保存，只影响新建任务");
+        closeModal();
+    } catch (err) {
+        modalError.value = err instanceof Error ? err.message : "保存失败";
+    } finally {
+        execSaving.value = false;
+    }
+}
 function closeModal(): void {
     modal.value = "";
     modalError.value = "";
@@ -695,7 +747,8 @@ onMounted(load);
                         状态：{{ project.status }}
                     </button>
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPlan">填写节点计划</button>
-                    <button v-if="canManage" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
+                    <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openExecConfig">执行配置</button>
+            <button v-if="canManage" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openMembers">+ 增加成员</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openManagers">更换项目经理</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRisk">标记风险</button>
@@ -1216,6 +1269,41 @@ onMounted(load);
             </template>
         </Modal>
 
+        <Modal :open="modal === 'exec'" title="执行配置" width="680px" @close="closeModal">
+            <p class="text-[11px] leading-relaxed text-ink-faint">
+                任务类型默认 agent 执行；改成人工后，该类型新建的任务默认交给负责人。只影响新建任务，已有任务可在任务详情单独切换。
+            </p>
+            <p v-if="execLoading" class="mt-4 text-[12px] text-ink-faint">正在读取…</p>
+            <p v-else-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <div v-else class="mt-3 max-h-[420px] space-y-3 overflow-y-auto pr-1">
+                <section v-for="group in execGroups" :key="group.name">
+                    <h4 class="text-[10.5px] tracking-[0.08em] text-ink-faint uppercase">{{ group.name }}</h4>
+                    <ul class="mt-1 divide-y divide-line border border-line bg-white">
+                        <li v-for="item in group.items" :key="item.code" class="flex items-center gap-3 px-3 py-2">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-[12.5px] text-ink">
+                                    {{ item.name }}
+                                    <span class="ml-1 font-mono text-[10px] text-ink-faint">{{ item.code }}</span>
+                                </p>
+                                <p class="mt-0.5 truncate text-[10.5px] text-ink-faint">
+                                    {{ item.skills.length ? "技能：" + item.skills.join("、") : "未绑定技能：agent 执行时按任务描述产出 Markdown" }}
+                                </p>
+                            </div>
+                            <select v-model="item.mode" class="field !w-auto !py-1 !text-[12px]">
+                                <option value="agent">agent 执行</option>
+                                <option value="human">人工执行</option>
+                            </select>
+                        </li>
+                    </ul>
+                </section>
+            </div>
+            <template #footer>
+                <button class="btn-quiet" type="button" @click="closeModal">取消</button>
+                <button class="btn-solid" type="button" :disabled="execSaving || execLoading" @click="saveExecConfig">
+                    {{ execSaving ? "保存中…" : "保存配置" }}
+                </button>
+            </template>
+        </Modal>
         <Modal :open="modal === 'ms'" title="节点计划" width="560px" @close="closeModal">
             <p class="text-[11px] text-ink-faint">
                 阶段「{{ msTarget?.stage }}」· 里程碑「{{ msTarget?.name }}」

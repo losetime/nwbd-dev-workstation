@@ -168,9 +168,7 @@ func requestSkillInput(ctx context.Context, st *store.Store, log *slog.Logger, t
 	emit(ctx, st, log, "system", "", "task.needs_input", "task", task.ID, task.ProjectID, map[string]any{
 		"name": task.Name, "message": message, "request_id": request.ID,
 	})
-	managers, _ := st.ProjectManagerIDs(ctx, task.ProjectID)
-	recipients := append([]string{task.OwnerID}, managers...)
-	notifyUsers(ctx, st, log, recipients, "skill_input",
+	notifyUsers(ctx, st, log, []string{task.OwnerID}, "skill_input",
 		"任务待补充技能输入："+task.Name, message, "/tasks/"+task.ID,
 		"skill_input:"+task.ID+":"+request.ID)
 	log.Info("技能任务等待输入", "task", task.ID, "request", request.ID, "message", message)

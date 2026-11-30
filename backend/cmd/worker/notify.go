@@ -33,9 +33,7 @@ func runNotificationScan(ctx context.Context, st *store.Store, log *slog.Logger)
 		log.Warn("读取复核待确认失败", "error", err)
 	} else {
 		for _, item := range reviews {
-			managers, _ := st.ProjectManagerIDs(ctx, item.ProjectID)
-			recipients := append([]string{item.OwnerID}, managers...)
-			notifyUsers(ctx, st, log, recipients, "review",
+			notifyUsers(ctx, st, log, []string{item.OwnerID}, "review",
 				"复核待确认："+item.Title, item.Detail, taskLink(item.TargetID),
 				"review:"+item.ID)
 		}
@@ -58,9 +56,7 @@ func runNotificationScan(ctx context.Context, st *store.Store, log *slog.Logger)
 		log.Warn("读取执行失败失败", "error", err)
 	} else {
 		for _, item := range failures {
-			managers, _ := st.ProjectManagerIDs(ctx, item.ProjectID)
-			recipients := append([]string{item.OwnerID}, managers...)
-			notifyUsers(ctx, st, log, recipients, "execution",
+			notifyUsers(ctx, st, log, []string{item.OwnerID}, "execution",
 				"执行失败："+item.Title, item.Detail, taskLink(item.TargetID),
 				"execution:"+item.TargetID)
 		}

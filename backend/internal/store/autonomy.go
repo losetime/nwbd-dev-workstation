@@ -608,7 +608,7 @@ func (s *Store) ListArchivePending(ctx context.Context, limit int) ([]ExceptionR
 		limit = 20
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT t.id, t.project_id, p.name, t.name, t.archive_status,
+		SELECT t.id, t.project_id, p.name, t.name, COALESCE(t.owner_id, ''), t.archive_status,
 			COALESCE(t.archive_error, ''), t.updated_at
 		FROM task t JOIN project p ON p.id = t.project_id
 		WHERE t.archive_status IN ('待归档', '待审批') AND p.deleted_at IS NULL
@@ -620,15 +620,15 @@ func (s *Store) ListArchivePending(ctx context.Context, limit int) ([]ExceptionR
 
 	out := make([]ExceptionRow, 0, limit)
 	for rows.Next() {
-		var id, projectID, projectName, name, status, errText string
+		var id, projectID, projectName, name, ownerID, status, errText string
 		var at time.Time
-		if err := rows.Scan(&id, &projectID, &projectName, &name, &status, &errText, &at); err != nil {
+		if err := rows.Scan(&id, &projectID, &projectName, &name, &ownerID, &status, &errText, &at); err != nil {
 			return nil, err
 		}
 		out = append(out, ExceptionRow{
 			ID: id, ProjectID: projectID, ProjectName: projectName, Kind: "archive",
 			Title: name + "（" + status + "）", Detail: truncateText(errText, 200),
-			OccurredAt: at, TargetType: "task", TargetID: id,
+			OwnerID: ownerID, OccurredAt: at, TargetType: "task", TargetID: id,
 		})
 	}
 	return out, rows.Err()

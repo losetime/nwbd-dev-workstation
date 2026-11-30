@@ -21,17 +21,35 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取我的项目失败", err)
 		return
 	}
-	allowed := map[string]bool{}
-	for _, id := range projectIDs {
-		allowed[id] = true
-	}
 	boss := isBoss(user)
+	managerProjects := map[string]bool{}
+	if !boss {
+		pms, err := a.store.ListProjects(ctx, store.ProjectFilter{ManagerID: user.ID})
+		if err != nil {
+			a.fail(w, "读取我负责的项目失败", err)
+			return
+		}
+		for i := range pms {
+			managerProjects[pms[i].ID] = true
+		}
+	}
 
-	keep := func(projectID string) bool {
+	// 任务级事项归任务负责人；门禁归项目经理；L3 提议归部门经理。
+	canHandle := func(kind, projectID, ownerID, level string) bool {
 		if boss {
 			return true
 		}
-		return allowed[projectID]
+		switch kind {
+		case "decision":
+			if level == "L3" {
+				return false
+			}
+			return managerProjects[projectID]
+		case "gate":
+			return managerProjects[projectID]
+		default:
+			return ownerID != "" && ownerID == user.ID
+		}
 	}
 
 	pending := make([]map[string]any, 0, 32)
@@ -42,7 +60,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, t := range overdue {
-		if !keep(t.ProjectID) {
+		if !canHandle("overdue", t.ProjectID, t.OwnerID, "") {
 			continue
 		}
 		detail := t.Stage + " · 负责人 " + t.OwnerName + " · 计划完成 " + t.PlanDue.Format("2006-01-02")
@@ -86,7 +104,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 
 	appendRows := func(kind, label string, rows []store.ExceptionRow) {
 		for _, row := range rows {
-			if !keep(row.ProjectID) {
+			if !canHandle(kind, row.ProjectID, row.OwnerID, row.Level) {
 				continue
 			}
 			pending = append(pending, pendingView(kind, label, row.Title, row.Detail,
