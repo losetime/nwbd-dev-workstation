@@ -23,24 +23,14 @@ export interface PendingItem {
     level: string;
 }
 
-export interface ExecutionItem {
-    run_id: string;
-    task_id: string;
-    task_name: string;
-    project_id: string;
-    project_name: string;
-    status: string;
-    /** 第几次尝试，>1 时页面显示「第 N 次」。 */
-    attempt: number;
+export interface ExecutionRow {
+    key: string;
+    badge: string;
+    title: string;
+    project: string;
+    detail: string;
     actor: string;
-    model: string;
-    skill: string;
-    progress: string;
-    log_tail: string;
-    error: string;
-    started_at: string;
-    finished_at: string | null;
-    elapsed: number;
+    at: string;
 }
 
 export interface TodoCounts {
@@ -51,7 +41,7 @@ export interface TodoCounts {
 
 export interface TodosResult {
     pending: PendingItem[];
-    executions: ExecutionItem[];
+    executions: ExecutionRow[];
     counts: TodoCounts;
 }
 

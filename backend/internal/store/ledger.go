@@ -22,6 +22,15 @@ type LedgerRow struct {
 // ListLedger 按项目汇总历史：提议、门禁、复核、执行、任务处理动作。
 // projectID 为空时返回全部项目。
 func (s *Store) ListLedger(ctx context.Context, projectID string, limit int) ([]LedgerRow, error) {
+	return s.listLedger(ctx, projectID, nil, nil, limit)
+}
+
+// ListLedgerForProjects 按项目集合与类型取台账，用于待办里的执行监控。
+func (s *Store) ListLedgerForProjects(ctx context.Context, projectIDs []string, kinds []string, limit int) ([]LedgerRow, error) {
+	return s.listLedger(ctx, "", projectIDs, kinds, limit)
+}
+
+func (s *Store) listLedger(ctx context.Context, projectID string, projectIDs []string, kinds []string, limit int) ([]LedgerRow, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
@@ -57,13 +66,14 @@ func (s *Store) ListLedger(ctx context.Context, projectID string, limit int) ([]
 			LEFT JOIN actor a ON a.id = r.reviewer_actor_id
 			UNION ALL
 			SELECT rn.id, t.project_id, p.name, 'run',
-				CASE rn.status WHEN '运行中' THEN '执行中' WHEN '成功' THEN '执行完成' ELSE '执行失败' END,
+				CASE rn.status WHEN '运行中' THEN '执行中' WHEN '成功' THEN '执行完成' WHEN '等待输入' THEN '等待输入' ELSE '执行失败' END,
 				COALESCE(NULLIF(rn.error, ''), NULLIF(rn.skill_name, ''), NULLIF(rn.model_name, ''), ''),
 				COALESCE(a.name, ''), rn.started_at, '', rn.status
 			FROM run rn
 			JOIN task t ON t.id = rn.task_id
 			JOIN project p ON p.id = t.project_id
 			LEFT JOIN actor a ON a.id = rn.executor_actor_id
+			WHERE rn.executor_kind <> 'reviewer'
 			UNION ALL
 			SELECT e.id, t.project_id, p.name, 'task',
 				e.message, '', COALESCE(e.actor_name, ''), e.created_at, '', e.type
@@ -72,8 +82,10 @@ func (s *Store) ListLedger(ctx context.Context, projectID string, limit int) ([]
 			JOIN project p ON p.id = t.project_id
 		) ledger
 		WHERE ($1 = '' OR project_id = $1)
+		  AND ($2::text[] IS NULL OR kind = ANY($2))
+		  AND ($3::text[] IS NULL OR project_id = ANY($3))
 		ORDER BY at DESC
-		LIMIT $2`, projectID, limit)
+		LIMIT $4`, projectID, kinds, projectIDs, limit)
 	if err != nil {
 		return nil, err
 	}

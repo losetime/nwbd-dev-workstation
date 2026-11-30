@@ -109,33 +109,30 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		pending = pending[:60]
 	}
 
-	runs, err := a.store.ListRecentExecutions(ctx, projectIDs, 20)
+	runningRows, err := a.store.ListRunningExecutions(ctx, projectIDs, 100)
+	if err != nil {
+		a.fail(w, "读取运行中任务失败", err)
+		return
+	}
+	ledger, err := a.store.ListLedgerForProjects(ctx, projectIDs, []string{"run", "review", "task"}, 20)
 	if err != nil {
 		a.fail(w, "读取执行记录失败", err)
 		return
 	}
-	executions := make([]map[string]any, 0, len(runs))
-	running := 0
-	for _, run := range runs {
-		elapsed := int(time.Since(run.StartedAt).Seconds())
-		if run.FinishedAt != nil {
-			elapsed = int(run.FinishedAt.Sub(run.StartedAt).Seconds())
-		}
-		if run.Status == "运行中" {
-			running++
+	executions := make([]map[string]any, 0, len(ledger))
+	for _, row := range ledger {
+		badge := "执行"
+		if row.Kind == "review" {
+			badge = "复核"
+		} else if row.Kind == "task" {
+			badge = "任务动作"
 		}
 		executions = append(executions, map[string]any{
-			"run_id": run.RunID, "task_id": run.TaskID, "task_name": run.TaskName,
-			"project_id": run.ProjectID, "project_name": run.ProjectName,
-			"status": run.Status, "model": run.ModelName, "skill": run.SkillName,
-			"actor":    run.Actor,
-			"progress": run.Progress, "log_tail": run.LogTail, "error": run.Error,
-			"started_at": run.StartedAt, "finished_at": run.FinishedAt, "elapsed": elapsed,
-			"attempt": run.Attempt,
+			"key": row.Kind + "-" + row.ID, "badge": badge, "title": row.Title,
+			"project": row.ProjectName, "detail": row.Detail, "actor": row.Actor, "at": row.At,
 		})
 	}
-
-	counts := map[string]int{"pending": len(pending), "running": running, "total": len(pending)}
+	counts := map[string]int{"pending": len(pending), "running": len(runningRows), "total": len(pending)}
 	if r.URL.Query().Get("count") == "1" {
 		writeOK(w, map[string]any{"counts": counts})
 		return

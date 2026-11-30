@@ -6,12 +6,12 @@ import { useRouter } from "vue-router";
 import {
     decideProjectDecision,
     listTodos,
-    type ExecutionItem,
+    type ExecutionRow,
     type PendingItem,
     type PendingKind,
     type TodoCounts,
 } from "@/@api/todos";
-import LedgerList, { type LedgerRowView } from "@/components/ledger/LedgerList.vue";
+import LedgerList from "@/components/ledger/LedgerList.vue";
 import { useToast } from "@/composables/useToast";
 import { fmtDate } from "@/utils/project";
 
@@ -21,7 +21,7 @@ const toast = useToast();
 const loading = ref(true);
 const error = ref("");
 const pending = ref<PendingItem[]>([]);
-const executions = ref<ExecutionItem[]>([]);
+const executions = ref<ExecutionRow[]>([]);
 const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
 const filter = ref<"all" | PendingKind>("all");
 const deciding = ref("");
@@ -83,17 +83,6 @@ async function decide(item: PendingItem, status: "已批准" | "已拒绝"): Pro
     }
 }
 
-const executionRows = computed<LedgerRowView[]>(() =>
-    executions.value.map((run) => ({
-        key: run.run_id,
-        badge: run.status,
-        title: run.task_name,
-        project: run.project_name,
-        detail: runHint(run),
-        actor: run.actor,
-        at: fmtTime(run.started_at),
-    })),
-);
 /** 待处理标签按类型着色。 */
 function kindTone(kind: string): string {
     if (kind === "execution" || kind === "gate" || kind === "overdue") {
@@ -107,24 +96,6 @@ function kindTone(kind: string): string {
     }
     return "border-line bg-paper text-ink-soft";
 }
-function runHint(run: ExecutionItem): string {
-    if (run.status === "运行中") return run.progress || "启动中…";
-    if (run.status === "等待输入") return (run.error || "等待补充输入").replace(/^等待补充输入：/, "");
-    return run.error || "已完成";
-}
-function fmtTime(value: string): string {
-    if (!value) return "";
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return value.slice(0, 16).replace("T", " ");
-    return d.toLocaleString("zh-CN", {
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-    });
-}
-
 
 onMounted(() => {
     void load();
@@ -234,7 +205,7 @@ onMounted(() => {
                 <div v-if="!executions.length" class="mt-2 border border-line bg-white px-4 py-10 text-center text-[11.5px] text-ink-faint">
                     还没有执行记录
                 </div>
-                <LedgerList v-else class="mt-2" :rows="executionRows" />
+                <LedgerList v-else class="mt-2" :rows="executions" />
             </aside>
         </div>
     </section>
