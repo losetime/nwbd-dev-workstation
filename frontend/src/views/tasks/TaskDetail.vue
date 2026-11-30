@@ -10,14 +10,11 @@ import {
     createSubtask,
     deleteSubtask,
     getMyTask,
-    getTaskConversation,
     getTimesheet,
     listSkillInputs,
     listSkills,
     priorityTone,
-    saveTaskChatArtifact,
     saveTimesheet,
-    sendTaskChatMessage,
     setTaskExecutionMode,
     skillInputFileURL,
     startTask,
@@ -27,7 +24,6 @@ import {
     updateSubtask,
     uploadArtifact,
     type BoardTask,
-    type ChatMessage,
     type SkillInputList,
     type SkillItem,
     type Subtask,
@@ -40,6 +36,7 @@ import { getProject } from "@/@api/projects";
 import { getTaskApproval, type TaskApproval } from "@/@api/approvals";
 import { retryTaskArchive } from "@/@api/agents";
 import { useAuth } from "@/store/auth";
+import { useChatDock } from "@/composables/useChatDock";
 import SkillInputModal from "@/components/task/SkillInputModal.vue";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
 import { acceptanceText, emptyTaskForm, parseAcceptance, type MemberOption, type TaskFormModel } from "@/components/task/types";
@@ -77,12 +74,7 @@ const isOwner = ref(false);
 const skillInputs = ref<SkillInputList | null>(null);
 const skillModalOpen = ref(false);
 const executorSaving = ref(false);
-const chatMessages = ref<ChatMessage[]>([]);
-const chatInput = ref("");
-const chatBusy = ref(false);
-const chatSending = ref(false);
-const chatSaving = ref(false);
-let chatTimer = 0;
+const dock = useChatDock();
 
 const modal = ref("");
 const saving = ref(false);
@@ -188,12 +180,6 @@ async function load(silent = false): Promise<void> {
             skillInputs.value = await listSkillInputs(taskId.value);
         } catch {
             skillInputs.value = null;
-        }
-        if (!agentEnabled.value && data.task.status !== "已完成" && data.task.status !== "已取消") {
-            await loadConversation();
-        } else {
-            chatMessages.value = [];
-            chatBusy.value = false;
         }
         if (data.can_operate && !silent) await loadTimesheet();
         if (data.task.task_type === "项目策划" && data.task.approval_instance_id) {
@@ -414,7 +400,6 @@ async function toggleAgentExecution(): Promise<void> {
         await setTaskExecutionMode(taskId.value, next);
         toast.success(next === "agent" ? "已改为 agent 执行" : "已改为人工执行");
         await load();
-        if (next === "human") await loadConversation();
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "切换失败");
     } finally {
@@ -422,59 +407,11 @@ async function toggleAgentExecution(): Promise<void> {
     }
 }
 
-async function loadConversation(): Promise<void> {
-    if (!task.value || agentEnabled.value) return;
-    if (task.value.status === "已完成" || task.value.status === "已取消") return;
-    try {
-        const data = await getTaskConversation(taskId.value);
-        chatMessages.value = data.messages;
-        chatBusy.value = data.busy;
-        scheduleChatPoll();
-    } catch {
-        chatMessages.value = [];
-        chatBusy.value = false;
-    }
+async function openTaskChat(): Promise<void> {
+    if (!task.value) return;
+    await dock.openTaskChat(task.value.id, task.value.name);
 }
 
-function scheduleChatPoll(): void {
-    if (chatTimer) window.clearTimeout(chatTimer);
-    chatTimer = 0;
-    if (!chatBusy.value) return;
-    chatTimer = window.setTimeout(async () => {
-        await loadConversation();
-    }, 3000);
-}
-
-async function sendChatMessage(): Promise<void> {
-    const content = chatInput.value.trim();
-    if (!content || chatSending.value || chatBusy.value) return;
-    chatSending.value = true;
-    try {
-        await sendTaskChatMessage(taskId.value, content);
-        chatInput.value = "";
-        chatBusy.value = true;
-        await loadConversation();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "发送失败");
-    } finally {
-        chatSending.value = false;
-    }
-}
-
-async function saveChatArtifact(): Promise<void> {
-    if (chatSaving.value || chatBusy.value) return;
-    chatSaving.value = true;
-    try {
-        await saveTaskChatArtifact(taskId.value);
-        chatBusy.value = true;
-        await loadConversation();
-        toast.success("已提交保存，完成后可在产出区查看");
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "保存失败");
-    } finally {
-        chatSaving.value = false;
-    }
-}
 async function onSkillInputSubmitted(): Promise<void> {
     skillModalOpen.value = false;
     toast.success("输入已保存，继续执行");
@@ -571,7 +508,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-    if (chatTimer) window.clearTimeout(chatTimer);
     if (timer) window.clearInterval(timer);
 });
 </script>
@@ -676,6 +612,14 @@ onUnmounted(() => {
                             >
                                 补充输入
                             </button>
+                            <button
+                                v-if="!agentEnabled"
+                                class="btn-solid !py-1.5 text-[12px]"
+                                type="button"
+                                @click="openTaskChat"
+                            >
+                                对话
+                            </button>
                         </div>
                         <p v-if="openSkillRequest" class="mt-2 text-[11.5px] leading-6 text-amber-700">
                             {{ openSkillRequest.message }}
@@ -695,87 +639,6 @@ onUnmounted(() => {
                             <p v-if="latestInputRequest?.note" class="mt-1 text-[11px] leading-5 text-ink-soft">
                                 备注：{{ latestInputRequest.note }}
                             </p>
-                        </div>
-                    </section>
-
-                    <section
-                        v-if="!agentEnabled && task.status !== '已完成' && task.status !== '已取消'"
-                        class="shell-card px-5 py-4"
-                    >
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-display text-[15px] text-ink">与 agent 对话</h3>
-                            <button
-                                class="btn-quiet !py-1.5 text-[12px]"
-                                type="button"
-                                :disabled="chatBusy || chatSaving"
-                                @click="saveChatArtifact"
-                            >
-                                {{ chatSaving ? "提交中…" : "保存为产出" }}
-                            </button>
-                        </div>
-                        <p class="mt-1 text-[11.5px] text-ink-faint">
-                            在任务工作区里继续改文件；对话不会自动改产出，确认后点「保存为产出」。
-                        </p>
-
-                        <div v-if="chatMessages.length" class="mt-3 max-h-[360px] space-y-2 overflow-y-auto border border-line bg-paper px-3 py-2">
-                            <div
-                                v-for="msg in chatMessages"
-                                :key="msg.id"
-                                class="px-2 py-1.5 text-[12px] leading-6"
-                                :class="msg.role === 'user' ? 'border-l-2 border-accent bg-white' : 'bg-white/70'"
-                            >
-                                <div class="mb-0.5 flex items-center gap-2 text-[10px] text-ink-faint">
-                                    <span>{{ msg.role === "user" ? "我" : "agent" }}</span>
-                                    <span v-if="msg.source === 'execution'" class="border border-line bg-paper px-1 py-0.5">执行记录</span>
-                                    <span v-if="msg.job_status === '运行中'" class="text-amber-700">执行中…</span>
-                                    <span v-else-if="msg.job_status === '排队'" class="text-amber-700">排队中…</span>
-                                    <span v-else-if="msg.job_status === '失败'" class="text-accent">失败：{{ msg.job_error }}</span>
-                                </div>
-                                <p class="whitespace-pre-wrap text-ink-soft">{{ msg.content }}</p>
-                            </div>
-                        </div>
-                        <p v-else class="mt-3 border border-line bg-white px-3 py-8 text-center text-[11.5px] text-ink-faint">
-                            还没有对话。可以先问 agent 当前产出到哪一步，或让它改具体章节。
-                        </p>
-
-                        <p v-if="chatBusy" class="mt-2 text-[11.5px] text-amber-700">agent 正在执行，完成后会自动刷新。</p>
-
-                        <div class="mt-3 flex items-end gap-2">
-                            <textarea
-                                v-model="chatInput"
-                                class="field !text-[12.5px]"
-                                rows="2"
-                                placeholder="例如：把第 3 章的性能指标补全，数据用需求文档里的"
-                                :disabled="chatBusy || chatSending"
-                            ></textarea>
-                            <button
-                                class="btn-solid shrink-0 !py-1.5 text-[12px]"
-                                type="button"
-                                :disabled="chatBusy || chatSending || !chatInput.trim()"
-                                @click="sendChatMessage"
-                            >
-                                {{ chatSending ? "发送中…" : "发送" }}
-                            </button>
-                        </div>
-                    </section>
-                    <section v-if="task.archive_status" class="shell-card px-5 py-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-display text-[15px] text-ink">归档</h3>
-                            <span class="border px-2 py-0.5 text-[10.5px] border-line bg-paper text-ink-soft">
-                                {{ task.archive_status }}
-                            </span>
-                        </div>
-                        <p v-if="task.archive_status === '待审批'" class="mt-2 text-[12px] leading-6 text-ink-soft">
-                            复核已通过，等待 04 项目策划审批通过后上传文件管理并回填项目。
-                        </p>
-                        <p v-else-if="task.archive_status === '待归档'" class="mt-2 text-[12px] leading-6 text-ink-soft">
-                            文件管理上传失败，草稿已保留：{{ task.archive_error || "未返回原因" }}
-                        </p>
-                        <p v-else-if="task.archive_status === '已归档'" class="mt-2 text-[12px] leading-6 text-ink-soft">
-                            已上传文件管理，回填项目计划，本地草稿已删除。
-                        </p>
-                        <div v-if="task.archive_status === '待归档' && auth.can('sysadmin')" class="mt-2">
-                            <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="retryArchive">重试归档</button>
                         </div>
                     </section>
 

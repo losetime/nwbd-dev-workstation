@@ -2,6 +2,7 @@
 /** 应用布局。调用时机：除登录页外的所有页面；左侧导航按界面权限过滤。 */
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
+import ChatDock from "@/components/chat/ChatDock.vue";
 
 import { getAuthConfig, listSwitchablePeople, switchUser, type SwitchablePerson } from "@/@api/switch-user";
 import {
@@ -401,6 +402,7 @@ async function onSwitchRole(event: Event): Promise<void> {
         <div v-if="menuOpen" class="fixed inset-0 z-10" @click="menuOpen = false"></div>
         <div v-if="notifyOpen" class="fixed inset-0 z-10" @click="notifyOpen = false"></div>
 
+        <ChatDock />
         <ToastStack />
     </div>
 </template>
