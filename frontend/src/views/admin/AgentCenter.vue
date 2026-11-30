@@ -653,10 +653,20 @@ onMounted(() => {
                                 {{ card.current.stages.length }} 个阶段 · {{ card.versions }} 个版本
                             </span>
                         </header>
-                        <div class="mt-3 flex flex-wrap gap-1.5">
-                            <span v-for="stage in card.current.stages" :key="stage.key" class="border border-line bg-white px-2 py-0.5 text-[11px] text-ink-soft">
-                                {{ stage.name }}
-                            </span>
+                        <div class="mt-3 space-y-1">
+                            <details v-for="stage in card.current.stages" :key="stage.key" class="border border-line bg-white">
+                                <summary class="flex cursor-pointer select-none items-center gap-2 px-2 py-1 text-[11.5px] text-ink-soft">
+                                    <span>{{ stage.name }}</span>
+                                    <span class="text-[10px] text-ink-faint">{{ stage.tasks?.length ?? 0 }} 个任务</span>
+                                </summary>
+                                <ul v-if="stage.tasks?.length" class="divide-y divide-line border-t border-line">
+                                    <li v-for="task in stage.tasks" :key="task.code" class="flex items-center justify-between px-2 py-1 text-[11px]">
+                                        <span class="text-ink-soft">{{ task.name }}</span>
+                                        <span class="font-mono text-[10px] text-ink-faint">{{ task.code }} · {{ task.estimate_hours }}h</span>
+                                    </li>
+                                </ul>
+                                <p v-else class="border-t border-line px-2 py-1 text-[10.5px] text-ink-faint">该阶段未配置任务模板</p>
+                            </details>
                         </div>
                         <dl class="mt-3 divide-y divide-line border-t border-line text-[11.5px]">
                             <div class="flex justify-between py-1.5">

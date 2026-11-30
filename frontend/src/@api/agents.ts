@@ -14,10 +14,17 @@ export interface AgentItem {
     created_at: string;
 }
 
+export interface PlaybookStageTask {
+    code: string;
+    name: string;
+    estimate_hours: number;
+}
+
 export interface PlaybookStage {
     key: string;
     name: string;
     sort_order: number;
+    tasks?: PlaybookStageTask[];
 }
 
 export interface PlaybookItem {

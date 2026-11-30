@@ -101,7 +101,8 @@ func (a *API) listPlaybooks(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(books))
 	for _, book := range books {
-		items = append(items, playbookView(book))
+		templates, _ := a.store.ListAllTaskTemplates(r.Context(), book.ID)
+		items = append(items, playbookView(book, templates))
 	}
 	writeOK(w, map[string]any{"items": items})
 }
@@ -198,11 +199,21 @@ func agentView(a store.Actor) map[string]any {
 	}
 }
 
-func playbookView(p store.Playbook) map[string]any {
+func playbookView(p store.Playbook, templates []store.PlaybookTaskTemplate) map[string]any {
+	byStage := map[string][]map[string]any{}
+	for _, tpl := range templates {
+		byStage[tpl.StageKey] = append(byStage[tpl.StageKey], map[string]any{
+			"code": tpl.TaskTypeCode, "name": tpl.Name, "estimate_hours": tpl.EstimateHours,
+		})
+	}
 	stages := make([]map[string]any, 0, len(p.Stages))
 	for _, stage := range p.Stages {
+		tasks := byStage[stage.Key]
+		if tasks == nil {
+			tasks = []map[string]any{}
+		}
 		stages = append(stages, map[string]any{
-			"key": stage.Key, "name": stage.Name, "sort_order": stage.SortOrder,
+			"key": stage.Key, "name": stage.Name, "sort_order": stage.SortOrder, "tasks": tasks,
 		})
 	}
 	return map[string]any{
