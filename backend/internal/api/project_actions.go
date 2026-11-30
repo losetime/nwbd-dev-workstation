@@ -415,8 +415,8 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	payload.Name = strings.TrimSpace(payload.Name)
-	if payload.Name == "" || payload.OwnerID == "" {
-		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "任务名称与负责人必填", nil)
+	if payload.Name == "" {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "任务名称必填", nil)
 		return
 	}
 	if payload.Priority == "" {
@@ -424,21 +424,6 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if !domain.IsValid([]string{"P0", "P1", "P2"}, payload.Priority) {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_PRIORITY", "优先级取值不合法", nil)
-		return
-	}
-
-	owner, err := a.store.GetPerson(r.Context(), payload.OwnerID)
-	if err != nil || owner == nil {
-		writeError(w, http.StatusUnprocessableEntity, "INVALID_OWNER", "负责人不存在", nil)
-		return
-	}
-	member, err := a.store.IsProjectMember(r.Context(), projectID, payload.OwnerID)
-	if err != nil {
-		a.fail(w, "校验项目成员失败", err)
-		return
-	}
-	if !member {
-		writeError(w, http.StatusUnprocessableEntity, "NOT_MEMBER", "负责人必须是本项目的参与成员", nil)
 		return
 	}
 
@@ -474,6 +459,35 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if taskType == nil {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_TASK_TYPE", "任务类型不合法", nil)
+		return
+	}
+
+	// 负责人和执行方式：表单优先，留空时取项目执行配置。
+	execMode := payload.ExecutionMode
+	ruleMode, ruleOwner := a.store.ResolveTaskRule(r.Context(), projectID, payload.Stage, taskType.Code)
+	if execMode == "" {
+		execMode = ruleMode
+	}
+	ownerID := strings.TrimSpace(payload.OwnerID)
+	if ownerID == "" {
+		ownerID = ruleOwner
+	}
+	if ownerID == "" {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_OWNER", "负责人必填（项目执行配置未指定默认负责人）", nil)
+		return
+	}
+	owner, err := a.store.GetPerson(r.Context(), ownerID)
+	if err != nil || owner == nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_OWNER", "负责人不存在", nil)
+		return
+	}
+	member, err := a.store.IsProjectMember(r.Context(), projectID, ownerID)
+	if err != nil {
+		a.fail(w, "校验项目成员失败", err)
+		return
+	}
+	if !member {
+		writeError(w, http.StatusUnprocessableEntity, "NOT_MEMBER", "负责人必须是本项目的参与成员", nil)
 		return
 	}
 
@@ -521,15 +535,11 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		merged = append(merged, sk)
 	}
 
-	execMode := payload.ExecutionMode
-	if execMode == "" {
-		execMode = a.store.ResolveTaskExecutionMode(r.Context(), projectID, taskType.Code)
-	}
 	id, err := a.store.CreateTask(r.Context(), projectID, store.TaskInput{
 		Name: payload.Name, Description: payload.Description, Acceptance: payload.Acceptance,
 		Priority: payload.Priority, Tags: payload.Tags,
 		Skills: merged,
-		Stage:  payload.Stage, OwnerID: payload.OwnerID, JobType: owner.JobType,
+		Stage:  payload.Stage, OwnerID: ownerID, JobType: owner.JobType,
 		PlanStart: start, PlanDue: due, EstimateHours: hours, CreatedBy: user.ID,
 		TaskType: taskType.Name, TaskTypeCode: taskType.Code, ArchiveFolder: taskType.ArchiveFolder,
 		ArchiveTarget:       taskType.ArchiveTarget,

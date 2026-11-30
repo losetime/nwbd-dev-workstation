@@ -2,10 +2,23 @@ package api
 
 import (
 	"net/http"
+	"sort"
 	"strings"
+
+	"nwbd-dev-workstation/internal/store"
 )
 
-// GET /api/projects/{id}/execution-config 项目执行配置：任务类型 → agent / 人工。
+type executionConfigItem struct {
+	Code      string   `json:"code"`
+	Name      string   `json:"name"`
+	StageKey  string   `json:"stage_key"`
+	StageName string   `json:"stage_name"`
+	Mode      string   `json:"mode"`
+	OwnerID   string   `json:"owner_id"`
+	Skills    []string `json:"skills"`
+}
+
+// GET /api/projects/{id}/execution-config 项目执行配置：按里程碑列出项目任务类型的执行方式与负责人。
 func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.requirePerm(w, r, "myproj")
 	if !ok {
@@ -24,19 +37,63 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	modes, err := a.store.ListProjectTaskModes(r.Context(), projectID)
-	if err != nil {
-		a.fail(w, "读取执行配置失败", err)
-		return
-	}
+
 	types, err := a.store.ListTaskTypes(r.Context(), false)
 	if err != nil {
 		a.fail(w, "读取任务类型失败", err)
 		return
 	}
-	items := make([]map[string]any, 0, len(types))
+	rules, err := a.store.ListProjectTaskRules(r.Context(), projectID)
+	if err != nil {
+		a.fail(w, "读取执行配置失败", err)
+		return
+	}
+	ruleMap := map[string]store.ProjectTaskRule{}
+	for _, rule := range rules {
+		ruleMap[rule.StageKey+"|"+rule.TaskTypeCode] = rule
+	}
+
+	// 当前项目类型的流程：阶段顺序 + 任务模板所在里程碑。
+	type stageInfo struct {
+		Key       string
+		Name      string
+		SortOrder int
+	}
+	var stages []stageInfo
+	templateStage := map[string]string{}
+	stageSort := map[string]int{}
+	if book, err := a.store.PlaybookForProjectType(r.Context(), project.Type); err == nil && book != nil {
+		if list, err := a.store.ListPlaybookStages(r.Context(), book.ID); err == nil {
+			for _, stage := range list {
+				stages = append(stages, stageInfo{Key: stage.Key, Name: stage.Name, SortOrder: stage.SortOrder})
+				stageSort[stage.Key] = stage.SortOrder
+			}
+		}
+		if templates, err := a.store.ListAllTaskTemplates(r.Context(), book.ID); err == nil {
+			for _, tpl := range templates {
+				if _, exists := templateStage[tpl.TaskTypeCode]; !exists {
+					templateStage[tpl.TaskTypeCode] = tpl.StageKey
+				}
+			}
+		}
+	}
+	stageName := map[string]string{}
+	for _, stage := range stages {
+		stageName[stage.Key] = stage.Name
+	}
+
+	items := make([]executionConfigItem, 0, len(types))
 	for _, t := range types {
-		mode := modes[t.Code]
+		if t.GroupName != "项目任务" {
+			continue
+		}
+		stageKey := templateStage[t.Code]
+		name := stageName[stageKey]
+		if name == "" {
+			name = "其他"
+		}
+		rule := ruleMap[stageKey+"|"+t.Code]
+		mode := rule.Mode
 		if mode != "human" {
 			mode = "agent"
 		}
@@ -44,15 +101,44 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		for _, sk := range t.Skills {
 			skills = append(skills, sk.Name)
 		}
-		items = append(items, map[string]any{
-			"code": t.Code, "name": t.Name, "group_name": t.GroupName,
-			"mode": mode, "skills": skills,
+		items = append(items, executionConfigItem{
+			Code: t.Code, Name: t.Name, StageKey: stageKey, StageName: name,
+			Mode: mode, OwnerID: rule.OwnerID, Skills: skills,
 		})
 	}
-	writeOK(w, map[string]any{"items": items})
+	sort.SliceStable(items, func(i, j int) bool {
+		ri, rj := stageSort[items[i].StageKey], stageSort[items[j].StageKey]
+		if items[i].StageKey == "" {
+			ri = 999
+		}
+		if items[j].StageKey == "" {
+			rj = 999
+		}
+		if ri != rj {
+			return ri < rj
+		}
+		return items[i].Code < items[j].Code
+	})
+
+	members, err := a.store.ListMembers(r.Context(), projectID)
+	if err != nil {
+		a.fail(w, "读取项目成员失败", err)
+		return
+	}
+	memberItems := make([]map[string]any, 0, len(members))
+	for _, m := range members {
+		if m.Status != "参与中" {
+			continue
+		}
+		memberItems = append(memberItems, map[string]any{
+			"id": m.UserID, "name": m.Name, "project_role": m.ProjectRole, "job_type": m.JobType,
+		})
+	}
+
+	writeOK(w, map[string]any{"items": items, "members": memberItems})
 }
 
-// PUT /api/projects/{id}/execution-config 保存项目执行配置（仅项目经理 / 部门经理）。
+// PUT /api/projects/{id}/execution-config 保存执行配置（仅项目经理 / 部门经理）。
 func (a *API) saveProjectExecutionConfig(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.requirePerm(w, r, "myproj")
 	if !ok {
@@ -71,34 +157,72 @@ func (a *API) saveProjectExecutionConfig(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+
 	var payload struct {
 		Items []struct {
-			Code string `json:"code"`
-			Mode string `json:"mode"`
+			Code     string `json:"code"`
+			StageKey string `json:"stage_key"`
+			Mode     string `json:"mode"`
+			OwnerID  string `json:"owner_id"`
 		} `json:"items"`
 	}
 	if err := decodeJSON(r, &payload); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_BODY", "请求格式错误", nil)
 		return
 	}
-	modes := map[string]string{}
+
+	types, err := a.store.ListTaskTypes(r.Context(), false)
+	if err != nil {
+		a.fail(w, "读取任务类型失败", err)
+		return
+	}
+	projectTypes := map[string]bool{}
+	for _, t := range types {
+		if t.GroupName == "项目任务" {
+			projectTypes[t.Code] = true
+		}
+	}
+
+	members, err := a.store.ListMembers(r.Context(), projectID)
+	if err != nil {
+		a.fail(w, "读取项目成员失败", err)
+		return
+	}
+	memberSet := map[string]bool{}
+	for _, m := range members {
+		if m.Status == "参与中" {
+			memberSet[m.UserID] = true
+		}
+	}
+
+	rules := make([]store.ProjectTaskRule, 0, len(payload.Items))
 	for _, item := range payload.Items {
 		code := strings.TrimSpace(item.Code)
-		if code == "" {
+		if code == "" || !projectTypes[code] {
 			continue
 		}
-		if item.Mode != "human" {
-			item.Mode = "agent"
+		ownerID := strings.TrimSpace(item.OwnerID)
+		if ownerID != "" && !memberSet[ownerID] {
+			writeError(w, http.StatusUnprocessableEntity, "INVALID_OWNER", "负责人必须是本项目参与中的成员", nil)
+			return
 		}
-		modes[code] = item.Mode
+		mode := item.Mode
+		if mode != "human" {
+			mode = "agent"
+		}
+		rules = append(rules, store.ProjectTaskRule{
+			ProjectID: projectID, StageKey: strings.TrimSpace(item.StageKey),
+			TaskTypeCode: code, Mode: mode, OwnerID: ownerID,
+		})
 	}
-	if err := a.store.SetProjectTaskModes(r.Context(), projectID, user.ID, modes); err != nil {
+	if err := a.store.SetProjectTaskRules(r.Context(), projectID, user.ID, rules); err != nil {
 		a.fail(w, "保存执行配置失败", err)
 		return
 	}
-	a.writeAudit(r, "project.execution_config", "project", projectID, map[string]any{"count": len(modes), "actor": user.Name})
+	a.writeAudit(r, "project.execution_config", "project", projectID,
+		map[string]any{"count": len(rules), "actor": user.Name})
 	a.emitEvent(r, "project.execution_config_updated", "project", projectID, projectID, map[string]any{
-		"count": len(modes), "by": user.Name,
+		"count": len(rules), "by": user.Name,
 	})
 	writeOK(w, map[string]any{"ok": true})
 }

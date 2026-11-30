@@ -2,72 +2,90 @@ package store
 
 import (
 	"context"
-	"errors"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// ListProjectTaskModes 项目级执行方式配置：任务类型 → agent / human。
-func (s *Store) ListProjectTaskModes(ctx context.Context, projectID string) (map[string]string, error) {
+// ProjectTaskRule 项目里某个里程碑下某任务类型的执行规则。
+type ProjectTaskRule struct {
+	ProjectID    string
+	StageKey     string
+	TaskTypeCode string
+	Mode         string
+	OwnerID      string
+}
+
+// ListProjectTaskRules 读取项目全部执行规则。
+func (s *Store) ListProjectTaskRules(ctx context.Context, projectID string) ([]ProjectTaskRule, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT task_type_code, mode FROM project_task_mode WHERE project_id = $1`, projectID)
+		SELECT project_id, stage_key, task_type_code, mode, COALESCE(owner_id, '')
+		FROM project_task_rule WHERE project_id = $1`, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	out := map[string]string{}
+	out := make([]ProjectTaskRule, 0, 32)
 	for rows.Next() {
-		var code, mode string
-		if err := rows.Scan(&code, &mode); err != nil {
+		var rule ProjectTaskRule
+		if err := rows.Scan(&rule.ProjectID, &rule.StageKey, &rule.TaskTypeCode, &rule.Mode, &rule.OwnerID); err != nil {
 			return nil, err
 		}
-		out[code] = mode
+		out = append(out, rule)
 	}
 	return out, rows.Err()
 }
 
-// SetProjectTaskModes 覆盖项目的执行方式配置；mode 不是 human 时按 agent 处理。
-func (s *Store) SetProjectTaskModes(ctx context.Context, projectID, userID string, modes map[string]string) error {
+// SetProjectTaskRules 覆盖项目的执行规则；mode 不是 human 时按 agent 处理。
+func (s *Store) SetProjectTaskRules(ctx context.Context, projectID, userID string, rules []ProjectTaskRule) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, `DELETE FROM project_task_mode WHERE project_id = $1`, projectID); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM project_task_rule WHERE project_id = $1`, projectID); err != nil {
 		return err
 	}
-	for code, mode := range modes {
-		if code == "" {
+	for _, rule := range rules {
+		if rule.TaskTypeCode == "" {
 			continue
 		}
+		mode := rule.Mode
 		if mode != "human" {
 			mode = "agent"
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO project_task_mode (project_id, task_type_code, mode, updated_by)
-			VALUES ($1, $2, $3, NULLIF($4, ''))`, projectID, code, mode, userID); err != nil {
+			INSERT INTO project_task_rule (project_id, stage_key, task_type_code, mode, owner_id, updated_by)
+			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''))`,
+			projectID, rule.StageKey, rule.TaskTypeCode, mode, rule.OwnerID, userID); err != nil {
 			return err
 		}
 	}
 	return tx.Commit(ctx)
 }
 
-// ResolveTaskExecutionMode 解析新建任务的执行方式：项目配置优先，默认 agent。
-func (s *Store) ResolveTaskExecutionMode(ctx context.Context, projectID, taskTypeCode string) string {
+// ResolveTaskRule 解析新建任务的执行方式与默认负责人：
+// 里程碑规则优先，其次项目级规则（stage 为空），没有则默认 agent、不指定负责人。
+func (s *Store) ResolveTaskRule(ctx context.Context, projectID, stageKey, taskTypeCode string) (mode, ownerID string) {
+	mode = "agent"
 	if projectID == "" || taskTypeCode == "" {
-		return "agent"
+		return mode, ""
 	}
-	var mode string
-	err := s.pool.QueryRow(ctx, `
-		SELECT mode FROM project_task_mode WHERE project_id = $1 AND task_type_code = $2`,
-		projectID, taskTypeCode).Scan(&mode)
-	if errors.Is(err, pgx.ErrNoRows) || err != nil {
-		return "agent"
+	row := s.pool.QueryRow(ctx, `
+		SELECT mode, COALESCE(owner_id, '') FROM project_task_rule
+		WHERE project_id = $1 AND task_type_code = $2 AND stage_key IN ($3, '')
+		ORDER BY (stage_key = $3) DESC
+		LIMIT 1`, projectID, taskTypeCode, stageKey)
+	var resolvedMode, resolvedOwner string
+	if err := row.Scan(&resolvedMode, &resolvedOwner); err != nil {
+		if err == pgx.ErrNoRows {
+			return mode, ""
+		}
+		return mode, ""
 	}
-	if mode != "human" {
-		return "agent"
+	if resolvedMode == "human" {
+		mode = "human"
 	}
-	return mode
+	return mode, resolvedOwner
 }

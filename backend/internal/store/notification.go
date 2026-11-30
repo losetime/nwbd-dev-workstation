@@ -37,7 +37,17 @@ func (s *Store) CreateNotification(
 	return tag.RowsAffected() > 0, nil
 }
 
-// ListNotifications 某人的最近通知。
+// MarkTaskNotificationsRead 把某人与某任务相关的未读通知标记为已读（转派时用）。
+func (s *Store) MarkTaskNotificationsRead(ctx context.Context, userID, taskID string) error {
+	if userID == "" || taskID == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE notification SET read_at = now()
+		WHERE user_id = $1 AND link = $2 AND read_at IS NULL`,
+		userID, "/tasks/"+taskID)
+	return err
+}
 func (s *Store) ListNotifications(ctx context.Context, userID string, limit int) ([]Notification, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 30

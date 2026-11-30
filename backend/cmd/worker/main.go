@@ -578,7 +578,12 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			}
 		}
 		start := today
-		execMode := st.ResolveTaskExecutionMode(ctx, project.ID, tt.Code)
+		execMode, ruleOwner := st.ResolveTaskRule(ctx, project.ID, stage, tt.Code)
+		if ruleOwner != "" {
+			if person, err := st.GetPerson(ctx, ruleOwner); err == nil && person != nil {
+				assignID, assignJob = person.ID, person.JobType
+			}
+		}
 		id, err := st.CreateTask(ctx, project.ID, store.TaskInput{
 			Name: tpl.Name, Stage: stage, OwnerID: assignID, JobType: assignJob,
 			PlanStart: &start, PlanDue: &due, EstimateHours: tpl.EstimateHours,

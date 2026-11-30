@@ -377,22 +377,33 @@ export function setMemberStatus(id: string, userId: string, status: string): Pro
     });
 }
 
-/** 项目执行配置：任务类型 → agent / 人工。 */
+/** 项目执行配置：按里程碑的任务类型 → 执行方式与默认负责人。 */
 export interface ProjectExecutionItem {
     code: string;
     name: string;
-    group_name: string;
+    stage_key: string;
+    stage_name: string;
     mode: "agent" | "human";
+    owner_id: string;
     skills: string[];
 }
 
-export function getExecutionConfig(id: string): Promise<{ items: ProjectExecutionItem[] }> {
+export interface ProjectExecutionMember {
+    id: string;
+    name: string;
+    project_role: string;
+    job_type: string;
+}
+
+export function getExecutionConfig(
+    id: string,
+): Promise<{ items: ProjectExecutionItem[]; members: ProjectExecutionMember[] }> {
     return request(`/api/projects/${id}/execution-config`);
 }
 
 export function saveExecutionConfig(
     id: string,
-    items: { code: string; mode: "agent" | "human" }[],
+    items: { code: string; stage_key: string; mode: "agent" | "human"; owner_id: string }[],
 ): Promise<{ ok: boolean }> {
     return request(`/api/projects/${id}/execution-config`, {
         method: "PUT",

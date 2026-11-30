@@ -169,3 +169,26 @@ func (s *Store) UpdateTemplateEstimate(ctx context.Context, templateID string, h
 		UPDATE playbook_task_template SET estimate_hours = $2 WHERE id = $1`, templateID, hours)
 	return err
 }
+
+// ListAllTaskTemplates 取 playbook 全部阶段的任务模板（执行配置按里程碑分组）。
+func (s *Store) ListAllTaskTemplates(ctx context.Context, playbookID string) ([]PlaybookTaskTemplate, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, stage_key, task_type_code, name, capability, estimate_hours, acceptance, skills, subtasks, sort_order
+		FROM playbook_task_template WHERE playbook_id = $1
+		ORDER BY stage_key, sort_order`, playbookID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]PlaybookTaskTemplate, 0, 32)
+	for rows.Next() {
+		var item PlaybookTaskTemplate
+		if err := rows.Scan(&item.ID, &item.StageKey, &item.TaskTypeCode, &item.Name, &item.Capability,
+			&item.EstimateHours, &item.Acceptance, &item.Skills, &item.Subtasks, &item.SortOrder); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}

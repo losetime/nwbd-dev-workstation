@@ -12,6 +12,24 @@ import (
 	"nwbd-dev-workstation/internal/store"
 )
 
+// notifyTransfer 转派后给新负责人和旧负责人各写一条通知，并清掉旧负责人的未读。
+func (a *API) notifyTransfer(ctx context.Context, task *store.BoardTask, newOwnerID, newOwnerName string) {
+	link := "/tasks/" + task.ID
+	key := fmt.Sprintf("task_transfer:%s:%s:%d", task.ID, newOwnerID, time.Now().UnixNano())
+	_, _ = a.store.CreateNotification(ctx, newOwnerID, "task_transfer",
+		"「"+task.Name+"」已转给你负责",
+		"「"+task.OwnerName+"」把任务转给你了，请注意查收任务待办。", link, key)
+	if task.OwnerID != "" {
+		// 先清掉旧负责人与该任务相关的未读，再写「已转出」，避免把这条也标成已读。
+		if err := a.store.MarkTaskNotificationsRead(ctx, task.OwnerID, task.ID); err != nil {
+			a.log.Warn("清理旧负责人未读通知失败", "task", task.ID, "error", err)
+		}
+		_, _ = a.store.CreateNotification(ctx, task.OwnerID, "task_transfer",
+			"「"+task.Name+"」已转出",
+			"已转为「"+newOwnerName+"」负责，后续不会再收到该任务待办。", link, key+":old")
+	}
+}
+
 // taskView 是看板接口的任务结构。
 func taskView(t *store.BoardTask) map[string]any {
 	var result any
@@ -464,6 +482,10 @@ func (a *API) updateMyTask(w http.ResponseWriter, r *http.Request) {
 	if payload.OwnerID != nil {
 		ownerID := strings.TrimSpace(*payload.OwnerID)
 		if ownerID != task.OwnerID {
+			if task.Status == "已完成" || task.Status == "已取消" {
+				writeError(w, http.StatusConflict, "TASK_CLOSED", "已完成/已取消的任务不能转派", nil)
+				return
+			}
 			owner, err := a.store.GetPerson(r.Context(), ownerID)
 			if err != nil || owner == nil {
 				writeError(w, http.StatusUnprocessableEntity, "INVALID_OWNER", "负责人不存在", nil)
@@ -495,6 +517,7 @@ func (a *API) updateMyTask(w http.ResponseWriter, r *http.Request) {
 			"任务转派："+task.OwnerName+" → "+newOwnerName, user.ID, user.Name, "info", task.AttemptCount)
 		a.writeAudit(r, "task.transfer", "task", task.ID,
 			map[string]any{"from": task.OwnerID, "to": *in.OwnerID})
+		a.notifyTransfer(r.Context(), task, *in.OwnerID, newOwnerName)
 	}
 	writeOK(w, map[string]any{"ok": true, "transferred": transferred})
 }

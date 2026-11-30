@@ -33,6 +33,7 @@ import {
     getExecutionConfig,
     saveExecutionConfig,
     type ProjectExecutionItem,
+    type ProjectExecutionMember,
 } from "@/@api/projects";
 import { listContractApprovals, type ContractApproval } from "@/@api/approvals";
 import { listProjectChanges, type ChangeRecord } from "@/@api/changes";
@@ -91,15 +92,16 @@ async function load(): Promise<void> {
 }
 
 const execItems = ref<ProjectExecutionItem[]>([]);
+const execMembers = ref<ProjectExecutionMember[]>([]);
 const execLoading = ref(false);
 const execSaving = ref(false);
 
 const execGroups = computed(() => {
     const out: { name: string; items: ProjectExecutionItem[] }[] = [];
     for (const item of execItems.value) {
-        let group = out.find((g) => g.name === item.group_name);
+        let group = out.find((g) => g.name === item.stage_name);
         if (!group) {
-            group = { name: item.group_name || "其他", items: [] };
+            group = { name: item.stage_name || "其他", items: [] };
             out.push(group);
         }
         group.items.push(item);
@@ -114,6 +116,7 @@ async function openExecConfig(): Promise<void> {
     try {
         const data = await getExecutionConfig(projectId.value);
         execItems.value = data.items;
+        execMembers.value = data.members;
     } catch (err) {
         modalError.value = err instanceof Error ? err.message : "读取执行配置失败";
     } finally {
@@ -127,7 +130,12 @@ async function saveExecConfig(): Promise<void> {
     try {
         await saveExecutionConfig(
             projectId.value,
-            execItems.value.map((item) => ({ code: item.code, mode: item.mode })),
+            execItems.value.map((item) => ({
+                code: item.code,
+                stage_key: item.stage_key,
+                mode: item.mode,
+                owner_id: item.owner_id,
+            })),
         );
         toast.success("执行配置已保存，只影响新建任务");
         closeModal();
@@ -1292,6 +1300,12 @@ onMounted(load);
                             <select v-model="item.mode" class="field !w-auto !py-1 !text-[12px]">
                                 <option value="agent">agent 执行</option>
                                 <option value="human">人工执行</option>
+                            </select>
+                            <select v-model="item.owner_id" class="field !w-auto !py-1 !text-[12px]">
+                                <option value="">自动派单</option>
+                                <option v-for="m in execMembers" :key="m.id" :value="m.id">
+                                    {{ m.name }}（{{ m.project_role }}）
+                                </option>
                             </select>
                         </li>
                     </ul>
