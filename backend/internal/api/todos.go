@@ -114,7 +114,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取运行中任务失败", err)
 		return
 	}
-	ledger, err := a.store.ListLedgerForProjects(ctx, projectIDs, []string{"run", "review", "task"}, 20)
+	ledger, err := a.store.ListLedgerForProjects(ctx, projectIDs, []string{"run", "review", "task"}, 10)
 	if err != nil {
 		a.fail(w, "读取执行记录失败", err)
 		return

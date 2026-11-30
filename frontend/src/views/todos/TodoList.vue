@@ -26,6 +26,23 @@ const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
 const filter = ref<"all" | PendingKind>("all");
 const deciding = ref("");
 
+function fmtTime(value: string): string {
+    if (!value) return "";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value.slice(5, 16).replace("T", " ");
+    return d.toLocaleString("zh-CN", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    });
+}
+
+const executionRows = computed(() =>
+    executions.value.map((row) => ({ ...row, at: fmtTime(row.at) })),
+);
+
 const KINDS: { key: PendingKind; label: string }[] = [
     { key: "decision", label: "待确认提议" },
     { key: "execution", label: "执行失败" },
@@ -200,12 +217,12 @@ onMounted(() => {
             <aside class="min-w-0 lg:sticky lg:top-4">
                 <header class="flex items-center justify-between">
                     <h2 class="font-display text-[15px] text-ink">执行监控</h2>
-                    <span class="text-[10px] text-ink-faint">最近 20 条</span>
+                    <span class="text-[10px] text-ink-faint">最近 10 条</span>
                 </header>
                 <div v-if="!executions.length" class="mt-2 border border-line bg-white px-4 py-10 text-center text-[11.5px] text-ink-faint">
                     还没有执行记录
                 </div>
-                <LedgerList v-else class="mt-2" :rows="executions" />
+                <LedgerList v-else class="mt-2" :rows="executionRows" />
             </aside>
         </div>
     </section>

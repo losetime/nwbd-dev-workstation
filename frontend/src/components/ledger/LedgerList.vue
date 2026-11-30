@@ -22,8 +22,8 @@ defineProps<{ rows: LedgerRowView[] }>();
                 <span class="min-w-0 flex-1 truncate text-ink">{{ row.title }}</span>
                 <span class="shrink-0 text-[10.5px] text-ink-faint">{{ row.project }}</span>
             </div>
+            <p v-if="row.detail" class="mt-1 truncate text-[10.5px] text-ink-faint" :title="row.detail">{{ row.detail }}</p>
             <div class="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px] text-ink-faint">
-                <span v-if="row.detail" class="min-w-0 flex-1 truncate">{{ row.detail }}</span>
                 <span v-if="row.actor">{{ row.actor }}</span>
                 <span class="shrink-0">{{ row.at }}</span>
             </div>
