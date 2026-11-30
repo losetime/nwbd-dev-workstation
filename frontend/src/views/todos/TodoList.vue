@@ -11,6 +11,7 @@ import {
     type PendingKind,
     type TodoCounts,
 } from "@/@api/todos";
+import LedgerList, { type LedgerRowView } from "@/components/ledger/LedgerList.vue";
 import { useToast } from "@/composables/useToast";
 import { fmtDate } from "@/utils/project";
 
@@ -82,6 +83,17 @@ async function decide(item: PendingItem, status: "已批准" | "已拒绝"): Pro
     }
 }
 
+const executionRows = computed<LedgerRowView[]>(() =>
+    executions.value.map((run) => ({
+        key: run.run_id,
+        badge: run.status,
+        title: run.task_name,
+        project: run.project_name,
+        detail: runHint(run),
+        actor: run.actor,
+        at: fmtTime(run.started_at),
+    })),
+);
 function runHint(run: ExecutionItem): string {
     if (run.status === "运行中") return run.progress || "启动中…";
     if (run.status === "等待输入") return (run.error || "等待补充输入").replace(/^等待补充输入：/, "");
@@ -100,12 +112,6 @@ function fmtTime(value: string): string {
     });
 }
 
-function statusTone(status: string): string {
-    if (status === "运行中") return "border-info/40 bg-blue-50 text-info";
-    if (status === "等待输入") return "border-amber-500/40 bg-amber-50 text-amber-700";
-    if (status === "成功") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
-    return "border-accent/40 bg-accent-soft text-accent";
-}
 
 onMounted(() => {
     void load();
@@ -215,27 +221,8 @@ onMounted(() => {
                 <div v-if="!executions.length" class="mt-2 border border-line bg-white px-4 py-10 text-center text-[11.5px] text-ink-faint">
                     还没有执行记录
                 </div>
-                <ul v-else class="mt-2 divide-y divide-line border border-line bg-white">
-                    <li v-for="run in executions" :key="run.run_id" class="relative px-3 py-2.5 text-[12px]">
-                        <div class="flex items-center gap-2">
-                            <span class="border px-1.5 py-0.5 text-[10px]" :class="statusTone(run.status)">{{ run.status }}</span>
-                            <a class="min-w-0 flex-1 cursor-pointer truncate text-ink hover:underline" @click="router.push(`/tasks/${run.task_id}`)">
-                                {{ run.task_name }}
-                            </a>
-                            <span v-if="run.attempt > 1" class="shrink-0 border border-line bg-paper px-1 py-0.5 text-[10px] text-ink-faint">第 {{ run.attempt }} 次</span>
-                            <span class="shrink-0 text-[10px] text-ink-faint">{{ run.project_name }}</span>
-                        </div>
-                        <div class="mt-1 flex items-center gap-x-3 text-[10.5px] text-ink-faint">
-                            <span class="min-w-0 flex-1 truncate">{{ runHint(run) }}</span>
-                            <span v-if="run.actor" class="shrink-0">{{ run.actor }}</span>
-                            <span class="shrink-0">{{ fmtTime(run.started_at) }}</span>
-                            <details v-if="run.log_tail || run.progress" class="shrink-0">
-                                <summary class="cursor-pointer select-none text-ink-soft">日志</summary>
-                                <pre class="absolute right-0 z-10 mt-1 max-h-[240px] w-[320px] overflow-auto whitespace-pre-wrap border border-line bg-white p-2 text-[10px] leading-relaxed text-ink-soft shadow-[0_8px_24px_rgba(18,19,22,0.12)]">{{ run.log_tail || run.progress }}</pre>
-                            </details>
-                        </div>
-                    </li>
-                </ul>
+                <LedgerList v-else class="mt-2" :rows="executionRows" />
             </aside>
-        </div>    </section>
+        </div>
+    </section>
 </template>

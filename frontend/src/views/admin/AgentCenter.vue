@@ -36,6 +36,7 @@ import {
     type PlaybookItem,
 } from "@/@api/agents";
 import { listProjects, type Project } from "@/@api/projects";
+import LedgerList, { type LedgerRowView } from "@/components/ledger/LedgerList.vue";
 import { useToast } from "@/composables/useToast";
 
 const toast = useToast();
@@ -183,6 +184,18 @@ function ledgerKindLabel(kind: string): string {
             return kind;
     }
 }
+
+const ledgerRows = computed<LedgerRowView[]>(() =>
+    visibleLedger.value.map((row) => ({
+        key: `${row.kind}-${row.id}`,
+        badge: ledgerKindLabel(row.kind),
+        title: row.title,
+        project: row.project_name,
+        detail: row.detail,
+        actor: row.actor,
+        at: fmtTime(row.at),
+    })),
+);
 
 async function loadLedger(): Promise<void> {
     ledgerLoading.value = true;
@@ -742,24 +755,12 @@ onMounted(() => {
                 </div>
 
                 <p v-if="ledgerLoading" class="mt-3 text-[11.5px] text-ink-faint">正在读取…</p>
-                <ul v-else class="mt-3 divide-y divide-line border border-line bg-white">
-                    <li v-for="row in visibleLedger" :key="`${row.kind}-${row.id}`" class="px-5 py-3 text-[12px]">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ ledgerKindLabel(row.kind) }}</span>
-                            <span class="min-w-0 flex-1 truncate text-ink">{{ row.title }}</span>
-                            <span class="shrink-0 text-[10.5px] text-ink-faint">{{ row.project_name }}</span>
-                        </div>
-                        <div class="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px] text-ink-faint">
-                            <span v-if="row.detail" class="min-w-0 flex-1 truncate">{{ row.detail }}</span>
-                            <span v-if="row.actor">{{ row.actor }}</span>
-                            <span>{{ fmtTime(row.at) }}</span>
-                        </div>
-                    </li>
-                    <li v-if="!visibleLedger.length" class="px-5 py-10 text-center text-[12px] text-ink-faint">
-                        还没有记录
-                    </li>
-                </ul>
+                <p v-else-if="!visibleLedger.length" class="mt-3 border border-line bg-white px-5 py-10 text-center text-[12px] text-ink-faint">
+                    还没有记录
+                </p>
+                <LedgerList v-else class="mt-3" :rows="ledgerRows" />
             </div>
+
             <!-- 自治 -->
             <div v-else-if="tab === 'autonomy'" class="mt-4">
                 <p class="text-[11px] text-ink-faint">
