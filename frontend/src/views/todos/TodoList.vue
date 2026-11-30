@@ -94,6 +94,19 @@ const executionRows = computed<LedgerRowView[]>(() =>
         at: fmtTime(run.started_at),
     })),
 );
+/** 待处理标签按类型着色。 */
+function kindTone(kind: string): string {
+    if (kind === "execution" || kind === "gate" || kind === "overdue") {
+        return "border-accent/40 bg-accent-soft text-accent";
+    }
+    if (kind === "decision" || kind === "needs_input") {
+        return "border-amber-500/40 bg-amber-50 text-amber-700";
+    }
+    if (kind === "review") {
+        return "border-sky-500/30 bg-sky-50 text-sky-700";
+    }
+    return "border-line bg-paper text-ink-soft";
+}
 function runHint(run: ExecutionItem): string {
     if (run.status === "运行中") return run.progress || "启动中…";
     if (run.status === "等待输入") return (run.error || "等待补充输入").replace(/^等待补充输入：/, "");
@@ -180,7 +193,7 @@ onMounted(() => {
                         class="px-5 py-3 text-[12.5px] transition-colors hover:bg-paper"
                     >
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ item.label }}</span>
+                            <span class="border px-1.5 py-0.5 text-[10.5px]" :class="kindTone(item.kind)">{{ item.label }}</span>
                             <span class="min-w-0 flex-1 cursor-pointer truncate text-ink" @click="open(item)">{{ item.title }}</span>
                             <span v-if="item.level" class="shrink-0 text-[10.5px] text-ink-faint">{{ item.level }}</span>
                             <span class="shrink-0 text-[11px] text-ink-faint">{{ item.project_name }}</span>
