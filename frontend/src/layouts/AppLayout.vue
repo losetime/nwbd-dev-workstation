@@ -222,7 +222,7 @@ async function onSwitchRole(event: Event): Promise<void> {
 <template>
     <div class="min-h-screen bg-paper">
         <aside class="fixed inset-y-0 left-0 z-30 hidden w-[224px] flex-col border-r border-line bg-white lg:flex">
-            <RouterLink to="/" class="flex items-center gap-2.5 border-b border-line px-5 py-5">
+            <RouterLink to="/" class="flex h-16 items-center gap-2.5 border-b border-line px-5">
                 <span class="flex h-8 w-8 items-center justify-center bg-ink font-display text-[15px] text-white">
                     N
                 </span>
