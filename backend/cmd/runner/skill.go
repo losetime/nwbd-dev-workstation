@@ -234,16 +234,11 @@ func ensureContractDraftInput(
 			"合同初稿下载失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
 		return false
 	}
-	request, err := st.CreateSkillInputRequest(ctx, task.ID, "系统已自动下载合同初稿："+draft.Name)
-	if err != nil {
-		requestSkillInput(ctx, st, log, task,
-			"保存合同初稿失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
-		return false
-	}
-	if err := st.SubmitSkillInput(ctx, task.ID, request.ID, "由平台自动下载合同初稿",
-		[]store.SkillInputFileInput{{
+	if _, err := st.UpsertAutoSkillInput(ctx, task.ID,
+		"系统已自动下载合同初稿："+draft.Name, "由平台自动下载合同初稿",
+		store.SkillInputFileInput{
 			Name: draft.Name, ContentType: draft.ContentType, Content: draft.Content,
-		}}, ""); err != nil {
+		}, ""); err != nil {
 		requestSkillInput(ctx, st, log, task,
 			"保存合同初稿失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
 		return false

@@ -236,6 +236,64 @@ func (s *Store) SubmitSkillInput(
 	return tx.Commit(ctx)
 }
 
+// UpsertAutoSkillInput 由系统自动写入一条已提交的技能输入。
+// 与 SubmitSkillInput 不同：不清空任务认领，避免 runner 执行中被再次认领。
+func (s *Store) UpsertAutoSkillInput(
+	ctx context.Context, taskID, message, note string, file SkillInputFileInput, userID string,
+) (*SkillInputRequest, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var requestID string
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM task_skill_input_request
+		WHERE task_id = $1 AND status = '待补充'`, taskID).Scan(&requestID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		var round int
+		if err := tx.QueryRow(ctx, `
+			SELECT COALESCE(max(round), 0) + 1 FROM task_skill_input_request WHERE task_id = $1`, taskID).Scan(&round); err != nil {
+			return nil, err
+		}
+		requestID = NewID()
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO task_skill_input_request (id, task_id, round, status, message, note, submitted_at, submitted_by)
+			VALUES ($1, $2, $3, '已提交', $4, $5, now(), NULLIF($6, ''))`,
+			requestID, taskID, round, message, note, userID); err != nil {
+			return nil, err
+		}
+	case err != nil:
+		return nil, err
+	default:
+		if _, err := tx.Exec(ctx, `
+			UPDATE task_skill_input_request SET status = '已提交', message = $2, note = $3,
+				submitted_at = now(), submitted_by = NULLIF($4, '')
+			WHERE id = $1`, requestID, message, note, userID); err != nil {
+			return nil, err
+		}
+	}
+	if len(file.Content) > 0 {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO task_skill_input_file (id, request_id, task_id, name, content_type, size_bytes, content, uploaded_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''))`,
+			NewID(), requestID, taskID, file.Name, file.ContentType, len(file.Content), file.Content, userID); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE task SET input_request_id = NULL, executor_error = '', updated_at = now()
+		WHERE id = $1`, taskID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.GetSkillInputRequest(ctx, taskID, requestID)
+}
+
 // GetSkillInputFile 读取输入文件内容。
 func (s *Store) GetSkillInputFile(ctx context.Context, fileID string) (*SkillInputFile, error) {
 	var f SkillInputFile
