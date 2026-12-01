@@ -17,6 +17,8 @@ export interface DockTask {
     loading: boolean;
     error: string;
     saving: boolean;
+    /** 是否已加载过消息；首次加载视为已读，不算未读。 */
+    initialized: boolean;
 }
 
 interface DockState {
@@ -71,11 +73,12 @@ async function refreshTask(id: string): Promise<void> {
     task.loading = true;
     try {
         const data = await getTaskConversation(id);
+        const firstLoad = !task.initialized;
         const prevCount = task.messages.length;
         task.messages = data.messages;
         task.busy = data.busy;
         task.error = "";
-        if (data.messages.length > prevCount) {
+        if (!firstLoad && data.messages.length > prevCount) {
             const last = data.messages[data.messages.length - 1];
             if (last?.role === "assistant" && (state.active !== id || !state.open)) {
                 task.unread += 1;
@@ -93,6 +96,7 @@ async function refreshTask(id: string): Promise<void> {
         }
     } finally {
         task.loading = false;
+        task.initialized = true;
     }
 }
 
@@ -112,6 +116,7 @@ export function useChatDock() {
                 loading: false,
                 error: "",
                 saving: false,
+                initialized: false,
             }));
             state.active = saved.active && findTask(saved.active) ? saved.active : state.tasks[0]?.id ?? "";
             for (const task of state.tasks) void refreshTask(task.id);
@@ -126,7 +131,7 @@ export function useChatDock() {
         if (!task) {
             task = {
                 id, name, messages: [], busy: false, unread: 0,
-                loading: false, error: "", saving: false,
+                loading: false, error: "", saving: false, initialized: false,
             };
             state.tasks.push(task);
         }
