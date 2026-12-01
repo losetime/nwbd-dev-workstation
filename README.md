@@ -135,6 +135,7 @@ docker compose -f docker-compose.prod.yml up -d
 - **项目策划执行（M6）**：合同项目可由管理员按合同实例补建；`TT01` 任务默认交给项目策划执行者。执行者按官方《项目策划任务书》骨架生成 docx（9 张表）、平台自检解析，草稿只存本系统；复核通过且 04 项目策划审批通过后，上传文件管理、写 `project_plan`、回填阶段计划和预算，最后删除本地草稿。
 - **首阶段自动下发（M7.6）**：项目创建（`project.created`）后流程管家自动开启首个阶段并按 playbook 生成任务，执行配置、跳过和自动派单照常生效；没有在任项目经理时不派单，给部门经理一条待办。worker 建任务时会合并任务类型绑定的技能（`task_type_skill`），自动生成的任务和手工下发拿到同一套技能。
 - **项目策划合同初稿（M7.6）**：03 合同审批表单的「合同初稿文件存放位置」可以填文件管理项目页面链接（`https://files.nwbd.net/projects/<id>`）或文件直链，建项目时存进 `project.contract_draft_url`。页面链接用文件管理公开接口列目录（`NWBD_WS_FILE_MANAGE_PUBLIC_BASE` / `NWBD_WS_FILE_MANAGE_PUBLIC_TOKEN`），优先「售前与合同签订」里的合同初稿（名称含初稿 > 合同 > 协议，取最新 docx/pdf，排除研发系统自己的产出），现场生成 5 分钟下载地址后取文件；直链直接下载。TT01 技能执行前自动带入作为输入（上限 50MB），下载失败转「待补充」并写明原因；合同项目没有初稿地址时同样转「待补充」。
+- **文件管理切线上（M7.6）**：本系统只保留一个文件管理访问令牌（公开接口）；合同初稿读取、任务产出归档、策划书/产出下载都走线上 `files.nwbd.net` 的公开 API，本地不再运行文件管理服务。归档按合同实例在公开项目列表里找项目 ID，再按任务类型的归档目录上传；上传和下载地址都现场生成，不依赖别人复制的 5 分钟链接。
 - **04 审批提议（M7.6）**：合同项目自动生成 TT01 后，流程管家提一条 L3 提议「为〈项目〉发起 04 项目策划审批」，只有研发部部门经理能批准；批准后以其钉钉身份发起 04，项目经理取 TT01 负责人。复核通过但审批未通过时任务停在「待审批」；审批未发起时停在「待发起」。
 - **技能输入声明（M7.6）**：技能包 `SKILL.md` frontmatter 可写 `inputs: none` / `optional`，不写默认必须补输入；项目策划任务默认不强制。
 
@@ -165,6 +166,8 @@ docker compose -f docker-compose.prod.yml up -d
 | `MODEL_HOST_IP` | `104.18.11.66` | 本地 compose 固定 `opencode.ai` 的可用 IP（只影响本地 runner/worker，生产不用） |
 | `NWBD_WS_FILE_MANAGE_BASE` | `http://nwbd-fm-api:8000` | 文件管理内部地址；本地 runner 用 `http://127.0.0.1:8082` |
 | `NWBD_WS_FILE_MANAGE_TOKEN` | 空 | 文件管理内部令牌，归档必填 |
+| `NWBD_WS_FILE_MANAGE_PUBLIC_BASE` | `https://files.nwbd.net` | 线上文件管理公开接口 |
+| `NWBD_WS_FILE_MANAGE_PUBLIC_TOKEN` | 空 | 文件管理用户令牌（30 天）；初稿读取、归档和下载都用它 |
 | `NWBD_WS_SKILLS_BASE` | `http://8.160.178.247:18138` | 技能库地址，执行时按名称取当前发布版 |
 | `NWBD_WS_SKILL_CACHE_DIR` | `/var/lib/nwbd/skills` | 技能包缓存目录（按 `name@sha256` 存） |
 | `NWBD_WS_SANDBOX_ENABLED` | `false` | 技能沙箱开关；本地 compose 默认 `true` |

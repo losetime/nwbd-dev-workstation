@@ -26,7 +26,7 @@ type API struct {
 	store     *store.Store
 	auth      *auth.Service
 	org       *org.Service
-	files     *filemanage.Client
+	files     *filemanage.PublicClient
 	skills    *skills.Client
 	approval  *dingtalk.ApprovalClient
 	ding      *dingtalk.Client
@@ -40,7 +40,7 @@ func New(
 	st *store.Store,
 	authService *auth.Service,
 	orgService *org.Service,
-	files *filemanage.Client,
+	files *filemanage.PublicClient,
 	skillsClient *skills.Client,
 	dingClient *dingtalk.Client,
 	approvalClient *dingtalk.ApprovalClient,

@@ -248,7 +248,7 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 	planTask := isPlanTask(task)
 	if !planTask && !a.files.Enabled() {
 		writeError(w, http.StatusServiceUnavailable, "FILE_MANAGE_DISABLED",
-			"未配置文件管理内部令牌，暂时不能归档产出", nil)
+			"未配置文件管理访问令牌，暂时不能归档产出", nil)
 		return
 	}
 
@@ -432,7 +432,7 @@ func (a *API) downloadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 func (a *API) failArchive(w http.ResponseWriter, action string, err error) {
 	if errors.Is(err, filemanage.ErrDisabled) {
 		writeError(w, http.StatusServiceUnavailable, "FILE_MANAGE_DISABLED",
-			"未配置文件管理内部令牌，暂时不能归档产出", nil)
+			"未配置文件管理访问令牌，暂时不能归档产出", nil)
 		return
 	}
 	var apiErr *filemanage.APIError

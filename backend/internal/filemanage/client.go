@@ -19,8 +19,8 @@ import (
 	"time"
 )
 
-// ErrDisabled 表示没有配置内部令牌，归档功能不可用。
-var ErrDisabled = errors.New("未配置文件管理内部令牌")
+// ErrDisabled 表示没有配置文件管理访问令牌，归档功能不可用。
+var ErrDisabled = errors.New("未配置文件管理访问令牌")
 
 // Folder 是文件管理项目下的一级目录。
 type Folder struct {

@@ -27,11 +27,10 @@ import (
 
 // skillDeps 是技能执行需要的依赖：技能库、沙箱、文件管理。
 type skillDeps struct {
-	cfg      config.Config
-	skills   *skills.Client
-	sandbox  *sandbox.Runner
-	fm       *filemanage.Client
-	fmPublic *filemanage.PublicClient
+	cfg     config.Config
+	skills  *skills.Client
+	sandbox *sandbox.Runner
+	fm      *filemanage.PublicClient
 }
 
 // runSkillTask 按任务绑定的技能执行：解析最新版技能包，在沙箱容器里跑，回收产出。
@@ -255,10 +254,10 @@ func ensureContractDraftInput(
 //   - 直接文件地址：直接下载。
 func loadContractDraft(ctx context.Context, deps *skillDeps, rawURL string) (string, string, []byte, error) {
 	if projectID, ok := pageProjectID(rawURL); ok {
-		if deps.fmPublic == nil || !deps.fmPublic.Enabled() {
+		if deps.fm == nil || !deps.fm.Enabled() {
 			return "", "", nil, fmt.Errorf("未配置文件管理公开访问令牌")
 		}
-		files, err := deps.fmPublic.ListFiles(ctx, projectID)
+		files, err := deps.fm.ListFiles(ctx, projectID)
 		if err != nil {
 			return "", "", nil, fmt.Errorf("读取文件管理目录失败：%w", err)
 		}
@@ -266,7 +265,7 @@ func loadContractDraft(ctx context.Context, deps *skillDeps, rawURL string) (str
 		if draft == nil {
 			return "", "", nil, fmt.Errorf("文件管理里没有找到合同初稿（售前与合同签订）")
 		}
-		content, contentType, err := deps.fmPublic.Download(ctx, draft.ID, contractDraftMaxBytes)
+		content, contentType, err := deps.fm.DownloadBytes(ctx, draft.ID, contractDraftMaxBytes)
 		if err != nil {
 			return "", "", nil, fmt.Errorf("下载合同初稿失败：%w", err)
 		}
@@ -452,7 +451,7 @@ func publishArtifactTask(
 		return nil
 	}
 	if deps.fm == nil || !deps.fm.Enabled() {
-		return markArchiveFailed(ctx, st, log, task, "文件管理未配置，无法归档")
+		return markArchiveFailed(ctx, st, log, task, "文件管理未配置访问令牌，无法归档")
 	}
 	fmProject, err := deps.fm.ProjectByInstance(ctx, project.ContractInstanceID)
 	if err != nil {

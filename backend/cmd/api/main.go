@@ -56,9 +56,9 @@ func main() {
 	skillsClient := skills.NewClient(cfg.SkillsBase, cfg.SkillsToken, cfg.SkillsTimeout)
 
 	// 任务产出统一归档到文件管理（nwbd-file-manage），本项目不再使用 MinIO。
-	files := filemanage.New(cfg.FileManageBase, cfg.FileManageToken, cfg.FileManageTimeout, log)
+	files := filemanage.NewPublicClient(cfg.FileManagePublicBase, cfg.FileManagePublicToken, cfg.FileManageTimeout)
 	if !files.Enabled() {
-		log.Warn("未配置文件管理内部令牌，任务产出暂不能归档", "base", cfg.FileManageBase)
+		log.Warn("未配置文件管理公开访问令牌，任务产出暂不能归档", "base", cfg.FileManagePublicBase)
 	}
 
 	orgService := org.NewService(st, client, log)

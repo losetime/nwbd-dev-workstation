@@ -72,8 +72,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	fm := filemanage.New(cfg.FileManageBase, cfg.FileManageToken, cfg.FileManageTimeout, log)
-	fmPublic := filemanage.NewPublicClient(cfg.FileManagePublicBase, cfg.FileManagePublicToken, cfg.FileManageTimeout)
+	fm := filemanage.NewPublicClient(cfg.FileManagePublicBase, cfg.FileManagePublicToken, cfg.FileManageTimeout)
 	skillClient := skills.NewClient(cfg.SkillsBase, cfg.SkillsToken, cfg.SkillsTimeout)
 	sandboxRunner := sandbox.NewRunner(sandbox.Config{
 		Enabled:   cfg.SandboxEnabled,
@@ -85,13 +84,13 @@ func main() {
 		Timeout:   cfg.SandboxTimeout,
 		ExtraHost: cfg.SandboxExtraHost,
 	})
-	deps := &skillDeps{cfg: cfg, skills: skillClient, sandbox: sandboxRunner, fm: fm, fmPublic: fmPublic}
+	deps := &skillDeps{cfg: cfg, skills: skillClient, sandbox: sandboxRunner, fm: fm}
 	interval := time.Duration(cfg.RunnerIntervalSeconds) * time.Second
 	if interval < time.Second {
 		interval = 5 * time.Second
 	}
 	log.Info("平台执行 runner 已启动", "executors", len(executors), "interval", interval,
-		"file_manage", fm.Enabled(), "file_manage_public", fmPublic.Enabled(), "skills", cfg.SkillsBase,
+		"file_manage", fm.Enabled(), "skills", cfg.SkillsBase,
 		"sandbox", cfg.SandboxEnabled, "sandbox_image", cfg.SandboxImage)
 
 	var wg sync.WaitGroup
@@ -142,7 +141,7 @@ func main() {
 
 func executorLoop(
 	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger,
-	fm *filemanage.Client, deps *skillDeps, agent store.Actor, reviewer *store.Actor, interval time.Duration,
+	fm *filemanage.PublicClient, deps *skillDeps, agent store.Actor, reviewer *store.Actor, interval time.Duration,
 ) {
 	modelName := agent.ModelName
 	if strings.TrimSpace(modelName) == "" {
@@ -549,7 +548,7 @@ func finishFailure(ctx context.Context, st *store.Store, log *slog.Logger, agent
 }
 
 // reviewTask 复核者对照验收标准和产出给结论。
-func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.Client, deps *skillDeps, reviewer *store.Actor, task *store.BoardTask) {
+func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.PublicClient, deps *skillDeps, reviewer *store.Actor, task *store.BoardTask) {
 	runID, err := st.StartRun(ctx, store.RunInput{
 		TaskID: task.ID, Attempt: task.AttemptCount, ExecutorActorID: reviewer.ID,
 		ModelProvider: "opencode-go", ModelName: cfg.ModelName, Kind: "reviewer",
@@ -723,7 +722,7 @@ func parseReview(raw string) (string, string, []byte) {
 }
 
 func applyReviewOutcome(
-	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.Client,
+	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.PublicClient,
 	deps *skillDeps, reviewer *store.Actor, task *store.BoardTask, runID, verdict, comments string,
 	evidence []byte, usage model.Usage,
 ) {
@@ -865,7 +864,7 @@ func isPlanArtifact(ctx context.Context, st *store.Store, task *store.BoardTask)
 
 func publishPlanTask(
 	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger,
-	fm *filemanage.Client, agent store.Actor, task *store.BoardTask,
+	fm *filemanage.PublicClient, agent store.Actor, task *store.BoardTask,
 ) error {
 	project, err := st.GetProject(ctx, task.ProjectID)
 	if err != nil || project == nil {
