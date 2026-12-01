@@ -658,6 +658,7 @@ func reviewUserPrompt(task *store.BoardTask, content string, checks []string, re
 	if task.TaskTypeCode == store.TaskTypeProjectPlanCode {
 		b.WriteString("\n注意：项目策划书是新编制的计划，进度日期、人员投入和经费分解属于待批准的提案；" +
 			"只要阶段完整、顺序合理、与合同期/合同额不矛盾，不应以「项目数据里没有这些日期」为由判返工。\n")
+		b.WriteString("合同初稿没有技术指标时，「指标要求」允许留空或只写合同范围，不要因此判返工。\n")
 	}
 	if len(task.Skills) > 0 {
 		b.WriteString("\n注意：这是技能生成的交付文件，正文是从文件里自动抽取的文字（PPT 为每页文字），" +
