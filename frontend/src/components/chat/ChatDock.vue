@@ -141,14 +141,14 @@ onMounted(() => {
                         <div
                             v-for="msg in activeTask.messages"
                             :key="msg.id"
-                            :class="msg.role === 'user' ? 'ml-auto max-w-[78%]' : 'max-w-[86%]'"
+                            :class="msg.role === 'user' ? 'ml-auto w-fit max-w-[78%]' : 'max-w-[86%]'"
                         >
                             <div v-if="msg.role === 'user'" class="mb-1 flex items-center justify-end gap-2 text-[10px] text-ink-faint">
-                                <span class="role-tag">我</span>
+                                <span class="role-tag role-tag-user">{{ msg.created_by || '我' }}</span>
                                 <span>{{ fmtTime(msg.created_at) }}</span>
                             </div>
                             <div v-else class="mb-1 flex items-center gap-2 text-[10px] text-ink-faint">
-                                <span class="role-tag">Agent</span>
+                                <span class="role-tag role-tag-agent">Agent</span>
                                 <span v-if="msg.source === 'execution'" class="text-ink-faint">执行记录</span>
                                 <span v-if="msg.job_status === '失败'" class="text-accent">失败：{{ msg.job_error }}</span>
                                 <span>{{ fmtTime(msg.created_at) }}</span>
@@ -219,10 +219,20 @@ onMounted(() => {
 </template>
 <style scoped>
 .role-tag {
-    border: 1px solid var(--color-line);
-    background: var(--color-paper);
-    padding: 1px 5px;
-    color: var(--color-ink-soft);
+    padding: 1px 6px;
+    line-height: 16px;
+}
+
+.role-tag-user {
+    border: 1px solid rgba(201, 80, 44, 0.35);
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+}
+
+.role-tag-agent {
+    border: 1px solid var(--color-ink);
+    background: var(--color-ink);
+    color: #ffffff;
 }
 
 .typing-dots {
