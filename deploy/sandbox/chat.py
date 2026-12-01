@@ -119,7 +119,8 @@ def main() -> None:
     marker = raw.rfind("REPLY:")
     if marker >= 0:
         tail = ANSI.sub("", raw[marker + len("REPLY:"):]).strip()
-        reply = tail.splitlines()[0].strip() if tail else reply
+        if tail:
+            reply = tail
     if code != 0 and not reply:
         tail = raw.strip()[-800:]
         finish("failed", "", f"OpenCode 退出码 {code}：{tail}", session)

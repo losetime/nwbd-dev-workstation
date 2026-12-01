@@ -2,7 +2,7 @@
 /** 通用弹窗。调用时机：新建项目、编辑人员等需要表单的场景；打开时锁定页面滚动。 */
 import { onUnmounted, watch } from "vue";
 
-const props = defineProps<{ open: boolean; title: string; width?: string }>();
+const props = defineProps<{ open: boolean; title: string; width?: string; bodyClass?: string }>();
 defineEmits<{ close: [] }>();
 
 watch(
@@ -30,7 +30,7 @@ onUnmounted(() => {
                     ×
                 </button>
             </header>
-            <div class="px-5 py-4">
+            <div :class="bodyClass || 'px-5 py-4'">
                 <slot />
             </div>
             <footer v-if="$slots.footer" class="flex justify-end gap-2 border-t border-line px-5 py-3">

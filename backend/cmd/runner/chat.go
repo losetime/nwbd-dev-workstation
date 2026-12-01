@@ -195,7 +195,7 @@ func writeChatAgents(task *store.BoardTask, dir string) error {
 - 修改已有交付文件时直接改 /workspace/output/ 里那份。
 - 技能在 /workspace/.opencode/skills/，按 SKILL.md 执行。
 - 用户在线对话，可以提问确认；回答用中文，简洁。
-- 每次回复的最后单独一行必须写：REPLY: <给用户看的结论或下一步>。工具输出不要当回复。
+- 回复正文放在最后，用独立一行开头：REPLY:，后面可以继续多行 Markdown（标题、列表、表格、代码块）。REPLY: 之前的工具日志会被忽略，不要把工具输出当成回复。
 `, task.Name, task.Stage)
 	return os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(agents), 0o644)
 }
