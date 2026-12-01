@@ -38,6 +38,8 @@ const KIND_LABEL: Record<string, string> = {
     task_assigned: "新任务",
     task_rework: "返工",
     plan_archive: "归档",
+    task_archive_success: "归档",
+    system_todo: "待办",
     stage_skipped: "阶段跳过",
     skill_input: "技能输入",
 };
