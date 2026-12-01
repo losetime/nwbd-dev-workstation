@@ -8,72 +8,9 @@ import (
 	"nwbd-dev-workstation/internal/store"
 )
 
-// runNotificationScan 把需要人处理的例外写成站内通知。
+// runNotificationScan 把一次性事件写成站内通知；待办类例外不进通知。
 // 同一件事用 dedupe_key 去重，已处理的事项不会反复提醒。
 func runNotificationScan(ctx context.Context, st *store.Store, log *slog.Logger) {
-	decisions, err := st.ListPendingDecisions(ctx, 50)
-	if err != nil {
-		log.Warn("读取待确认提议失败", "error", err)
-	} else {
-		for _, item := range decisions {
-			recipients := []string{}
-			if item.Level == "L3" {
-				recipients, _ = st.AdminUserIDs(ctx)
-			} else {
-				recipients, _ = st.ProjectManagerIDs(ctx, item.ProjectID)
-			}
-			notifyUsers(ctx, st, log, recipients, "decision",
-				"待确认："+item.Title, item.Detail, projectLink(item.ProjectID),
-				"decision:"+item.ID)
-		}
-	}
-
-	reviews, err := st.ListReviewEscalations(ctx, 50)
-	if err != nil {
-		log.Warn("读取复核待确认失败", "error", err)
-	} else {
-		for _, item := range reviews {
-			notifyUsers(ctx, st, log, []string{item.OwnerID}, "review",
-				"复核待确认："+item.Title, item.Detail, taskLink(item.TargetID),
-				"review:"+item.ID)
-		}
-	}
-
-	gates, err := st.ListGateRejections(ctx, 50)
-	if err != nil {
-		log.Warn("读取门禁驳回失败", "error", err)
-	} else {
-		for _, item := range gates {
-			recipients, _ := st.ProjectManagerIDs(ctx, item.ProjectID)
-			notifyUsers(ctx, st, log, recipients, "gate",
-				"门禁驳回："+item.Title, item.Detail, projectLink(item.ProjectID),
-				"gate:"+item.ID)
-		}
-	}
-
-	failures, err := st.ListExecutionFailures(ctx, 50)
-	if err != nil {
-		log.Warn("读取执行失败失败", "error", err)
-	} else {
-		for _, item := range failures {
-			notifyUsers(ctx, st, log, []string{item.OwnerID}, "execution",
-				"执行失败："+item.Title, item.Detail, taskLink(item.TargetID),
-				"execution:"+item.TargetID)
-		}
-	}
-
-	overdue, err := st.ListOverdueTasks(ctx, "", 200)
-	if err != nil {
-		log.Warn("读取逾期任务失败", "error", err)
-	} else {
-		for _, task := range overdue {
-			body := fmt.Sprintf("%s · 阶段 %s · 计划完成 %s", task.ProjectName, task.Stage, task.PlanDue.Format("2006-01-02"))
-			notifyUsers(ctx, st, log, []string{task.OwnerID}, "overdue",
-				"任务已逾期："+task.Name, body, taskLink(task.ID),
-				"overdue:"+task.ID+":"+task.PlanDue.Format("2006-01-02"))
-		}
-	}
-
 	// 困难：待项目经理处理
 	issues, err := st.ListPendingIssues(ctx, 100)
 	if err != nil {

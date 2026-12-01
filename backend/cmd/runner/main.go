@@ -946,16 +946,18 @@ func markArchiveFailed(ctx context.Context, st *store.Store, log *slog.Logger, t
 }
 
 func notifyArchiveResult(ctx context.Context, st *store.Store, log *slog.Logger, task *store.BoardTask, status, message string) {
+	// 待归档属于待办；通知只发“已归档成功”。
+	if status != "已归档" {
+		return
+	}
 	subject := "产出"
-	kind := "plan_archive"
-	if len(task.Skills) > 0 {
-		kind = "skill_archive"
-	} else {
+	if len(task.Skills) == 0 {
 		subject = "项目策划书"
 	}
 	for _, uid := range uniqueStrings([]string{task.OwnerID}) {
-		_, _ = st.CreateNotification(ctx, uid, kind,
-			subject+status+"："+task.Name, message, "/tasks/"+task.ID, kind+":"+task.ID+":"+status)
+		_, _ = st.CreateNotification(ctx, uid, "task_archive_success",
+			subject+status+"："+task.Name, message, "/tasks/"+task.ID,
+			"task_archive_success:"+task.ID+":"+status)
 	}
 }
 

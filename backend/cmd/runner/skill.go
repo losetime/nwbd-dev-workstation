@@ -169,9 +169,6 @@ func requestSkillInput(ctx context.Context, st *store.Store, log *slog.Logger, t
 	emit(ctx, st, log, "system", "", "task.needs_input", "task", task.ID, task.ProjectID, map[string]any{
 		"name": task.Name, "message": message, "request_id": request.ID,
 	})
-	notifyUsers(ctx, st, log, []string{task.OwnerID}, "skill_input",
-		"任务待补充技能输入："+task.Name, message, "/tasks/"+task.ID,
-		"skill_input:"+task.ID+":"+request.ID)
 	log.Info("技能任务等待输入", "task", task.ID, "request", request.ID, "message", message)
 }
 
@@ -191,10 +188,6 @@ func finishSkillFailure(
 	failures, err := st.CountRecentFailures(ctx, task.ID, 24*time.Hour)
 	if err == nil && failures >= 2 {
 		_ = st.FailAgentTask(ctx, task.ID, message)
-		managers, _ := st.ProjectManagerIDs(ctx, task.ProjectID)
-		notifyUsers(ctx, st, log, append([]string{task.OwnerID}, managers...), "skill_failed",
-			"技能执行失败："+task.Name, message, "/tasks/"+task.ID,
-			"skill_failed:"+task.ID+":"+strconv.Itoa(task.AttemptCount))
 		log.Warn("技能执行连续失败，已停止自动重试", "task", task.ID, "failures", failures, "error", message)
 		return
 	}
