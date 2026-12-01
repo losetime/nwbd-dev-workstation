@@ -58,6 +58,13 @@ async function save(): Promise<void> {
     }
 }
 
+function onComposerKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    if (event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    void send();
+}
+
 function fmtTime(value: string): string {
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return "";
@@ -76,11 +83,11 @@ onMounted(() => {
         <Modal
             :open="dock.state.open"
             title="与 agent 对话"
-            width="960px"
+            width="min(1200px, 94vw)"
             body-class="p-0"
             @close="dock.toggle(false)"
         >
-            <div class="flex h-[560px] max-h-[72vh] max-sm:h-[calc(100vh-9rem)] max-sm:flex-col">
+            <div class="flex h-[min(620px,calc(100vh-12rem))] max-sm:h-[calc(100vh-9rem)] max-sm:flex-col">
                 <!-- 左：任务列表 -->
                 <aside class="w-[208px] shrink-0 overflow-y-auto border-r border-line bg-paper max-sm:h-[96px] max-sm:w-full max-sm:border-b max-sm:border-r-0">
                     <ul>
@@ -137,13 +144,14 @@ onMounted(() => {
                             :class="msg.role === 'user' ? 'ml-auto max-w-[78%]' : 'max-w-[86%]'"
                         >
                             <div v-if="msg.role === 'user'" class="mb-1 flex items-center justify-end gap-2 text-[10px] text-ink-faint">
-                                <span>我</span>
+                                <span class="role-tag">我</span>
                                 <span>{{ fmtTime(msg.created_at) }}</span>
                             </div>
                             <div v-else class="mb-1 flex items-center gap-2 text-[10px] text-ink-faint">
-                                <span>{{ msg.source === "execution" ? "agent · 执行记录" : "agent" }}</span>
+                                <span class="role-tag">Agent</span>
+                                <span v-if="msg.source === 'execution'" class="text-ink-faint">执行记录</span>
                                 <span v-if="msg.job_status === '失败'" class="text-accent">失败：{{ msg.job_error }}</span>
-                                <span class="ml-auto">{{ fmtTime(msg.created_at) }}</span>
+                                <span>{{ fmtTime(msg.created_at) }}</span>
                             </div>
 
                             <div
@@ -172,8 +180,7 @@ onMounted(() => {
                                 rows="2"
                                 placeholder="例如：把第 3 章的性能指标补全"
                                 :disabled="activeTask.busy || sending"
-                                @keydown.ctrl.enter.prevent="send"
-                                @keydown.meta.enter.prevent="send"
+                                @keydown="onComposerKeydown"
                             ></textarea>
                             <button
                                 class="btn-solid shrink-0 !py-1.5 text-[12.5px]"
@@ -211,6 +218,13 @@ onMounted(() => {
     </div>
 </template>
 <style scoped>
+.role-tag {
+    border: 1px solid var(--color-line);
+    background: var(--color-paper);
+    padding: 1px 5px;
+    color: var(--color-ink-soft);
+}
+
 .typing-dots {
     display: inline-flex;
     align-items: center;
