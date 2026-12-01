@@ -2,14 +2,13 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 
 	"nwbd-dev-workstation/internal/dingtalk"
-	"nwbd-dev-workstation/internal/domain"
+	"nwbd-dev-workstation/internal/planapproval"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -55,53 +54,23 @@ type planApprovalInput struct {
 func (a *API) startProjectPlanApproval(
 	ctx context.Context, user *store.Person, project *store.Project, owner *store.Person, in planApprovalInput,
 ) (string, error) {
-	if a.approval == nil || !a.approval.Enabled() {
-		return "", fmt.Errorf("未配置审批应用，无法发起钉钉审批")
+	deptID := int64(0)
+	if a.ding != nil && strings.TrimSpace(user.DingTalkUserID) != "" {
+		if id, err := a.ding.UserDeptID(ctx, user.DingTalkUserID); err == nil {
+			deptID = id
+		}
 	}
-	if strings.TrimSpace(in.ContractInstanceID) == "" {
-		return "", fmt.Errorf("请选择项目代号（合同签订单）")
-	}
-	if !domain.IsValid([]string{"中标合同", "公司内部立项", "顾客直接委托", "其他"}, in.Source) {
-		return "", fmt.Errorf("请选择项目来源")
-	}
-	if owner.DingTalkUserID == "" {
-		return "", fmt.Errorf("负责人缺少钉钉账号，无法发起审批")
-	}
-
-	// 校验合同单存在且填了项目代号
-	contract, err := a.approval.GetInstance(ctx, in.ContractInstanceID)
-	if err != nil {
-		return "", fmt.Errorf("读取合同签订单失败: %w", err)
-	}
-	if strings.TrimSpace(contract.FormValueByName("项目代号")) == "" {
-		return "", fmt.Errorf("所选合同签订单还没有填写项目代号，请先补合同单")
-	}
-
-	deptID, err := a.ding.UserDeptID(ctx, user.DingTalkUserID)
-	if err != nil || deptID == 0 {
+	if deptID == 0 {
 		if raw := strings.TrimSpace(user.DeptID); raw != "" {
 			if parsed, convErr := strconv.ParseInt(raw, 10, 64); convErr == nil {
 				deptID = parsed
 			}
 		}
 	}
-	if deptID == 0 {
-		return "", fmt.Errorf("无法确定发起人的部门，无法发起审批")
-	}
-
-	values := []dingtalk.FormValue{
-		{ID: "TextField_QSQO7H1M8VORC", Name: "项目名称", Value: project.Name},
-		{ID: "FormRelateField_PRJCODE01", Name: "项目代号", Value: in.ContractInstanceID},
-		{ID: "DDSelectField_00PFDBI1H2K6V", Name: "项目来源", Value: in.Source},
-		{ID: "TextField_38IYET7WMQ247", Name: "客户单位", Value: project.Customer},
-		{ID: "InnerContactField_DVTNEYU0B6SYC", Name: "项目经理", Value: `["` + owner.DingTalkUserID + `"]`},
-	}
-	return a.approval.StartProcess(ctx, dingtalk.StartInput{
-		ProcessCode:  a.cfg.ApprovalProcessCode,
-		OriginatorID: user.DingTalkUserID,
-		DeptID:       deptID,
-		AgentID:      a.cfg.ApprovalAgentID,
-		FormValues:   values,
+	return planapproval.Start(ctx, a.approval, planapproval.StartInput{
+		ProcessCode: a.cfg.ApprovalProcessCode, AgentID: a.cfg.ApprovalAgentID,
+		User: user, Project: project, Owner: owner,
+		Source: in.Source, ContractInstanceID: in.ContractInstanceID, DeptID: deptID,
 	})
 }
 

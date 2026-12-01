@@ -752,6 +752,15 @@ func applyReviewOutcome(
 				})
 				return
 			}
+			// 合同项目还没发起 04 审批：停在「待发起」，等部门经理批准提议后再排队归档。
+			if task.ApprovalInstanceID == "" {
+				if project, _ := st.GetProject(ctx, task.ProjectID); project != nil &&
+					strings.TrimSpace(project.ContractInstanceID) != "" {
+					_ = st.SetTaskArchive(ctx, task.ID, "待发起", "等待部门经理发起 04 项目策划审批")
+					_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，等待发起 04 项目策划审批", reviewer.ID, reviewer.Name, "info", task.AttemptCount)
+					return
+				}
+			}
 			if err := publishPlanTask(ctx, st, cfg, log, fm, *reviewer, task); err != nil {
 				log.Warn("项目策划书发布失败", "task", task.ID, "error", err)
 			}
@@ -859,6 +868,16 @@ func publishPlanTask(
 	project, err := st.GetProject(ctx, task.ProjectID)
 	if err != nil || project == nil {
 		return fmt.Errorf("项目不存在")
+	}
+	if strings.TrimSpace(project.ContractInstanceID) != "" {
+		if strings.TrimSpace(task.ApprovalInstanceID) == "" {
+			_ = st.SetTaskArchive(ctx, task.ID, "待发起", "等待部门经理发起 04 项目策划审批")
+			return nil
+		}
+		if task.ApprovalStatus != "已通过" {
+			_ = st.SetTaskArchive(ctx, task.ID, "待审批", "等待 04 项目策划审批通过")
+			return nil
+		}
 	}
 	art, err := st.LatestArtifact(ctx, task.ID, task.AttemptCount)
 	if err != nil || art == nil || len(art.Content) == 0 {

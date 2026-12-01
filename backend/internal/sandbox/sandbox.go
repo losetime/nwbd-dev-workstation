@@ -50,11 +50,13 @@ type Job struct {
 	SkillSHA     string
 	SkillDir     string
 	Inputs       []InputFile
-	Note         string
-	ProjectBrief string
-	ModelBase    string
-	ModelName    string
-	ModelKey     string
+	// InputsOptional 为 true 时技能可以在没有输入文件的情况下执行。
+	InputsOptional bool
+	Note           string
+	ProjectBrief   string
+	ModelBase      string
+	ModelName      string
+	ModelKey       string
 	// Progress 由 runner 传入，沙箱执行期间定期收到一条当前步骤说明。
 	Progress func(text string)
 }
@@ -174,6 +176,9 @@ func (r *Runner) Run(ctx context.Context, job Job) (*Result, error) {
 		"-e", "NWBD_SKILL_NAME=" + job.SkillName,
 		"-e", "PYTHONIOENCODING=utf-8",
 		"-e", "LANG=C.UTF-8",
+	}
+	if job.InputsOptional {
+		args = append(args, "-e", "NWBD_SKILL_INPUTS_OPTIONAL=1")
 	}
 	// 固定 opencode.ai 的地址：本地和部分云主机的 DNS 会解析到不可达节点。
 	if host := strings.TrimSpace(r.cfg.ExtraHost); host != "" {

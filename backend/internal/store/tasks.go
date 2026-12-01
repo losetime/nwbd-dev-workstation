@@ -294,6 +294,55 @@ func (s *Store) SetTaskApproval(ctx context.Context, id, status, lastErr string)
 	return err
 }
 
+// SetTaskApprovalInstance 写入审批实例并置为审批中（流程管家发起 04 后调用）。
+func (s *Store) SetTaskApprovalInstance(ctx context.Context, id, instanceID, status string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE task SET approval_instance_id = NULLIF($2, ''), approval_status = NULLIF($3, ''),
+			approval_error = '', updated_at = now()
+		WHERE id = $1`, id, instanceID, status)
+	return err
+}
+
+// PendingApprovalTask 是还在钉钉审批中的任务。
+type PendingApprovalTask struct {
+	ID                 string
+	ProjectID          string
+	Name               string
+	ApprovalInstanceID string
+	ApprovalStatus     string
+	AttemptCount       int
+}
+
+// ListPendingApprovalTasks 取还在审批中的任务，供 worker 定时同步状态。
+func (s *Store) ListPendingApprovalTasks(ctx context.Context, limit int) ([]PendingApprovalTask, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, project_id, name, approval_instance_id, COALESCE(approval_status, ''), attempt_count
+		FROM task
+		WHERE COALESCE(approval_instance_id, '') <> ''
+		  AND COALESCE(approval_status, '') = '审批中'
+		  AND status <> '已取消'
+		ORDER BY updated_at
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]PendingApprovalTask, 0, limit)
+	for rows.Next() {
+		var t PendingApprovalTask
+		if err := rows.Scan(&t.ID, &t.ProjectID, &t.Name, &t.ApprovalInstanceID,
+			&t.ApprovalStatus, &t.AttemptCount); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // TaskByApprovalInstance 按审批实例找任务（Stream 事件回写用）。
 func (s *Store) TaskByApprovalInstance(ctx context.Context, instanceID string) (*BoardTask, error) {
 	var id string

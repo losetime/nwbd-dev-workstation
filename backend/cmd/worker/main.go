@@ -19,7 +19,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nwbd-dev-workstation/internal/config"
+	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/model"
+	"nwbd-dev-workstation/internal/planapproval"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -50,6 +52,10 @@ func main() {
 		modelName = agent.ModelName
 	}
 	modelClient := model.New(cfg.ModelBaseURL, cfg.ModelKey(), modelName, cfg.ModelTimeout, cfg.ModelTLS12)
+	approval := dingtalk.NewApprovalClient(cfg)
+	if approval != nil {
+		log.Info("审批客户端已就绪", "process_code", cfg.ApprovalProcessCode)
+	}
 
 	interval := time.Duration(cfg.AgentIntervalSeconds) * time.Second
 	if interval < time.Second {
@@ -63,6 +69,7 @@ func main() {
 	if notifyInterval < 10*time.Second {
 		notifyInterval = time.Minute
 	}
+	approvalInterval := 60 * time.Second
 	log.Info("智能体 worker 已启动", "interval", interval,
 		"autonomy_interval", autonomyInterval, "notify_interval", notifyInterval)
 
@@ -70,9 +77,10 @@ func main() {
 	defer ticker.Stop()
 	lastAutonomy := time.Time{}
 	lastNotify := time.Time{}
+	lastApprovalSync := time.Time{}
 
 	for {
-		if n, err := processBatch(ctx, st, log, modelClient); err != nil {
+		if n, err := processBatch(ctx, st, log, modelClient, approval, cfg); err != nil {
 			log.Error("处理领域事件失败", "error", err)
 		} else if n > 0 {
 			log.Info("已处理领域事件", "count", n)
@@ -85,6 +93,10 @@ func main() {
 			lastNotify = time.Now()
 			runNotificationScan(ctx, st, log)
 		}
+		if time.Since(lastApprovalSync) >= approvalInterval {
+			lastApprovalSync = time.Now()
+			syncPendingApprovals(ctx, st, log, approval)
+		}
 		select {
 		case <-ctx.Done():
 			log.Info("智能体 worker 已停止")
@@ -94,13 +106,18 @@ func main() {
 	}
 }
 
-func processBatch(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client) (int, error) {
+func processBatch(
+	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
+	approval *dingtalk.ApprovalClient, cfg config.Config,
+) (int, error) {
 	return st.ProcessEvents(ctx, "orchestrator.v1", 20, func(ctx context.Context, e store.Event) error {
 		switch e.Type {
+		case "project.created":
+			return handleProjectCreated(ctx, st, log, e)
 		case "task.completed":
 			return handleTaskCompleted(ctx, st, log, client, e)
 		case "decision.approved":
-			return handleDecisionApproved(ctx, st, log, e)
+			return handleDecisionApproved(ctx, st, log, approval, cfg, e)
 		default:
 			return nil
 		}
@@ -434,7 +451,10 @@ func gateRiskLevel(project *store.Project, book *store.Playbook, nextStage strin
 }
 
 // handleDecisionApproved 人批准提议后，由 worker 执行动作。
-func handleDecisionApproved(ctx context.Context, st *store.Store, log *slog.Logger, e store.Event) error {
+func handleDecisionApproved(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	approval *dingtalk.ApprovalClient, cfg config.Config, e store.Event,
+) error {
 	var payload struct {
 		DecisionID string `json:"decision_id"`
 	}
@@ -459,9 +479,289 @@ func handleDecisionApproved(ctx context.Context, st *store.Store, log *slog.Logg
 			return err
 		}
 		return nil
+	case "plan.approval_start":
+		if err := executePlanApprovalStart(ctx, st, log, approval, cfg, d); err != nil {
+			var ve decisionError
+			if errors.As(err, &ve) {
+				return failDecision(ctx, st, log, d, ve.msg)
+			}
+			return err
+		}
+		return nil
 	default:
 		return failDecision(ctx, st, log, d, "不支持的动作："+d.Action)
 	}
+}
+
+// handleProjectCreated 项目建好后由流程管家开启首个阶段并生成任务。
+//
+// 首个阶段没有门禁事件，必须在这里补上；没有在任项目经理时不派单，给部门经理待办。
+func handleProjectCreated(ctx context.Context, st *store.Store, log *slog.Logger, e store.Event) error {
+	if strings.TrimSpace(e.ProjectID) == "" {
+		return nil
+	}
+	project, err := st.GetProject(ctx, e.ProjectID)
+	if err != nil || project == nil {
+		return err
+	}
+	if project.Status == "已取消" {
+		return nil
+	}
+	tasks, err := st.ListTasks(ctx, project.ID)
+	if err != nil {
+		return err
+	}
+	if len(tasks) > 0 {
+		return nil
+	}
+	stage := strings.TrimSpace(project.CurrentStage)
+	if stage == "" {
+		return nil
+	}
+	if !hasActiveManager(ctx, st, project.ID) {
+		notifyMissingManager(ctx, st, log, project)
+		return nil
+	}
+	agent, err := st.AgentByRole(ctx, "orchestrator")
+	if err != nil || agent == nil {
+		log.Warn("没有启用的流程管家，跳过首阶段任务生成", "project", project.ID)
+		return err
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"stage": stage, "project_code": project.Code, "trigger": "project.created",
+	})
+	decisionID, inserted, err := st.CreateDecision(ctx, store.DecisionInput{
+		AgentID: agent.ID, EventID: e.ID, ProjectID: project.ID,
+		Action: "stage.start", TargetType: "stage", TargetID: stage,
+		Title:   "开启阶段「" + stage + "」",
+		Reason:  "项目创建后自动开启「" + stage + "」，按流程生成任务。",
+		Payload: payload, RiskLevel: "L1",
+		IdempotencyKey: "proposal:stage_start:" + project.ID + ":" + stage,
+	})
+	if err != nil {
+		return err
+	}
+	if !inserted {
+		return nil
+	}
+	// 首阶段没有门禁，按低风险自动批准并执行。
+	if err := st.AutoApproveDecision(ctx, decisionID, "system"); err != nil {
+		return err
+	}
+	d, err := st.GetDecision(ctx, decisionID)
+	if err != nil || d == nil {
+		return err
+	}
+	if err := executeStageStart(ctx, st, log, d); err != nil {
+		var ve decisionError
+		if errors.As(err, &ve) {
+			notifyStageBlocked(ctx, st, log, project, ve.msg)
+			return failDecision(ctx, st, log, d, ve.msg)
+		}
+		return err
+	}
+	emit(ctx, st, log, "agent", d.AgentID, "decision.auto_approved", "decision", decisionID, project.ID, map[string]any{
+		"decision_id": decisionID, "risk_level": "L1", "action": d.Action, "target_id": d.TargetID,
+	})
+	log.Info("首阶段已自动开启并生成任务", "project", project.ID, "stage", stage, "decision", decisionID)
+	return nil
+}
+
+// hasActiveManager 判断项目是否有在任项目经理。
+func hasActiveManager(ctx context.Context, st *store.Store, projectID string) bool {
+	managers, err := st.ProjectManagerIDs(ctx, projectID)
+	return err == nil && len(managers) > 0
+}
+
+// notifyMissingManager 提醒部门经理补项目经理，避免任务没有负责人。
+func notifyMissingManager(ctx context.Context, st *store.Store, log *slog.Logger, project *store.Project) {
+	bosses, err := st.DeptManagerIDs(ctx)
+	if err != nil {
+		log.Warn("读取部门经理失败", "error", err)
+		return
+	}
+	title := "项目「" + project.Name + "」缺少项目经理"
+	body := "合同已建项目，但项目成员里没有在任项目经理，无法自动下发任务。请先在项目成员里指定项目经理。"
+	for _, uid := range bosses {
+		_, _ = st.CreateNotification(ctx, uid, "system_todo", title, body,
+			"/projects/"+project.ID, "project_no_manager:"+project.ID)
+	}
+	emit(ctx, st, log, "system", "", "project.manager_missing", "project", project.ID, project.ID, map[string]any{
+		"name": project.Name,
+	})
+}
+
+// notifyStageBlocked 把首阶段无法自动开启的原因告诉部门经理。
+func notifyStageBlocked(ctx context.Context, st *store.Store, log *slog.Logger, project *store.Project, reason string) {
+	bosses, err := st.DeptManagerIDs(ctx)
+	if err != nil {
+		log.Warn("读取部门经理失败", "error", err)
+		return
+	}
+	title := "项目「" + project.Name + "」无法自动下发任务"
+	for _, uid := range bosses {
+		_, _ = st.CreateNotification(ctx, uid, "system_todo", title, reason,
+			"/projects/"+project.ID, "project_stage_blocked:"+project.ID)
+	}
+}
+
+// proposePlanApproval 为合同项目的项目策划任务生成 04 审批提议。
+// 审批只能由部门经理发起，所以风险级别设为 L3（只有部门经理能批准）。
+func proposePlanApproval(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	project *store.Project, taskID, ownerID, agentID string,
+) error {
+	owner, err := st.GetPerson(ctx, ownerID)
+	if err != nil || owner == nil {
+		return err
+	}
+	if strings.TrimSpace(owner.DingTalkUserID) == "" {
+		notifyStageBlocked(ctx, st, log, project,
+			"任务负责人 "+owner.Name+" 缺少钉钉账号，无法发起 04 项目策划审批。")
+		return nil
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"task_id": taskID, "owner_id": owner.ID, "owner_name": owner.Name,
+		"contract_instance_id": project.ContractInstanceID,
+	})
+	evidence, _ := json.Marshal(map[string]any{
+		"project": project.Name, "contract_instance_id": project.ContractInstanceID,
+		"task_id": taskID,
+	})
+	_, inserted, err := st.CreateDecision(ctx, store.DecisionInput{
+		AgentID: agentID, ProjectID: project.ID,
+		Action: "plan.approval_start", TargetType: "task", TargetID: taskID,
+		Title:    "为「" + project.Name + "」发起 04 项目策划审批",
+		Reason:   "项目策划任务已下发，需要由部门经理发起 04 项目策划审批；审批通过后策划书才能归档。",
+		Evidence: evidence, Payload: payload, RiskLevel: "L3",
+		IdempotencyKey: "proposal:plan_approval:" + taskID,
+	})
+	if err != nil {
+		return err
+	}
+	if inserted {
+		emit(ctx, st, log, "agent", agentID, "plan.approval_proposed", "task", taskID, project.ID, map[string]any{
+			"owner": owner.Name, "contract_instance_id": project.ContractInstanceID,
+		})
+	}
+	return nil
+}
+
+// executePlanApprovalStart 部门经理批准后，以其钉钉身份发起 04 项目策划审批。
+func executePlanApprovalStart(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	approval *dingtalk.ApprovalClient, cfg config.Config, d *store.Decision,
+) error {
+	if d.TargetType != "task" || strings.TrimSpace(d.TargetID) == "" {
+		return decisionError{"提议没有目标任务"}
+	}
+	task, err := st.GetBoardTask(ctx, d.TargetID)
+	if err != nil {
+		return err
+	}
+	if task == nil {
+		return decisionError{"任务不存在"}
+	}
+	if strings.TrimSpace(task.ApprovalInstanceID) != "" {
+		return nil
+	}
+	project, err := st.GetProject(ctx, task.ProjectID)
+	if err != nil || project == nil {
+		return decisionError{"项目不存在"}
+	}
+	user, err := st.GetPerson(ctx, d.DecidedBy)
+	if err != nil || user == nil {
+		return decisionError{"找不到批准人"}
+	}
+	if user.JobType != "部门经理" {
+		return decisionError{"只有部门经理可以发起 04 项目策划审批"}
+	}
+	owner, err := st.GetPerson(ctx, task.OwnerID)
+	if err != nil || owner == nil {
+		return decisionError{"任务负责人不存在"}
+	}
+	deptID := int64(0)
+	if raw := strings.TrimSpace(user.DeptID); raw != "" {
+		if parsed, convErr := strconv.ParseInt(raw, 10, 64); convErr == nil {
+			deptID = parsed
+		}
+	}
+	instanceID, err := planapproval.Start(ctx, approval, planapproval.StartInput{
+		ProcessCode: cfg.ApprovalProcessCode, AgentID: cfg.ApprovalAgentID,
+		User: user, Project: project, Owner: owner, Source: "中标合同", DeptID: deptID,
+	})
+	if err != nil {
+		return decisionError{"发起 04 审批失败：" + err.Error()}
+	}
+	if err := st.SetTaskApprovalInstance(ctx, task.ID, instanceID, "审批中"); err != nil {
+		return err
+	}
+	// 复核可能先于审批完成：把已经停在「待发起」的任务放入待审批队列。
+	if task.ReviewStatus == "通过" {
+		_ = st.SetTaskArchive(ctx, task.ID, "待审批", "等待 04 项目策划审批通过")
+	}
+	_ = st.AddTaskEvent(ctx, task.ID, "approval", "已发起 04 项目策划审批", user.ID, user.Name, "info", task.AttemptCount)
+	emit(ctx, st, log, "system", user.ID, "task.approval_started", "task", task.ID, task.ProjectID, map[string]any{
+		"approval_instance": instanceID, "originator": user.Name, "decision_id": d.ID,
+	})
+	log.Info("已发起项目策划审批", "task", task.ID, "instance", instanceID, "by", user.Name)
+	return nil
+}
+
+// syncPendingApprovals 定时同步审批中的任务；本地和生产同时连 Stream 时也能拿到状态。
+func syncPendingApprovals(ctx context.Context, st *store.Store, log *slog.Logger, approval *dingtalk.ApprovalClient) {
+	if approval == nil || !approval.Enabled() {
+		return
+	}
+	tasks, err := st.ListPendingApprovalTasks(ctx, 50)
+	if err != nil {
+		log.Warn("读取审批中的任务失败", "error", err)
+		return
+	}
+	for _, task := range tasks {
+		inst, err := approval.GetInstance(ctx, task.ApprovalInstanceID)
+		if err != nil {
+			log.Warn("读取审批详情失败", "task", task.ID, "error", err)
+			continue
+		}
+		status := planapproval.StatusText(inst)
+		if status == "" || status == task.ApprovalStatus {
+			continue
+		}
+		if err := st.SetTaskApproval(ctx, task.ID, status, ""); err != nil {
+			log.Warn("回写审批状态失败", "task", task.ID, "error", err)
+			continue
+		}
+		_ = st.AddTaskEvent(ctx, task.ID, "approval", "钉钉审批："+status, "", "system", "info", task.AttemptCount)
+		emit(ctx, st, log, "system", "", "approval.status_changed", "task", task.ID, task.ProjectID, map[string]any{
+			"status": status, "approval_instance": task.ApprovalInstanceID,
+		})
+		log.Info("审批状态已同步", "task", task.ID, "status", status)
+	}
+}
+
+// mergeTaskSkills 合并任务类型技能（锁定）与 playbook 模板技能。
+func mergeTaskSkills(typeSkills []store.TaskTypeSkill, templateSkills []store.TaskSkill) []store.TaskSkill {
+	out := make([]store.TaskSkill, 0, len(typeSkills)+len(templateSkills))
+	taken := map[string]bool{}
+	for _, skill := range typeSkills {
+		name := strings.TrimSpace(skill.Name)
+		if name == "" || taken[name] {
+			continue
+		}
+		out = append(out, store.TaskSkill{Name: skill.Name, Version: skill.Version, Source: "type"})
+		taken[name] = true
+	}
+	for _, skill := range templateSkills {
+		name := strings.TrimSpace(skill.Name)
+		if name == "" || taken[name] {
+			continue
+		}
+		skill.Source = "task"
+		out = append(out, skill)
+		taken[name] = true
+	}
+	return out
 }
 
 // decisionError 是业务校验失败：标记提议失败，不再重试。
@@ -590,6 +890,14 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 				assignID, assignJob = person.ID, person.JobType
 			}
 		}
+		// 执行配置指定的负责人必须是参与中的项目成员，否则回退到项目经理。
+		if assignID != ownerID {
+			if member, memberErr := st.IsProjectMember(ctx, project.ID, assignID); memberErr != nil || !member {
+				log.Warn("执行配置的负责人不是参与中的项目成员，回退项目经理",
+					"task_type", tt.Code, "owner", assignID)
+				assignID, assignJob = ownerID, ownerJobType
+			}
+		}
 		id, err := st.CreateTask(ctx, project.ID, store.TaskInput{
 			Name: tpl.Name, Stage: stage, OwnerID: assignID, JobType: assignJob,
 			PlanStart: &start, PlanDue: &due, EstimateHours: tpl.EstimateHours,
@@ -598,7 +906,7 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			RecommendedPlatform: tt.RecommendedPlatform, RecommendedModel: tt.RecommendedModel,
 			DecisionID:    d.ID,
 			Acceptance:    parseStringList(tpl.Acceptance),
-			Skills:        parseSkills(tpl.Skills),
+			Skills:        mergeTaskSkills(tt.Skills, parseSkills(tpl.Skills)),
 			ExecutionMode: execMode,
 		})
 		if err != nil {
@@ -613,6 +921,14 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			"name": tpl.Name, "stage": stage, "task_type_code": tt.Code,
 			"owner_id": assignID, "decision_id": d.ID, "on_behalf_of": d.DecidedBy,
 		})
+
+		// 合同项目的项目策划任务：生成 04 审批提议，由部门经理批准后以其身份发起。
+		if tt.Code == store.TaskTypeProjectPlanCode &&
+			strings.TrimSpace(project.ContractInstanceID) != "" {
+			if err := proposePlanApproval(ctx, st, log, project, id, assignID, d.AgentID); err != nil {
+				log.Warn("生成 04 审批提议失败", "task", id, "error", err)
+			}
+		}
 
 		if assignee != nil {
 			before, _ := json.Marshal(map[string]any{

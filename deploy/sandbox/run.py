@@ -102,7 +102,8 @@ def main() -> None:
     prompt = prompt_path.read_text(encoding="utf-8")
 
     inputs = [p for p in (WORKSPACE / "inputs").glob("*") if p.is_file()] if (WORKSPACE / "inputs").exists() else []
-    if not inputs:
+    optional_inputs = (os.environ.get("NWBD_SKILL_INPUTS_OPTIONAL") or "").strip().lower() in {"1", "true", "yes"}
+    if not inputs and not optional_inputs:
         finish("needs_input", "技能需要输入文件，请上传内容文档和样式模板后继续执行。")
 
     OUTPUT.mkdir(parents=True, exist_ok=True)

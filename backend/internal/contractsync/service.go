@@ -129,7 +129,8 @@ func createProjectIfAbsent(
 		Code: code, Name: name, Type: "合同实施项目", Customer: customer,
 		ContractAmount: amount, ManagerIDs: managers, CreatedBy: createdBy,
 		ContractInstanceID: inst.ID, ContractBusinessID: inst.BusinessID,
-		Source: "钉钉审批",
+		ContractDraftURL: contractDraftURL(inst),
+		Source:           "钉钉审批",
 	}, domain.StageTemplates["合同实施项目"])
 	if err != nil {
 		return err
@@ -144,12 +145,41 @@ func createProjectIfAbsent(
 	}); err != nil {
 		log.Warn("写入项目创建事件失败", "project", project.ID, "error", err)
 	}
-	if n, err := st.CreatePlanTodos(ctx, project.ID, project.Name); err != nil {
-		log.Warn("生成项目策划待办失败", "project", project.ID, "error", err)
-	} else if n > 0 {
-		log.Info("已生成项目策划待办", "project", project.ID, "count", n)
-	}
+	// 首阶段任务（含项目策划）由流程管家在 project.created 事件里自动生成，
+	// 这里不再单独给部门经理建「创建项目策划任务」待办。
 	return nil
+}
+
+// contractDraftURL 取合同初稿的直链下载地址。
+//
+// 03 表单里「合同初稿文件存放位置」现在约定填直链；如果只是文件夹页面，
+// 这里也先存下来，由 runner 下载时判断是否真的能拿到文件。
+func contractDraftURL(inst *dingtalk.ProcessInstance) string {
+	first := ""
+	for _, f := range inst.FormValues {
+		value := strings.TrimSpace(f.Value)
+		if !strings.HasPrefix(value, "http://") && !strings.HasPrefix(value, "https://") {
+			continue
+		}
+		if strings.Contains(f.Name, "初稿") {
+			return value
+		}
+		if first == "" && looksLikeFileURL(value) {
+			first = value
+		}
+	}
+	return first
+}
+
+// looksLikeFileURL 判断 URL 是否像文件地址，避免把普通链接误当合同初稿。
+func looksLikeFileURL(value string) bool {
+	lower := strings.ToLower(value)
+	for _, marker := range []string{".pdf", ".doc", ".docx", ".zip", "download", "/files/"} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func contractManagerID(inst *dingtalk.ProcessInstance) string {

@@ -17,6 +17,27 @@ type SystemTodo struct {
 	CreatedAt   time.Time
 }
 
+// DeptManagerIDs 返回研发部在职部门经理的 ID。
+func (s *Store) DeptManagerIDs(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id FROM app_user
+		WHERE dept = '研发部' AND job_type = '部门经理' AND status = '在职'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]string, 0, 2)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // CreatePlanTodos 给研发部经理生成「为项目创建项目策划任务」的待办。
 // 同一项目重复调用不会重复插入。
 func (s *Store) CreatePlanTodos(ctx context.Context, projectID, projectName string) (int, error) {

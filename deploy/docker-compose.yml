@@ -126,6 +126,11 @@ services:
       NWBD_WS_MODEL_NAME: ${MODEL_NAME:-deepseek-v4.1-flash}
       NWBD_WS_MODEL_TLS12: ${MODEL_TLS12:-false}
       NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
+      # 04 项目策划审批：流程管家生成提议，部门经理批准后由 worker 发起 / 同步状态
+      NWBD_WS_APPROVAL_CLIENT_ID: ${APPROVAL_CLIENT_ID:-}
+      NWBD_WS_APPROVAL_CLIENT_SECRET: ${APPROVAL_CLIENT_SECRET:-}
+      NWBD_WS_APPROVAL_AGENT_ID: ${APPROVAL_AGENT_ID:-0}
+      NWBD_WS_APPROVAL_PROCESS_CODE: ${APPROVAL_PROCESS_CODE:-}
     volumes:
       - ${MODEL_ENV_FILE:-/dev/null}:/run/secrets/model.env:ro
     extra_hosts:

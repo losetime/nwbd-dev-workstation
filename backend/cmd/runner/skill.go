@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -42,25 +43,45 @@ func runSkillTask(
 		return
 	}
 
-	request, files, err := latestSkillInputs(ctx, st, task.ID)
-	if err != nil {
-		log.Warn("读取技能输入失败", "task", task.ID, "error", err)
-	}
-	if request == nil {
-		requestSkillInput(ctx, st, log, task,
-			"该任务由技能执行，请补充输入文件（内容文档、样式模板等）后点「保存并继续执行」。", agent)
-		return
-	}
-
 	if !deps.sandbox.Enabled() {
 		_ = st.DeferAgentTask(ctx, task.ID, "技能执行沙箱未启用（NWBD_WS_SANDBOX_ENABLED=false）")
 		return
 	}
 
+	// 先取技能包：SKILL.md 的 inputs 声明决定是否必须补充输入。
 	pkg, skillDir, err := deps.skills.Cache(ctx, deps.cfg.SkillCacheDir, skillName, 0)
 	if err != nil {
 		finishSkillFailure(ctx, st, deps, log, agent, task, "解析技能包失败："+err.Error())
 		return
+	}
+	// 项目策划任务由项目数据和合同初稿生成，默认不强制用户补输入。
+	inputsOptional := !skillInputsRequired(skillDir) ||
+		task.TaskTypeCode == store.TaskTypeProjectPlanCode
+
+	request, files, err := latestSkillInputs(ctx, st, task.ID)
+	if err != nil {
+		log.Warn("读取技能输入失败", "task", task.ID, "error", err)
+	}
+	if request == nil && task.TaskTypeCode == store.TaskTypeProjectPlanCode {
+		// 合同项目：自动下载 03 表单里的合同初稿；下载失败转待补充并说明原因。
+		project, _ := st.GetProject(ctx, task.ProjectID)
+		if project != nil && project.ContractInstanceID != "" {
+			if !ensureContractDraftInput(ctx, st, log, task, agent, project) {
+				return
+			}
+			request, files, err = latestSkillInputs(ctx, st, task.ID)
+			if err != nil {
+				log.Warn("读取技能输入失败", "task", task.ID, "error", err)
+			}
+		}
+	}
+	if request == nil && !inputsOptional {
+		requestSkillInput(ctx, st, log, task,
+			"该任务由技能执行，请补充输入文件（内容文档、样式模板等）后点「保存并继续执行」。", agent)
+		return
+	}
+	if request == nil {
+		request = &store.SkillInputRequest{}
 	}
 
 	runID, err := st.StartRun(ctx, store.RunInput{
@@ -81,12 +102,17 @@ func runSkillTask(
 	})
 
 	brief, _ := buildProjectContext(ctx, st, task)
+	briefLimit := 4000
+	if task.TaskTypeCode == store.TaskTypeProjectPlanCode {
+		briefLimit = 12000
+	}
 	job := sandbox.Job{
 		TaskID: task.ID, RunID: runID,
 		TaskName: task.Name, Stage: task.Stage, Acceptance: task.Acceptance,
 		SkillName: pkg.Name, SkillVersion: pkg.Version, SkillSHA: pkg.SHA256, SkillDir: skillDir,
-		Inputs: files, Note: request.Note, ProjectBrief: truncate(brief, 4000),
-		ModelBase: deps.cfg.ModelBaseURL, ModelName: deps.cfg.ModelName, ModelKey: deps.cfg.ModelKey(),
+		Inputs: files, InputsOptional: inputsOptional, Note: request.Note,
+		ProjectBrief: truncate(brief, briefLimit),
+		ModelBase:    deps.cfg.ModelBaseURL, ModelName: deps.cfg.ModelName, ModelKey: deps.cfg.ModelKey(),
 		Progress: func(text string) {
 			heartbeat, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -155,6 +181,76 @@ func runSkillTask(
 
 	enterReview(ctx, st, log, agent, reviewer, task, runID, model.Usage{}, fileName,
 		"技能 "+pkg.Name+" v"+strconv.Itoa(pkg.Version)+" 已生成："+fileName, "skill")
+}
+
+// skillInputsRequired 读 SKILL.md frontmatter 的 inputs 声明；默认必须补充输入。
+func skillInputsRequired(dir string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	if err != nil {
+		return true
+	}
+	lines := strings.Split(string(data), "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		return true
+	}
+	end := -1
+	for i := 1; i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) == "---" {
+			end = i
+			break
+		}
+	}
+	if end < 0 {
+		return true
+	}
+	for _, line := range lines[1:end] {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "inputs" {
+			continue
+		}
+		switch strings.ToLower(strings.Trim(strings.TrimSpace(value), `"'`)) {
+		case "none", "optional", "no", "false":
+			return false
+		}
+		return true
+	}
+	return true
+}
+
+// ensureContractDraftInput 把合同初稿下载成一条已提交的技能输入；失败时转待补充并说明原因。
+func ensureContractDraftInput(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	task *store.BoardTask, agent *store.Actor, project *store.Project,
+) bool {
+	rawURL := strings.TrimSpace(project.ContractDraftURL)
+	if rawURL == "" {
+		requestSkillInput(ctx, st, log, task,
+			"没有找到合同初稿下载地址（03 合同审批表单未填「合同初稿文件存放位置」），请手动上传合同初稿后点「保存并继续执行」。", agent)
+		return false
+	}
+	draft, err := downloadContractDraft(ctx, rawURL, contractDraftMaxBytes)
+	if err != nil {
+		requestSkillInput(ctx, st, log, task,
+			"合同初稿下载失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
+		return false
+	}
+	request, err := st.CreateSkillInputRequest(ctx, task.ID, "系统已自动下载合同初稿："+draft.Name)
+	if err != nil {
+		requestSkillInput(ctx, st, log, task,
+			"保存合同初稿失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
+		return false
+	}
+	if err := st.SubmitSkillInput(ctx, task.ID, request.ID, "由平台自动下载合同初稿",
+		[]store.SkillInputFileInput{{
+			Name: draft.Name, ContentType: draft.ContentType, Content: draft.Content,
+		}}, ""); err != nil {
+		requestSkillInput(ctx, st, log, task,
+			"保存合同初稿失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
+		return false
+	}
+	_ = st.AddTaskEvent(ctx, task.ID, "input", "系统已自动下载合同初稿："+draft.Name, "", "平台", "info", task.AttemptCount)
+	log.Info("已自动带入合同初稿", "task", task.ID, "file", draft.Name, "size", len(draft.Content))
+	return true
 }
 
 // requestSkillInput 把任务转为「待补充」，通知负责人和项目经理。
