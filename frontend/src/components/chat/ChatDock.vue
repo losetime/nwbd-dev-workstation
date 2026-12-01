@@ -224,9 +224,9 @@ onMounted(() => {
 }
 
 .role-tag-user {
-    border: 1px solid rgba(201, 80, 44, 0.35);
-    background: var(--color-accent-soft);
-    color: var(--color-accent);
+    border: 1px solid rgb(125 211 252 / 0.8);
+    background: #f0f9ff;
+    color: #0369a1;
 }
 
 .role-tag-agent {
