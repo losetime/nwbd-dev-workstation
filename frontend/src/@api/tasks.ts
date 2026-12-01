@@ -348,7 +348,7 @@ export const TASK_TABS: { key: string; label: string }[] = [    { key: "", label
         case "已完成":
             return "border-emerald-500/30 bg-emerald-50 text-emerald-700";
         case "已延期":
-            return "border-accent/40 bg-accent-soft text-accent";
+            return "border-danger/40 bg-danger-soft text-danger";
         case "已取消":
             return "border-line bg-paper text-ink-faint line-through";
         default:
@@ -360,7 +360,7 @@ export const TASK_TABS: { key: string; label: string }[] = [    { key: "", label
 export function priorityTone(priority: string): string {
     switch (priority) {
         case "P0":
-            return "border-accent/40 bg-accent-soft text-accent";
+            return "border-danger/40 bg-danger-soft text-danger";
         case "P1":
             return "border-amber-500/40 bg-amber-50 text-amber-700";
         default:

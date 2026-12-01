@@ -124,7 +124,7 @@ const reviewTone = computed(() => {
     const status = task.value?.review_status ?? "";
     if (status === "通过") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     if (status === "待确认") return "border-amber-500/40 bg-amber-50 text-amber-700";
-    if (status === "返工") return "border-accent/40 bg-accent-soft text-accent";
+    if (status === "返工") return "border-danger/40 bg-danger-soft text-danger";
     return "border-line bg-paper text-ink-soft";
 });
 const subtaskDone = computed(() => subtasks.value.filter((s) => s.done).length);
@@ -516,10 +516,10 @@ onUnmounted(() => {
     <section class="mx-auto max-w-[1080px]">
         <button class="btn-ghost -ml-2 text-[12px]" type="button" @click="router.back()">← 返回</button>
 
-        <p v-if="error" class="mt-4 border border-accent/30 bg-accent-soft/60 px-4 py-3 text-[12.5px] text-accent">
+        <p v-if="error" class="rounded-md mt-4 border border-danger/30 bg-danger-soft/60 px-4 py-3 text-[12.5px] text-danger">
             {{ error }}
         </p>
-        <div v-else-if="loading" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+        <div v-else-if="loading" class="rounded-lg mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
             正在加载…
         </div>
 
@@ -579,7 +579,7 @@ onUnmounted(() => {
                     <section v-if="task.status !== '已完成' && task.status !== '已取消'" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">执行方式</h3>
-                            <span class="border px-2 py-0.5 text-[10.5px]" :class="agentEnabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-line bg-paper text-ink-soft'">
+                            <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="agentEnabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-line bg-paper text-ink-soft'">
                                 {{ agentEnabled ? "平台执行" : "人工执行" }}
                             </span>
                         </div>
@@ -591,7 +591,7 @@ onUnmounted(() => {
                             </template>
                             <template v-else>由负责人本人执行，产出上传到任务产出。</template>
                         </p>
-                        <p v-if="task.executor_error" class="mt-1 text-[11.5px] leading-6 text-accent">
+                        <p v-if="task.executor_error" class="mt-1 text-[11.5px] leading-6 text-danger">
                             {{ task.executor_error }}
                         </p>
                         <div class="mt-2 flex flex-wrap gap-2">
@@ -645,7 +645,7 @@ onUnmounted(() => {
                     <section v-if="task.review_status || task.executor_feedback || review" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">复核</h3>
-                            <span class="border px-2 py-0.5 text-[10.5px]" :class="reviewTone">
+                            <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="reviewTone">
                                 {{ reviewStatusText || "复核" }}
                             </span>
                         </div>
@@ -779,7 +779,7 @@ onUnmounted(() => {
                         </div>
                         <pre class="mt-2 whitespace-pre-wrap bg-paper px-3 py-2 text-[12px] leading-6 text-ink-soft">{{ task.result.summary || "（无摘要）" }}</pre>
                         <div v-if="task.result.artifacts.length" class="mt-2 flex flex-wrap gap-1.5">
-                            <span v-for="a in task.result.artifacts" :key="a" class="border border-line bg-white px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft">
+                            <span v-for="a in task.result.artifacts" :key="a" class="rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft">
                                 {{ a }}
                             </span>
                         </div>
@@ -793,9 +793,9 @@ onUnmounted(() => {
                             <div class="flex justify-between py-1.5">
                                 <dt class="text-ink-faint">状态</dt>
                                 <dd>
-                                    <span class="border px-2 py-0.5 text-[10.5px]" :class="taskTone(task.status)">{{ task.status }}</span>
+                                    <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="taskTone(task.status)">{{ task.status }}</span>
                                     <span v-if="task.stalled" class="ml-1 text-[10.5px] text-amber-700">可能已中断</span>
-                                    <span v-if="task.overdue" class="ml-1 text-[10.5px] text-accent">已逾期</span>
+                                    <span v-if="task.overdue" class="ml-1 text-[10.5px] text-danger">已逾期</span>
                                 </dd>
                             </div>
                             <div class="flex justify-between py-1.5">
@@ -849,12 +849,12 @@ onUnmounted(() => {
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">钉钉审批</h3>
                             <span
-                                class="border px-2 py-0.5 text-[10.5px]"
-                                :class="
+                                class="rounded border px-2 py-0.5 text-[10.5px]"
+                                :class=" 
                                     approval?.status === '已通过'
                                         ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700'
                                         : approval?.status === '已拒绝'
-                                          ? 'border-accent/40 bg-accent-soft text-accent'
+                                          ? 'border-danger/40 bg-danger-soft text-danger'
                                           : approval?.status === '已撤销'
                                             ? 'border-line bg-paper text-ink-faint'
                                             : 'border-amber-500/40 bg-amber-50 text-amber-700'
@@ -900,7 +900,7 @@ onUnmounted(() => {
                                 <dd>
                                     <span
                                         v-if="task.recommended_platform"
-                                        class="border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
+                                        class="rounded border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
                                     >{{ task.recommended_platform }}</span>
                                     <span v-else class="text-[11px] text-ink-faint">不限制</span>
                                 </dd>
@@ -910,7 +910,7 @@ onUnmounted(() => {
                                 <dd class="max-w-[180px] text-right">
                                     <span
                                         v-if="task.recommended_model"
-                                        class="inline-block max-w-full truncate border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
+                                        class="rounded inline-block max-w-full truncate border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
                                         :title="task.recommended_model"
                                     >{{ task.recommended_model }}</span>
                                     <span v-else class="text-[11px] text-ink-faint">不限制</span>
@@ -944,7 +944,7 @@ onUnmounted(() => {
                                 </a>
                                 <span
                                     v-if="s.source"
-                                    class="ml-auto shrink-0 border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint"
+                                    class="rounded ml-auto shrink-0 border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint"
                                 >{{ s.source === "type" ? "类型固定" : "自加" }}</span>
                             </li>
                         </ul>
@@ -1019,7 +1019,7 @@ onUnmounted(() => {
 
         <Modal :open="modal === 'complete'" title="完成并提交结果" width="560px" @close="modal = ''">
             <label class="flex flex-col gap-1">
-                <span class="label !mb-0">结果摘要 <b class="text-accent">*</b></span>
+                <span class="label !mb-0">结果摘要 <b class="text-danger">*</b></span>
                 <textarea v-model="completeForm.summary" class="field h-32 resize-none" placeholder="做了什么、结果如何"></textarea>
             </label>
             <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
@@ -1028,14 +1028,14 @@ onUnmounted(() => {
             <p v-if="task?.task_type === '项目策划'" class="mt-1 text-[10.5px] leading-relaxed text-ink-faint">
                 项目策划任务：产出就是项目策划书（.docx）。完成后会按策划书里的进度计划与经费计划填充项目阶段计划与预算，没上传策划书不能完成。
             </p>
-            <div v-if="currentArtifacts.length" class="mt-2 border border-line bg-white px-3 py-2">
+            <div v-if="currentArtifacts.length" class="rounded-lg mt-2 border border-line bg-white px-3 py-2">
                 <p class="text-[10.5px] text-ink-faint">本次执行的产出（{{ currentArtifacts.length }}）</p>
                 <ul class="mt-1 space-y-0.5">
                     <li v-for="a in currentArtifacts" :key="a.id" class="truncate font-mono text-[11px] text-ink-soft">{{ a.name }}</li>
                 </ul>
             </div>
             <p v-else class="mt-2 text-[11px] text-ink-faint">本次执行还没有上传产出。</p>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="modal = ''">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="submitComplete">{{ saving ? "提交中…" : "提交并完成" }}</button>
@@ -1054,7 +1054,7 @@ onUnmounted(() => {
                 改「负责人」即转派：新负责人接手开始/工时/产出，原负责人随之失去该任务的操作入口。
             </p>
 
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="modal = ''">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="submitEdit">{{ saving ? "保存中…" : "保存" }}</button>

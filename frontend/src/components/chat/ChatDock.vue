@@ -103,7 +103,7 @@ onMounted(() => {
                                 <span v-if="task.busy" class="shrink-0 text-[10px] text-amber-700" title="执行中">●</span>
                                 <span
                                     v-else-if="task.unread"
-                                    class="shrink-0 border border-accent/40 bg-accent-soft px-1 text-[10px] text-accent"
+                                    class="rounded shrink-0 border border-danger/40 bg-danger-soft px-1 text-[10px] text-danger"
                                 >{{ task.unread }}</span>
                                 <button
                                     class="shrink-0 text-[13px] leading-none text-ink-faint hover:text-accent"
@@ -134,7 +134,7 @@ onMounted(() => {
                     </div>
 
                     <div ref="scroller" class="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-                        <p v-if="activeTask.error" class="border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">
+                        <p v-if="activeTask.error" class="rounded-md border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">
                             {{ activeTask.error }}
                         </p>
 
@@ -150,13 +150,13 @@ onMounted(() => {
                             <div v-else class="mb-1 flex items-center gap-2 text-[10px] text-ink-faint">
                                 <span class="role-tag role-tag-agent">Agent</span>
                                 <span v-if="msg.source === 'execution'" class="text-ink-faint">执行记录</span>
-                                <span v-if="msg.job_status === '失败'" class="text-accent">失败：{{ msg.job_error }}</span>
+                                <span v-if="msg.job_status === '失败'" class="text-danger">失败：{{ msg.job_error }}</span>
                                 <span>{{ fmtTime(msg.created_at) }}</span>
                             </div>
 
                             <div
                                 v-if="msg.role === 'user'"
-                                class="border border-line bg-paper px-3 py-2 text-[13px] leading-6 whitespace-pre-wrap text-ink"
+                                class="rounded-lg border border-line bg-paper px-3 py-2 text-[13px] leading-6 whitespace-pre-wrap text-ink"
                             >{{ msg.content }}</div>
                             <MarkdownBody v-else class="px-0.5" :content="msg.content" />
                         </div>
@@ -200,7 +200,7 @@ onMounted(() => {
         </Modal>
 
         <button
-            class="fixed bottom-5 right-5 z-40 flex h-11 w-11 items-center justify-center border border-line bg-white text-ink shadow-[0_8px_24px_rgba(18,19,22,0.16)] transition-colors hover:border-ink/30 hover:text-accent"
+            class="fixed bottom-5 right-5 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white shadow-[0_8px_24px_rgba(31,104,180,0.4)] transition-colors hover:bg-[#1a5a9c]"
             type="button"
             :title="dock.state.open ? '打开任务对话' : '打开任务对话'"
             aria-label="打开任务对话"
@@ -212,7 +212,7 @@ onMounted(() => {
             </svg>
             <span
                 v-if="unreadTotal && !dock.state.open"
-                class="absolute -right-1.5 -top-1.5 min-w-[18px] border border-accent bg-accent px-1 text-center text-[10px] leading-[16px] text-white"
+                class="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full border border-white bg-danger px-1 text-center text-[10px] leading-[16px] text-white"
             >{{ unreadTotal > 9 ? "9+" : unreadTotal }}</span>
         </button>
     </div>
@@ -221,6 +221,7 @@ onMounted(() => {
 .role-tag {
     padding: 1px 6px;
     line-height: 16px;
+    border-radius: 4px;
 }
 
 .role-tag-user {
@@ -241,6 +242,7 @@ onMounted(() => {
     gap: 5px;
     border: 1px solid var(--color-line);
     background: var(--color-paper);
+    border-radius: 10px;
     padding: 9px 12px;
 }
 

@@ -16,7 +16,7 @@ withDefaults(
 <template>
     <div class="grid gap-3 sm:grid-cols-2">
         <label class="flex flex-col gap-1 sm:col-span-2">
-            <span class="label !mb-0">标题 <b class="text-accent">*</b></span>
+            <span class="label !mb-0">标题 <b class="text-danger">*</b></span>
             <input v-model="model.title" class="field" placeholder="如 第三方接口交付延期" />
         </label>
         <label class="flex flex-col gap-1">
@@ -60,7 +60,7 @@ withDefaults(
                 </select>
             </label>
             <label v-if="model.status === '已解决'" class="flex flex-col gap-1">
-                <span class="label !mb-0">解决日期 <b class="text-accent">*</b></span>
+                <span class="label !mb-0">解决日期 <b class="text-danger">*</b></span>
                 <input v-model="model.resolved_date" class="field" type="date" />
             </label>
         </template>

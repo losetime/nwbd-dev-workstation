@@ -139,12 +139,12 @@ onMounted(load);
         </header>
 
         <div class="mt-4 flex flex-wrap gap-2">
-            <span v-for="(count, job) in stats.byJob" :key="job" class="border px-2.5 py-1 text-[11.5px]" :class="jobBadge(String(job))">
+            <span v-for="(count, job) in stats.byJob" :key="job" class="rounded border px-2.5 py-1 text-[11.5px]" :class="jobBadge(String(job))">
                 {{ job }} {{ count }}
             </span>
         </div>
 
-        <div class="mt-4 flex flex-wrap items-end gap-3 border border-line bg-white px-4 py-3">
+        <div class="rounded-lg mt-4 flex flex-wrap items-end gap-3 border border-line bg-white px-4 py-3">
             <label class="flex flex-col gap-1">
                 <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">姓名 / 职位</span>
                 <input v-model="filters.keyword" class="field !py-1.5 !text-[12.5px] w-[180px]" @keyup.enter="load" />
@@ -159,7 +159,7 @@ onMounted(load);
             <button class="btn-quiet !py-1.5" type="button" @click="load">查询</button>
         </div>
 
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12.5px] text-accent">{{ error }}</p>
+        <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-4 py-2 text-[12.5px] text-danger">{{ error }}</p>
 
         <div class="mt-4 shell-card overflow-x-auto">
             <table class="w-full text-[12.5px]">
@@ -190,7 +190,7 @@ onMounted(load);
                         <td class="px-4 py-2.5 text-ink-soft">{{ p.title || "—" }}</td>
                         <td class="px-4 py-2.5 text-ink-soft">{{ p.dept || "—" }}</td>
                         <td class="px-4 py-2.5">
-                            <span class="border px-1.5 py-0.5 text-[11px]" :class="jobBadge(p.job_type)">{{ p.job_type }}</span>
+                            <span class="rounded border px-1.5 py-0.5 text-[11px]" :class="jobBadge(p.job_type)">{{ p.job_type }}</span>
                         </td>
                         <td class="px-4 py-2.5 text-ink-soft">{{ p.level }}</td>
                         <td class="px-4 py-2.5" :class="p.status === '离职' ? 'text-ink-faint' : 'text-ink-soft'">{{ p.status }}</td>
@@ -255,7 +255,7 @@ onMounted(load);
                 </p>
             </div>
 
-            <p v-if="editError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">
+            <p v-if="editError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">
                 {{ editError }}
             </p>
 

@@ -71,7 +71,7 @@ function openProject(): void {
 }
 
 function levelTone(l: string): string {
-    if (l === "高") return "border-accent/40 bg-accent-soft text-accent";
+    if (l === "高") return "border-danger/40 bg-danger-soft text-danger";
     if (l === "中") return "border-amber-500/40 bg-amber-50 text-amber-700";
     return "border-line bg-paper text-ink-soft";
 }
@@ -122,7 +122,7 @@ onMounted(() => {
             <StatCard label="已解决" :value="stats.resolved" />
         </div>
 
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">{{ error }}</p>
+        <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-4 py-2 text-[12px] text-danger">{{ error }}</p>
 
         <div class="mt-4 shell-card">
             <div v-if="loading" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">正在加载…</div>
@@ -131,7 +131,7 @@ onMounted(() => {
             </div>
             <div v-else class="overflow-x-auto">
                 <table class="w-full text-[12px]">
-                    <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                    <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                         <tr>
                             <th class="px-4 py-2 font-medium">项目</th>
                             <th class="px-4 py-2 font-medium">标题</th>
@@ -155,12 +155,12 @@ onMounted(() => {
                             </td>
                             <td class="px-4 py-2 text-ink">{{ r.title }}</td>
                             <td class="px-4 py-2">
-                                <span class="border px-1.5 py-0.5 text-[10.5px]" :class="levelTone(r.level)">{{ r.level }}</span>
+                                <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="levelTone(r.level)">{{ r.level }}</span>
                             </td>
                             <td class="px-4 py-2 text-ink-soft">{{ r.type }}</td>
                             <td class="px-4 py-2" :class="r.status === '已解决' ? 'text-ink-faint' : 'text-ink-soft'">
                                 {{ r.status }}
-                                <span v-if="r.overdue" class="ml-1 text-[10.5px] text-accent">已超期</span>
+                                <span v-if="r.overdue" class="ml-1 text-[10.5px] text-danger">已超期</span>
                             </td>
                             <td class="px-4 py-2 text-ink-soft">{{ r.owner_name || "—" }}</td>
                             <td class="px-4 py-2 text-ink-soft">
@@ -193,7 +193,7 @@ onMounted(() => {
                     <div class="flex justify-between gap-3">
                         <dt class="shrink-0 text-ink-faint">等级</dt>
                         <dd class="text-right">
-                            <span class="border px-1.5 py-0.5 text-[10.5px]" :class="levelTone(detail.level)">{{ detail.level }}</span>
+                            <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="levelTone(detail.level)">{{ detail.level }}</span>
                         </dd>
                     </div>
                     <div class="flex justify-between gap-3">
@@ -204,7 +204,7 @@ onMounted(() => {
                         <dt class="shrink-0 text-ink-faint">状态</dt>
                         <dd class="text-right text-ink">
                             {{ detail.status }}
-                            <span v-if="detail.overdue" class="ml-1 text-[10.5px] text-accent">已超期</span>
+                            <span v-if="detail.overdue" class="ml-1 text-[10.5px] text-danger">已超期</span>
                         </dd>
                     </div>
                     <div class="flex justify-between gap-3">

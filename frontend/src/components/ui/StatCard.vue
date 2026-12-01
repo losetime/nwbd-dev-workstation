@@ -16,7 +16,7 @@ withDefaults(
         <p class="text-[10.5px] tracking-[0.08em] text-ink-faint uppercase">{{ label }}</p>
         <p
             class="mt-1 font-display text-[24px] leading-none"
-            :class="tone === 'accent' ? 'text-accent' : tone === 'warn' ? 'text-amber-700' : 'text-ink'"
+            :class="tone === 'accent' ? 'text-danger' : tone === 'warn' ? 'text-amber-700' : 'text-ink'"
         >
             {{ value }}
         </p>

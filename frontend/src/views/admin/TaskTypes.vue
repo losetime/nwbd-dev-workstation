@@ -243,14 +243,14 @@ onMounted(() => {
             </div>
         </header>
 
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">{{ error }}</p>
+        <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-4 py-2 text-[12px] text-danger">{{ error }}</p>
 
         <div class="mt-4 shell-card">
             <div v-if="loading" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <div v-else-if="!filtered.length" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">没有匹配的任务类型</div>
             <div v-else class="overflow-x-auto">
                 <table class="w-full min-w-[1040px] text-[12px]">
-                    <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                    <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                         <tr>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">编号</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">组别</th>
@@ -269,7 +269,7 @@ onMounted(() => {
                         <tr v-for="t in filtered" :key="t.code" class="bg-white hover:bg-paper">
                             <td class="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-ink-faint">{{ t.code }}</td>
                             <td class="whitespace-nowrap px-3 py-2">
-                                <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ t.group_name }}</span>
+                                <span class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ t.group_name }}</span>
                             </td>
                             <td class="max-w-[145px] truncate px-3 py-2 text-ink" :title="t.name">{{ t.name }}</td>
                             <td class="w-[122px] min-w-[122px] px-3 py-2 text-ink-soft">
@@ -286,7 +286,7 @@ onMounted(() => {
                                     <span
                                         v-for="s in t.skills"
                                         :key="s.name"
-                                        class="whitespace-nowrap border border-line bg-paper px-1.5 py-0.5 font-mono text-[10px] text-ink-soft"
+                                        class="rounded whitespace-nowrap border border-line bg-paper px-1.5 py-0.5 font-mono text-[10px] text-ink-soft"
                                     >{{ s.name }}</span>
                                     <span v-if="!t.skills.length" class="text-[11px] text-ink-faint">—</span>
                                 </div>
@@ -294,7 +294,7 @@ onMounted(() => {
                             <td class="whitespace-nowrap px-3 py-2">
                                 <span
                                     v-if="t.recommended_platform"
-                                    class="border border-line bg-paper px-1 py-0.5 font-mono text-[10px] text-ink-soft"
+                                    class="rounded border border-line bg-paper px-1 py-0.5 font-mono text-[10px] text-ink-soft"
                                 >{{ t.recommended_platform }}</span>
                                 <span v-else class="text-[11px] text-ink-faint">—</span>
                             </td>
@@ -304,7 +304,7 @@ onMounted(() => {
                             </td>
                             <td class="whitespace-nowrap px-3 py-2">
                                 <span
-                                    class="border px-1.5 py-0.5 text-[10.5px]"
+                                    class="rounded border px-1.5 py-0.5 text-[10.5px]"
                                     :class="t.enabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-line bg-paper text-ink-faint'"
                                 >
                                     {{ t.enabled ? "启用" : "停用" }}
@@ -316,7 +316,7 @@ onMounted(() => {
                                 <button class="btn-ghost !px-1.5 !py-0.5 text-[11px]" type="button" @click="toggle(t)">
                                     {{ t.enabled ? "停用" : "启用" }}
                                 </button>
-                                <button class="btn-ghost !px-1.5 !py-0.5 text-[11px] !text-accent" type="button" @click="askDelete(t)">删除</button>
+                                <button class="btn-ghost !px-1.5 !py-0.5 text-[11px] !text-danger" type="button" @click="askDelete(t)">删除</button>
                             </td>
                         </tr>
                     </tbody>
@@ -334,7 +334,7 @@ onMounted(() => {
                     </select>
                 </label>
                 <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">类型名称 <b class="text-accent">*</b></span>
+                    <span class="label !mb-0">类型名称 <b class="text-danger">*</b></span>
                     <input v-model="form.name" class="field" placeholder="如 需求规格说明书文档" />
                 </label>
                 <label class="flex flex-col gap-1 sm:col-span-2">
@@ -342,7 +342,7 @@ onMounted(() => {
                     <textarea v-model="form.description" class="field h-16 resize-none" placeholder="这类任务要做什么" />
                 </label>
                 <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">归档阶段 <b class="text-accent">*</b></span>
+                    <span class="label !mb-0">归档阶段 <b class="text-danger">*</b></span>
                     <select v-model="form.archive_stage" class="field">
                         <option v-for="s in STAGES" :key="s" :value="s">{{ s }}</option>
                     </select>
@@ -355,7 +355,7 @@ onMounted(() => {
                     </select>
                 </label>
                 <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">归档目录 <b class="text-accent">*</b></span>
+                    <span class="label !mb-0">归档目录 <b class="text-danger">*</b></span>
                     <input
                         v-model="form.archive_folder"
                         class="field"
@@ -402,7 +402,7 @@ onMounted(() => {
             <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
                 编号自动生成且不可修改；已下发任务的类型名称、归档目录与推荐平台/模型不受后续修改影响。
             </p>
-            <p v-if="formError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ formError }}</p>
+            <p v-if="formError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ formError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="formOpen = false">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="submit">{{ saving ? "保存中…" : "保存" }}</button>

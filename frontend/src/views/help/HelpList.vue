@@ -183,7 +183,7 @@ function fmtTime(value?: string | null): string {
 }
 
 function severityTone(level: string): string {
-    if (level === "高") return "border-accent/40 bg-accent-soft text-accent";
+    if (level === "高") return "border-danger/40 bg-danger-soft text-danger";
     if (level === "中") return "border-amber-500/40 bg-amber-50 text-amber-700";
     return "border-line bg-paper text-ink-soft";
 }
@@ -221,7 +221,7 @@ onMounted(() => {
                 @click="switchScope('todo')"
             >
                 待我处理
-                <span v-if="scope === 'todo' && stats.pending" class="ml-1 text-[10.5px] text-accent">{{ stats.pending }}</span>
+                <span v-if="scope === 'todo' && stats.pending" class="ml-1 text-[10.5px] text-danger">{{ stats.pending }}</span>
             </button>
             <button
                 v-if="hasMine"
@@ -251,7 +251,7 @@ onMounted(() => {
             </button>
         </div>
 
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">{{ error }}</p>
+        <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-4 py-2 text-[12px] text-danger">{{ error }}</p>
 
         <div class="mt-4 shell-card">
             <div v-if="loading" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">正在加载…</div>
@@ -260,7 +260,7 @@ onMounted(() => {
             </div>
             <div v-else class="overflow-x-auto">
                 <table class="w-full text-[12px]">
-                    <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                    <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                         <tr>
                             <th class="px-4 py-2 font-medium">项目</th>
                             <th class="px-4 py-2 font-medium">标题</th>
@@ -281,7 +281,7 @@ onMounted(() => {
                             <td class="px-4 py-2 text-ink-soft">{{ it.project_name }}</td>
                             <td class="px-4 py-2 text-ink">{{ it.title }}</td>
                             <td class="px-4 py-2">
-                                <span class="border px-1.5 py-0.5 text-[10.5px]" :class="severityTone(it.severity)">{{ it.severity }}</span>
+                                <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="severityTone(it.severity)">{{ it.severity }}</span>
                             </td>
                             <td class="px-4 py-2" :class="it.status === '待处理' ? 'text-ink-soft' : 'text-ink-faint'">{{ it.status }}</td>
                             <td class="px-4 py-2 text-ink-soft">{{ it.reporter_name }}</td>
@@ -316,7 +316,7 @@ onMounted(() => {
                     <div class="flex justify-between gap-3">
                         <dt class="shrink-0 text-ink-faint">级别</dt>
                         <dd class="text-right">
-                            <span class="border px-1.5 py-0.5 text-[10.5px]" :class="severityTone(detail.severity)">{{ detail.severity }}</span>
+                            <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="severityTone(detail.severity)">{{ detail.severity }}</span>
                         </dd>
                     </div>
                     <div class="flex justify-between gap-3">
@@ -359,7 +359,7 @@ onMounted(() => {
         <Modal :open="modal === 'report'" title="上报困难" width="600px" @close="closeModal">
             <div class="grid gap-3 sm:grid-cols-2">
                 <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">项目 <b class="text-accent">*</b></span>
+                    <span class="label !mb-0">项目 <b class="text-danger">*</b></span>
                     <select v-model="reportForm.project_id" class="field" @change="onProjectChange">
                         <option value="">请选择（我参与中的项目）</option>
                         <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
@@ -373,7 +373,7 @@ onMounted(() => {
                     </select>
                 </label>
                 <label class="flex flex-col gap-1 sm:col-span-2">
-                    <span class="label !mb-0">标题 <b class="text-accent">*</b></span>
+                    <span class="label !mb-0">标题 <b class="text-danger">*</b></span>
                     <input v-model="reportForm.title" class="field" placeholder="如 第三方接口联调卡住，缺少对方测试环境" />
                 </label>
                 <label class="flex flex-col gap-1">
@@ -389,7 +389,7 @@ onMounted(() => {
                     <textarea v-model="reportForm.description" class="field h-20 resize-none" placeholder="卡在哪、需要什么支持、已经试过什么" />
                 </label>
             </div>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="submitReport">{{ saving ? "提交中…" : "上报" }}</button>
@@ -400,10 +400,10 @@ onMounted(() => {
         <Modal :open="modal === 'archive'" title="归档困难" width="560px" @close="closeModal">
             <p class="text-[11px] text-ink-faint">{{ target?.code }} · {{ target?.title }}</p>
             <label class="mt-3 flex flex-col gap-1">
-                <span class="label !mb-0">处理说明 <b class="text-accent">*</b></span>
+                <span class="label !mb-0">处理说明 <b class="text-danger">*</b></span>
                 <textarea v-model="archiveForm.handling" class="field h-24 resize-none" placeholder="怎么解决的 / 为什么不构成风险" />
             </label>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="submitArchive">{{ saving ? "处理中…" : "归档" }}</button>

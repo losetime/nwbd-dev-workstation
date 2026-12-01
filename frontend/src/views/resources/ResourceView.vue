@@ -63,11 +63,11 @@ function completionClass(value: number | null): string {
     if (value === null) return "text-ink-faint";
     if (value >= 80) return "text-emerald-700";
     if (value >= 50) return "text-amber-700";
-    return "text-accent";
+    return "text-danger";
 }
 
 function saturationClass(value: number): string {
-    if (value > 100) return "text-accent";
+    if (value > 100) return "text-danger";
     if (value < 50) return "text-ink-faint";
     return "text-ink";
 }
@@ -138,7 +138,7 @@ onMounted(() => {
             <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="load">刷新</button>
         </header>
 
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">{{ error }}</p>
+        <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-4 py-2 text-[12px] text-danger">{{ error }}</p>
 
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="shell-card px-4 py-3">
@@ -155,7 +155,7 @@ onMounted(() => {
             </div>
             <div class="shell-card px-4 py-3">
                 <p class="text-[11px] text-ink-faint">逾期任务</p>
-                <p class="mt-1 font-display text-[26px] leading-none" :class="summary.overdue ? 'text-accent' : 'text-ink'">
+                <p class="mt-1 font-display text-[26px] leading-none" :class="summary.overdue ? 'text-danger' : 'text-ink'">
                     {{ summary.overdue }}
                 </p>
             </div>
@@ -174,7 +174,7 @@ onMounted(() => {
             </div>
             <div class="shell-card px-4 py-3">
                 <p class="text-[11px] text-ink-faint">超载人员（&gt;100%）</p>
-                <p class="mt-1 font-display text-[26px] leading-none" :class="summary.overload ? 'text-accent' : 'text-ink'">
+                <p class="mt-1 font-display text-[26px] leading-none" :class="summary.overload ? 'text-danger' : 'text-ink'">
                     {{ summary.overload }}
                 </p>
             </div>
@@ -203,7 +203,7 @@ onMounted(() => {
             <div v-else-if="!filtered.length" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">没有匹配的人员</div>
             <div v-else class="overflow-x-auto">
                 <table class="w-full min-w-[1120px] text-[12px]">
-                    <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                    <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                         <tr>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">姓名</th>
                             <th class="whitespace-nowrap px-4 py-2 font-medium">岗位 / 头衔</th>
@@ -222,13 +222,13 @@ onMounted(() => {
                             <td class="whitespace-nowrap px-4 py-2 text-ink-soft">{{ p.job_type }}<template v-if="p.title"> · {{ p.title }}</template></td>
                             <td class="whitespace-nowrap px-4 py-2">
                                 <span
-                                    class="inline-block min-w-[26px] border px-1.5 py-0.5 text-center text-[11px]"
+                                    class="rounded inline-block min-w-[26px] border px-1.5 py-0.5 text-center text-[11px]"
                                     :class="p.project_open ? 'border-line bg-paper text-ink' : 'border-line bg-white text-ink-faint'"
                                 >{{ p.project_open }}</span>
                             </td>
                             <td class="whitespace-nowrap px-4 py-2">
                                 <span
-                                    class="inline-block min-w-[26px] border px-1.5 py-0.5 text-center text-[11px]"
+                                    class="rounded inline-block min-w-[26px] border px-1.5 py-0.5 text-center text-[11px]"
                                     :class="p.daily_open ? 'border-line bg-paper text-ink' : 'border-line bg-white text-ink-faint'"
                                 >{{ p.daily_open }}</span>
                             </td>
@@ -257,7 +257,7 @@ onMounted(() => {
         </div>
 
         <Modal :open="modal === 'tasks'" :title="`${current?.name || ''} · 在办任务`" width="960px" @close="modal = ''">
-            <p v-if="modalError" class="mb-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mb-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <div v-if="tasksLoading" class="py-10 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <div v-else-if="!tasks.length" class="py-10 text-center text-[12.5px] text-ink-faint">当前没有在办任务</div>
             <div v-else class="overflow-x-auto">
@@ -289,7 +289,7 @@ onMounted(() => {
                                 <span class="text-ink-soft">{{ t.status }}</span>
                                 <span
                                     v-if="t.overdue"
-                                    class="ml-1 border border-accent/40 bg-accent-soft px-1 py-0.5 text-[10px] text-accent"
+                                    class="rounded ml-1 border border-danger/40 bg-danger-soft px-1 py-0.5 text-[10px] text-danger"
                                 >逾期</span>
                             </td>
                             <td class="whitespace-nowrap px-2 py-2 text-ink-faint">{{ fmtDay(t.plan_start) }} ~ {{ fmtDay(t.plan_due) }}</td>
@@ -300,7 +300,7 @@ onMounted(() => {
         </Modal>
 
         <Modal :open="modal === 'calendar'" :title="`${current?.name || ''} · 资源日历`" width="1040px" @close="modal = ''">
-            <p v-if="modalError" class="mb-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mb-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <div v-if="tasksLoading" class="py-10 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <ResourceCalendar v-else :tasks="tasks" @select-task="openTask" />
         </Modal>
@@ -358,7 +358,7 @@ onMounted(() => {
         </Modal>
 
         <button
-            class="fixed bottom-6 right-6 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white font-display text-[18px] text-ink-soft shadow-[0_8px_24px_rgba(18,19,22,0.14)] transition hover:border-ink/30 hover:text-ink"
+            class="fixed bottom-6 right-6 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-[18px] text-ink-soft shadow-[0_8px_24px_rgba(18,49,78,0.16)] transition hover:border-accent/40 hover:text-accent"
             type="button"
             title="统计口径说明"
             aria-label="统计口径说明"

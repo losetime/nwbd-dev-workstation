@@ -169,7 +169,7 @@ function decisionDrafts(d: DecisionItem): DecisionDraft[] {
 function decisionRiskTone(level: string): string {
     if (level === "L1") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     if (level === "L2") return "border-amber-500/40 bg-amber-50 text-amber-700";
-    return "border-accent/40 bg-accent-soft text-accent";
+    return "border-danger/40 bg-danger-soft text-danger";
 }
 
 /** 当前用户能否确认这条提议（L3 只有部门经理）。 */
@@ -630,7 +630,7 @@ function openChangeDetail(c: ChangeRecord): void {
 }
 
 function riskLevelTone(level: string): string {
-    if (level === "高") return "border-accent/40 bg-accent-soft text-accent";
+    if (level === "高") return "border-danger/40 bg-danger-soft text-danger";
     if (level === "中") return "border-amber-500/40 bg-amber-50 text-amber-700";
     return "border-line bg-paper text-ink-soft";
 }
@@ -670,7 +670,7 @@ function gateFor(stage: string): GateInfo | undefined {
 /** 门禁状态配色。 */
 function gateTone(status?: string): string {
     if (status === "通过") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
-    if (status === "驳回") return "border-accent/40 bg-accent-soft text-accent";
+    if (status === "驳回") return "border-danger/40 bg-danger-soft text-danger";
     return "border-line bg-paper text-ink-faint";
 }
 
@@ -700,10 +700,10 @@ onMounted(load);
     <section class="mx-auto max-w-[1180px]">
         <button class="btn-ghost -ml-2 text-[12px]" type="button" @click="router.back()">← 返回</button>
 
-        <p v-if="error" class="mt-4 border border-accent/30 bg-accent-soft/60 px-4 py-3 text-[12.5px] text-accent">
+        <p v-if="error" class="rounded-md mt-4 border border-danger/30 bg-danger-soft/60 px-4 py-3 text-[12.5px] text-danger">
             {{ error }}
         </p>
-        <div v-else-if="loading" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+        <div v-else-if="loading" class="rounded-lg mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
             正在加载…
         </div>
 
@@ -714,21 +714,21 @@ onMounted(load);
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2">
                             <h2 class="font-display text-[24px] leading-tight tracking-tight text-ink">{{ project.name }}</h2>
-                            <span class="border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft">
+                            <span class="rounded border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft">
                                 {{ TYPE_SHORT[project.type] || project.type }}
                             </span>
-                            <span class="border border-line bg-white px-2 py-0.5 text-[10.5px] text-ink-faint">
+                            <span class="rounded border border-line bg-white px-2 py-0.5 text-[10.5px] text-ink-faint">
                                 {{ project.source || "平台自建" }}
                             </span>
-                            <span v-if="project.risk_flag" class="border px-2 py-0.5 text-[10.5px]" :class="riskTone(project.risk_flag)">
+                            <span v-if="project.risk_flag" class="rounded border px-2 py-0.5 text-[10.5px]" :class="riskTone(project.risk_flag)">
                                 {{ project.risk_flag }}
                             </span>
-                            <span class="border px-2 py-0.5 text-[10.5px]" :class="statusTone(project.status)">
+                            <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="statusTone(project.status)">
                                 {{ project.status }}
                             </span>
                             <span
                                 v-if="project.contract_status"
-                                class="border border-accent/40 bg-accent-soft px-2 py-0.5 text-[10.5px] text-accent"
+                                class="rounded border border-danger/40 bg-danger-soft px-2 py-0.5 text-[10.5px] text-danger"
                             >
                                 合同{{ project.contract_status }}
                             </span>
@@ -761,14 +761,14 @@ onMounted(load);
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openMembers">+ 增加成员</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openManagers">更换项目经理</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRisk">标记风险</button>
-                    <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px] !text-accent" type="button" @click="deleteOpen = true">
+                    <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px] !text-danger" type="button" @click="deleteOpen = true">
                         删除项目
                     </button>
                 </div>
             </header>
 
             <!-- 阶段推进待确认（L2 项目经理 / L3 部门经理） -->
-            <section v-if="detail.pending_decisions.length" class="mt-4 shell-card border-amber-500/30">
+            <section v-if="detail.pending_decisions.length" class="rounded-md mt-4 shell-card border-amber-500/30">
                 <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
                     <h3 class="font-display text-[15px] text-ink">阶段推进待确认</h3>
                     <span class="text-[10.5px] text-ink-faint">{{ detail.pending_decisions.length }} 项</span>
@@ -777,7 +777,7 @@ onMounted(load);
                     <li v-for="d in detail.pending_decisions" :key="d.id" class="px-5 py-4">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="text-[13px] text-ink">{{ d.title }}</span>
-                            <span class="border px-1.5 py-0.5 text-[10.5px]" :class="decisionRiskTone(d.risk_level)">
+                            <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="decisionRiskTone(d.risk_level)">
                                 {{ d.risk_level }}
                             </span>
                             <span class="ml-auto text-[10.5px] text-ink-faint">{{ d.agent_name }}</span>
@@ -845,22 +845,22 @@ onMounted(load);
                             <tr
                                 v-for="m in detail.milestones"
                                 :key="m.id"
-                                :class="[{ 'bg-accent-soft/25': m.plan_overdue || m.contract_overdue }, canManage ? 'cursor-pointer hover:bg-paper' : '']"
+                                :class="[{ 'bg-danger-soft/40': m.plan_overdue || m.contract_overdue }, canManage ? 'cursor-pointer hover:bg-paper' : '']"
                                 @click="openMilestone(m)"
                             >
                                 <td class="px-4 py-2 text-ink">{{ m.stage }}</td>
                                 <td class="px-4 py-2 text-ink-soft">{{ m.name }}</td>
-                                <td class="px-4 py-2" :class="m.plan_overdue ? 'text-accent' : 'text-ink-soft'">
+                                <td class="px-4 py-2" :class="m.plan_overdue ? 'text-danger' : 'text-ink-soft'">
                                     {{ fmtDate(m.plan_due) || "—" }}
                                 </td>
-                                <td class="px-4 py-2" :class="m.contract_overdue ? 'text-accent' : 'text-ink-soft'">
+                                <td class="px-4 py-2" :class="m.contract_overdue ? 'text-danger' : 'text-ink-soft'">
                                     {{ fmtDate(m.contract_due) || "—" }}
                                 </td>
                                 <td class="px-4 py-2 text-ink-soft">{{ fmtDate(m.actual_done) || "—" }}</td>
                                 <td class="px-4 py-2 text-ink-soft">{{ m.status }}</td>
                                 <td class="px-4 py-2">
                                     <span
-                                        class="border px-1.5 py-0.5 text-[10.5px]"
+                                        class="rounded border px-1.5 py-0.5 text-[10.5px]"
                                         :class="gateTone(gateFor(m.stage)?.status)"
                                         :title="gateSummary(gateFor(m.stage))"
                                     >
@@ -890,7 +890,7 @@ onMounted(load);
                         </div>
                         <div class="flex justify-between px-5 py-2.5">
                             <dt class="text-ink-faint">已发生成本</dt>
-                            <dd :class="budgetAlert.startsWith('超支') ? 'text-accent' : 'text-ink'">
+                            <dd :class="budgetAlert.startsWith('超支') ? 'text-danger' : 'text-ink'">
                                 {{ fmtWan(project.cost_actual) }}
                                 <span class="ml-2 text-[11px] text-ink-faint">{{ budgetAlert }}</span>
                             </dd>
@@ -908,7 +908,7 @@ onMounted(load);
                 <div class="shell-card">
                     <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
                         <h3 class="font-display text-[15px] text-ink">附件</h3>
-                        <span class="border px-2 py-0.5 text-[10.5px]" :class="planTone(detail.plan.status)">
+                        <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="planTone(detail.plan.status)">
                             {{ detail.plan.status }}
                         </span>
                     </header>
@@ -964,7 +964,7 @@ onMounted(load);
                             <tr
                                 v-for="t in detail.tasks"
                                 :key="t.id"
-                                :class="[{ 'bg-accent-soft/25': t.overdue }, canManage ? 'cursor-pointer hover:bg-paper' : '']"
+                                :class="[{ 'bg-danger-soft/40': t.overdue }, canManage ? 'cursor-pointer hover:bg-paper' : '']"
                                 @click="canManage && openTaskDetail(t.id)"
                             >
                                 <td class="px-4 py-2 text-ink">{{ t.name }}</td>
@@ -973,7 +973,7 @@ onMounted(load);
                                 <td class="px-4 py-2 text-ink-soft">
                                     {{ fmtDate(t.plan_start) || "—" }} ~ {{ fmtDate(t.plan_due) || "—" }}
                                 </td>
-                                <td class="px-4 py-2" :class="t.overdue ? 'text-accent' : 'text-ink-soft'">{{ t.status }}</td>
+                                <td class="px-4 py-2" :class="t.overdue ? 'text-danger' : 'text-ink-soft'">{{ t.status }}</td>
                                 <td class="px-4 py-2 text-ink-soft">
                                     {{ t.subtask_total ? `${t.subtask_done}/${t.subtask_total}` : "—" }}
                                 </td>
@@ -1024,7 +1024,7 @@ onMounted(load);
                         <h3 class="font-display text-[15px] text-ink">⑤ 风险管理</h3>
                         <p class="text-[11px] text-ink-faint">
                             未解决 {{ riskSummary.open }} 项 · 共 {{ riskSummary.total }} 项
-                            <template v-if="riskSummary.high"> · <span class="text-accent">高等级 {{ riskSummary.high }} 项</span></template>
+                            <template v-if="riskSummary.high"> · <span class="text-danger">高等级 {{ riskSummary.high }} 项</span></template>
                         </p>
                     </div>
                     <button v-if="canManage" class="btn-quiet !py-1 text-[11.5px]" type="button" @click="openRiskCreate">
@@ -1043,10 +1043,10 @@ onMounted(load);
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="font-mono text-[10.5px] text-ink-faint">{{ r.code }}</span>
                             <span class="text-ink">{{ r.title }}</span>
-                            <span class="border px-1.5 py-0.5 text-[10.5px]" :class="riskLevelTone(r.level)">{{ r.level }}</span>
-                            <span class="border border-line bg-white px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ r.type }}</span>
+                            <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="riskLevelTone(r.level)">{{ r.level }}</span>
+                            <span class="rounded border border-line bg-white px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ r.type }}</span>
                             <span class="text-[11px]" :class="r.status === '已解决' ? 'text-ink-faint' : 'text-ink-soft'">{{ r.status }}</span>
-                            <span v-if="riskOverdue(r)" class="text-[10.5px] text-accent">已超期</span>
+                            <span v-if="riskOverdue(r)" class="text-[10.5px] text-danger">已超期</span>
                             <span v-if="r.owner_name" class="ml-auto text-[11px] text-ink-faint">
                                 责任人 {{ r.owner_name }}
                                 <template v-if="r.target_date"> · 目标 {{ fmtDate(r.target_date) }}</template>
@@ -1080,15 +1080,15 @@ onMounted(load);
                     >
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="font-mono text-[10.5px] text-ink-faint">{{ c.code }}</span>
-                            <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ c.type }}</span>
+                            <span class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ c.type }}</span>
                             <span class="text-ink">{{ c.content }}</span>
                             <span
-                                class="border px-1.5 py-0.5 text-[10.5px]"
-                                :class="
+                                class="rounded border px-1.5 py-0.5 text-[10.5px]"
+                                :class=" 
                                     c.approval_status === '已通过'
                                         ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700'
                                         : c.approval_status === '已否决'
-                                          ? 'border-accent/40 bg-accent-soft text-accent'
+                                          ? 'border-danger/40 bg-danger-soft text-danger'
                                           : c.approval_status === '已撤销'
                                             ? 'border-line bg-paper text-ink-faint'
                                             : 'border-amber-500/40 bg-amber-50 text-amber-700'
@@ -1154,7 +1154,7 @@ onMounted(load);
             <p class="mt-3 text-[10.5px] leading-relaxed text-ink-faint">
                 项目编号、名称、类型不可改（涉及历史关联）。留空的项目不会改动已有值。
             </p>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="saveInfo">{{ saving ? "保存中…" : "保存" }}</button>
@@ -1167,7 +1167,7 @@ onMounted(load);
                     v-for="s in PROJECT_STATUSES"
                     :key="s"
                     class="border px-3 py-2 text-[12.5px] transition"
-                    :class="statusValue === s ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-soft hover:border-ink/30'"
+                    :class="statusValue === s ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
                     type="button"
                     @click="statusValue = s"
                 >
@@ -1177,7 +1177,7 @@ onMounted(load);
             <p class="mt-3 text-[10.5px] leading-relaxed text-ink-faint">
                 状态由人工调整，任何阶段都可改；完成任务或改计划不会自动改状态。
             </p>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="run(() => updateProjectStatus(projectId, statusValue), '状态已更新')">
@@ -1192,7 +1192,7 @@ onMounted(load);
                     v-for="f in RISK_FLAGS"
                     :key="f"
                     class="border px-3 py-2 text-[12.5px] transition"
-                    :class="riskValue === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-soft hover:border-ink/30'"
+                    :class="riskValue === f ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
                     type="button"
                     @click="riskValue = f"
                 >
@@ -1200,7 +1200,7 @@ onMounted(load);
                 </button>
                 <button
                     class="border px-3 py-2 text-[12.5px] transition"
-                    :class="riskValue === '' ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-soft hover:border-ink/30'"
+                    :class="riskValue === '' ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
                     type="button"
                     @click="riskValue = ''"
                 >
@@ -1210,7 +1210,7 @@ onMounted(load);
             <p class="mt-3 text-[10.5px] leading-relaxed text-ink-faint">
                 风险标识由部门经理人工判定，独立于风险清单，驾驶舱按它统计。
             </p>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="run(() => updateRiskFlag(projectId, riskValue), '风险标识已更新')">
@@ -1228,14 +1228,14 @@ onMounted(load);
                     v-for="m in managerOptions"
                     :key="m.id"
                     class="border px-2.5 py-1 text-[12px] transition"
-                    :class="managerIds.includes(m.id) ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-soft hover:border-ink/30'"
+                    :class="managerIds.includes(m.id) ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
                     type="button"
                     @click="toggleManager(m.id)"
                 >
                     {{ m.name }}<span class="ml-1 text-[10px] opacity-60">{{ m.job_type }}</span>
                 </button>
             </div>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="run(() => replaceManagers(projectId, managerIds), '项目经理已更新')">
@@ -1271,7 +1271,7 @@ onMounted(load);
                     </tr>
                 </tbody>
             </table>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="savePlan">{{ saving ? "保存中…" : "保存计划" }}</button>
@@ -1283,11 +1283,11 @@ onMounted(load);
                 任务类型默认 agent 执行；改成人工后，该类型新建的任务默认交给负责人。只影响新建任务，已有任务可在任务详情单独切换。
             </p>
             <p v-if="execLoading" class="mt-4 text-[12px] text-ink-faint">正在读取…</p>
-            <p v-else-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-else-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <div v-else class="mt-3 max-h-[420px] space-y-3 overflow-y-auto pr-1">
                 <section v-for="group in execGroups" :key="group.name">
                     <h4 class="text-[10.5px] tracking-[0.08em] text-ink-faint uppercase">{{ group.name }}</h4>
-                    <ul class="mt-1 divide-y divide-line border border-line bg-white">
+                    <ul class="rounded-lg mt-1 divide-y divide-line border border-line bg-white">
                         <li v-for="item in group.items" :key="item.code" class="flex items-center gap-3 px-3 py-2">
                             <div class="min-w-0 flex-1">
                                 <p class="text-[12.5px] text-ink">
@@ -1358,7 +1358,7 @@ onMounted(load);
             <p class="mt-3 text-[10.5px] leading-relaxed text-ink-faint">
                 把状态改成「进行中」后，项目当前阶段会自动推进到该阶段。
             </p>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="saveMilestone">{{ saving ? "保存中…" : "保存" }}</button>
@@ -1380,7 +1380,7 @@ onMounted(load);
                 owner-required
             />
             <p v-if="contractLoading" class="mt-2 text-[10.5px] text-ink-faint">正在读取钉钉合同签订单…</p>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="saveTask">{{ saving ? "下发中…" : "下发任务" }}</button>
@@ -1400,7 +1400,7 @@ onMounted(load);
                     v-for="c in candidates"
                     :key="c.id"
                     class="flex items-center justify-between border px-2.5 py-1.5 text-left text-[12px]"
-                    :class="memberIds.includes(c.id) ? 'border-ink bg-paper text-ink' : 'border-line bg-white text-ink-soft hover:border-ink/30'"
+                    :class="memberIds.includes(c.id) ? 'border-ink bg-paper text-ink' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
                     type="button"
                     @click="toggleMember(c.id)"
                 >
@@ -1409,7 +1409,7 @@ onMounted(load);
                 </button>
             </div>
             <p v-if="!candidates.length" class="mt-2 text-[11.5px] text-ink-faint">没有可加入的人（都已在项目里）</p>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="saveMembers">{{ saving ? "保存中…" : "加入项目" }}</button>
@@ -1421,7 +1421,7 @@ onMounted(load);
             <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
                 风险只做登记与跟踪，不删除；解决后保留记录。已解决的风险只有部门经理可以重开。
             </p>
-            <p v-if="modalError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ modalError }}</p>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="saveRisk">

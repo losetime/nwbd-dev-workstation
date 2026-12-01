@@ -221,18 +221,22 @@ async function onSwitchRole(event: Event): Promise<void> {
 
 <template>
     <div class="min-h-screen bg-paper">
-        <aside class="fixed inset-y-0 left-0 z-30 hidden w-[224px] flex-col border-r border-line bg-white lg:flex">
-            <RouterLink to="/" class="flex h-16 items-center gap-2.5 border-b border-line px-5">
-                <span class="flex h-8 w-8 items-center justify-center bg-ink font-display text-[15px] text-white">
+        <aside
+            class="fixed inset-y-0 left-0 z-30 hidden w-[224px] flex-col bg-gradient-to-b from-[#12314e] to-[#0e2740] lg:flex"
+        >
+            <RouterLink to="/" class="flex h-16 items-center gap-2.5 border-b border-white/10 px-5">
+                <span
+                    class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#2e7cd6] to-[#5aa3ee] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(46,124,214,0.4)]"
+                >
                     N
                 </span>
-                <span class="font-display text-[14px] leading-tight tracking-tight text-ink">
-                    诺维研发<br />项目管理
+                <span class="text-[14px] leading-tight font-medium tracking-tight text-white">
+                    诺维研发<br /><span class="text-[12.5px] font-normal text-[#bfd9f3]">项目管理</span>
                 </span>
             </RouterLink>
 
-            <nav class="flex-1 py-4">
-                <p class="px-5 pb-2 text-[10.5px] tracking-[0.14em] text-ink-faint uppercase">Workspace</p>
+            <nav class="flex-1 px-3 py-4">
+                <p class="px-2 pb-2 text-[10px] tracking-[0.14em] text-[#7a93ad] uppercase">Workspace</p>
                 <RouterLink
                     v-for="item in navItems"
                     :key="item.key"
@@ -243,7 +247,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                     <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
                     <span
                         v-if="item.to === '/todos' && todoCount > 0"
-                        class="ml-auto border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-[10px] leading-none text-accent"
+                        class="ml-auto rounded-full bg-danger px-1.5 py-0.5 text-[10px] leading-none font-semibold text-white"
                     >
                         {{ todoCount > 99 ? "99+" : todoCount }}
                     </span>
@@ -251,21 +255,26 @@ async function onSwitchRole(event: Event): Promise<void> {
 
             </nav>
 
-            <div class="border-t border-line px-5 py-3 text-[10.5px] text-ink-faint">
-                nwbd-dev-workstation · local
+            <div class="border-t border-white/10 px-5 py-3 text-[10.5px] leading-relaxed text-[#8fa8c2]">
+                <div>
+                    <span class="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-[#3ec98a] align-middle"></span>
+                    nwbd-dev-workstation · local
+                </div>
             </div>
         </aside>
 
         <div class="lg:pl-[224px]">
-            <header class="sticky top-0 z-20 border-b border-line bg-paper/85 backdrop-blur-xl">
-                <div class="flex h-[64px] items-center gap-3 px-5 lg:px-8">
+            <header class="sticky top-0 z-20 border-b border-line bg-white">
+                <div class="flex h-[64px] items-center gap-3 px-5 lg:px-6">
                     <RouterLink to="/" class="flex shrink-0 items-center gap-2 lg:hidden">
-                        <span class="flex h-7 w-7 items-center justify-center bg-ink font-display text-[13px] text-white">
+                        <span
+                            class="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#2e7cd6] to-[#5aa3ee] text-[13px] font-semibold text-white"
+                        >
                             N
                         </span>
                     </RouterLink>
 
-                    <h1 class="min-w-0 truncate font-display text-[16px] tracking-tight text-ink">{{ pageTitle }}</h1>
+                    <h1 class="min-w-0 truncate text-[15px] font-semibold tracking-tight text-ink">{{ pageTitle }}</h1>
 
                     <div class="relative ml-auto shrink-0">
                         <select
@@ -284,7 +293,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                     <div class="relative shrink-0">
                         <button
                             v-if="auth.user.value"
-                            class="relative flex h-9 w-9 items-center justify-center border border-line bg-white/70 text-ink-soft transition hover:border-ink/25 hover:text-ink"
+                            class="relative flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-ink-soft transition hover:border-accent/40 hover:text-accent"
                             type="button"
                             title="通知"
                             @click="toggleNotifications"
@@ -303,7 +312,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                             </svg>
                             <span
                                 v-if="unreadCount > 0"
-                                class="absolute -right-1.5 -top-1.5 min-w-[16px] rounded-full bg-accent px-1 text-center text-[10px] leading-4 text-white"
+                                class="absolute -right-1.5 -top-1.5 min-w-[16px] rounded-full bg-danger px-1 text-center text-[10px] leading-4 text-white"
                             >
                                 {{ unreadCount > 9 ? "9+" : unreadCount }}
                             </span>
@@ -311,7 +320,7 @@ async function onSwitchRole(event: Event): Promise<void> {
 
                         <div
                             v-if="notifyOpen"
-                            class="absolute right-0 top-11 z-30 w-[320px] max-w-[calc(100vw-32px)] border border-line bg-white shadow-[0_12px_32px_rgba(18,19,22,0.12)]"
+                            class="absolute right-0 top-11 z-30 w-[320px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-white shadow-[0_12px_32px_rgba(18,49,78,0.14)]"
                         >
                             <header class="flex items-center justify-between border-b border-line px-3 py-2">
                                 <span class="text-[12px] text-ink">通知</span>
@@ -331,7 +340,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                                         @click="openNotification(item)"
                                     >
                                         <div class="flex items-center gap-2">
-                                            <span class="shrink-0 border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint">
+                                            <span class="shrink-0 rounded border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint">
                                                 {{ KIND_LABEL[item.kind] || item.kind }}
                                             </span>
                                             <span
@@ -340,7 +349,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                                             >
                                                 {{ item.title }}
                                             </span>
-                                            <span v-if="!item.read_at" class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span>
+                                            <span v-if="!item.read_at" class="h-1.5 w-1.5 shrink-0 rounded-full bg-danger"></span>
                                         </div>
                                         <p v-if="item.body" class="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-ink-faint">
                                             {{ item.body }}
@@ -359,18 +368,20 @@ async function onSwitchRole(event: Event): Promise<void> {
                         <RouterLink
                             v-if="!auth.user.value"
                             to="/login"
-                            class="flex items-center gap-1.5 border border-line bg-white/70 px-3 py-1.5 text-[12px] text-ink-soft transition hover:border-ink/25 hover:text-ink"
+                            class="flex items-center gap-1.5 rounded-md border border-line bg-white px-3 py-1.5 text-[12px] text-ink-soft transition hover:border-accent/40 hover:text-accent"
                         >
                             登录
                         </RouterLink>
 
                         <template v-else>
                             <button
-                                class="flex items-center gap-2 border border-line bg-white/70 py-1 pl-1 pr-2 transition hover:border-ink/25 sm:pr-3"
+                                class="flex items-center gap-2 rounded-lg border border-line bg-white py-1 pl-1 pr-2 transition hover:border-accent/40 sm:pr-3"
                                 type="button"
                                 @click="toggleMenu"
                             >
-                                <span class="flex h-7 w-7 items-center justify-center bg-ink text-[11px] font-medium text-white">
+                                <span
+                                    class="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#3b7dc4] to-[#5aa3ee] text-[11px] font-semibold text-white"
+                                >
                                     {{ initials }}
                                 </span>
                                 <span class="hidden text-left text-[12px] leading-tight text-ink-soft sm:block">
@@ -381,20 +392,20 @@ async function onSwitchRole(event: Event): Promise<void> {
 
                             <div
                                 v-if="menuOpen"
-                                class="absolute right-0 top-11 w-44 border border-line bg-white py-1 shadow-[0_12px_32px_rgba(18,19,22,0.10)]"
+                                class="absolute right-0 top-11 w-44 rounded-xl border border-line bg-white py-1 shadow-[0_12px_32px_rgba(18,49,78,0.14)]"
                             >
                                 <div class="px-3 py-2 text-[11px] text-ink-faint">
                                     {{ auth.user.value?.dept || "未同步部门" }}
                                 </div>
                                 <button class="menu-item" type="button" @click="goAccount">用户信息</button>
-                                <button class="menu-item text-accent" type="button" @click="logout">退出登录</button>
+                                <button class="menu-item text-danger" type="button" @click="logout">退出登录</button>
                             </div>
                         </template>
                     </div>
                 </div>
             </header>
 
-            <main class="px-5 py-7 lg:px-8 lg:py-9">
+            <main class="px-5 py-5 lg:px-6 lg:py-6">
                 <RouterView />
             </main>
         </div>

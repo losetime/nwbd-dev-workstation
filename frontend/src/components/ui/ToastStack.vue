@@ -6,13 +6,13 @@ const { items, dismiss } = useToast();
 
 function barTone(tone: ToastTone): string {
     if (tone === "success") return "border-l-emerald-600";
-    if (tone === "error") return "border-l-accent";
+    if (tone === "error") return "border-l-danger";
     return "border-l-ink/30";
 }
 
 function dotTone(tone: ToastTone): string {
     if (tone === "success") return "bg-emerald-600";
-    if (tone === "error") return "bg-accent";
+    if (tone === "error") return "bg-danger";
     return "bg-ink/40";
 }
 </script>
@@ -23,7 +23,7 @@ function dotTone(tone: ToastTone): string {
             <button
                 v-for="t in items"
                 :key="t.id"
-                class="pointer-events-auto flex w-full items-start gap-2.5 border border-l-2 border-line bg-white px-4 py-2.5 text-left text-[12.5px] leading-relaxed shadow-[0_10px_30px_rgba(18,19,22,0.10)]"
+                class="pointer-events-auto flex w-full items-start gap-2.5 rounded-lg border border-l-2 border-line bg-white px-4 py-2.5 text-left text-[12.5px] leading-relaxed shadow-[0_10px_30px_rgba(18,49,78,0.12)]"
                 :class="barTone(t.tone)"
                 type="button"
                 @click="dismiss(t.id)"

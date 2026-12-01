@@ -61,7 +61,7 @@ export function statusTone(status: string): string {
 export function riskTone(flag: string): string {
     switch (flag) {
         case "高风险":
-            return "border-accent/40 bg-accent-soft text-accent";
+            return "border-danger/40 bg-danger-soft text-danger";
         case "低风险":
             return "border-amber-500/40 bg-amber-50 text-amber-700";
         case "正常":

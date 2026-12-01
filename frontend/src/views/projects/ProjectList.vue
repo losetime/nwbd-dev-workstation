@@ -143,7 +143,7 @@ onMounted(load);
             <button v-if="isBoss" class="btn-solid" type="button" @click="openCreate">+ 新建项目</button>
         </header>
 
-        <div class="mt-5 flex flex-wrap items-end gap-3 border border-line bg-white px-4 py-3">
+        <div class="rounded-lg mt-5 flex flex-wrap items-end gap-3 border border-line bg-white px-4 py-3">
             <label class="flex flex-col gap-1">
                 <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">项目名称</span>
                 <input
@@ -184,15 +184,15 @@ onMounted(load);
             <button class="btn-quiet !py-1.5" type="button" @click="load">查询</button>
         </div>
 
-        <p v-if="error" class="mt-4 border border-accent/30 bg-accent-soft/60 px-4 py-3 text-[12.5px] text-accent">
+        <p v-if="error" class="rounded-md mt-4 border border-danger/30 bg-danger-soft/60 px-4 py-3 text-[12.5px] text-danger">
             {{ error }}
         </p>
 
-        <div v-if="loading" class="mt-6 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+        <div v-if="loading" class="rounded-lg mt-6 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
             正在加载…
         </div>
 
-        <div v-else-if="!projects.length" class="mt-6 border border-line bg-white px-5 py-16 text-center">
+        <div v-else-if="!projects.length" class="rounded-lg mt-6 border border-line bg-white px-5 py-16 text-center">
             <p class="font-display text-[16px] text-ink">还没有项目</p>
             <p class="mt-2 text-[12px] text-ink-faint">
                 {{ isBoss ? "点右上角「新建项目」开始。" : "还没有被加入任何项目。" }}
@@ -203,23 +203,23 @@ onMounted(load);
             <article
                 v-for="p in projects"
                 :key="p.id"
-                class="card-in shell-card cursor-pointer px-5 py-4 transition-shadow hover:shadow-[0_10px_30px_rgba(18,19,22,0.06)]"
+                class="card-in shell-card cursor-pointer px-5 py-4 transition-shadow hover:shadow-[0_10px_30px_rgba(18,49,78,0.08)]"
                 @click="openDetail(p.id)"
             >
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="font-display text-[17px] leading-snug text-ink">{{ p.name }}</h3>
-                            <span class="border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft">
+                            <span class="rounded border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft">
                                 {{ TYPE_SHORT[p.type] || p.type }}
                             </span>
-                            <span class="border border-line bg-white px-2 py-0.5 text-[10.5px] text-ink-faint">
+                            <span class="rounded border border-line bg-white px-2 py-0.5 text-[10.5px] text-ink-faint">
                                 {{ p.source || "平台自建" }}
                             </span>
-                            <span v-if="p.risk_flag" class="border px-2 py-0.5 text-[10.5px]" :class="riskTone(p.risk_flag)">
+                            <span v-if="p.risk_flag" class="rounded border px-2 py-0.5 text-[10.5px]" :class="riskTone(p.risk_flag)">
                                 {{ p.risk_flag }}
                             </span>
-                            <span class="border px-2 py-0.5 text-[10.5px]" :class="statusTone(p.status)">
+                            <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="statusTone(p.status)">
                                 {{ p.status }}
                             </span>
                         </div>
@@ -246,7 +246,7 @@ onMounted(load);
                     <div v-for="(s, i) in stagesOf(p)" :key="s" class="min-w-0 flex-1">
                         <div
                             class="h-[3px]"
-                            :class="i < stageIndex(p.type, p.current_stage) ? 'bg-ink' : i === stageIndex(p.type, p.current_stage) ? 'bg-accent' : 'bg-line'"
+                            :class="i < stageIndex(p.type, p.current_stage) ? 'bg-success' : i === stageIndex(p.type, p.current_stage) ? 'bg-accent' : 'bg-line'"
                         ></div>
                         <p
                             class="mt-1.5 truncate text-[10px]"
@@ -262,7 +262,7 @@ onMounted(load);
                     <span>在办任务 {{ p.task_total - p.task_done }}</span>
                     <span>已完成 {{ p.task_done }}</span>
                     <span>成员 {{ p.member_count }}</span>
-                    <span :class="p.open_risks > 0 ? 'text-accent' : ''">未关闭风险 {{ p.open_risks }}</span>
+                    <span :class="p.open_risks > 0 ? 'text-danger' : ''">未关闭风险 {{ p.open_risks }}</span>
                     <span class="ml-auto text-ink-faint">详情 →</span>
                 </div>
             </article>
@@ -271,15 +271,15 @@ onMounted(load);
         <Modal :open="showCreate" title="新建项目" width="620px" @close="showCreate = false">
             <div class="grid gap-3 sm:grid-cols-2">
                 <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">项目编号 <b class="text-accent">*</b></span>
+                    <span class="label !mb-0">项目编号 <b class="text-danger">*</b></span>
                     <input v-model="form.code" class="field" placeholder="如 XM-2026-001" />
                 </label>
                 <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">项目名称 <b class="text-accent">*</b></span>
+                    <span class="label !mb-0">项目名称 <b class="text-danger">*</b></span>
                     <input v-model="form.name" class="field" placeholder="合同名称 / 产品名称" />
                 </label>
                 <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">项目类型 <b class="text-accent">*</b></span>
+                    <span class="label !mb-0">项目类型 <b class="text-danger">*</b></span>
                     <select v-model="form.type" class="field">
                         <option v-for="t in PROJECT_TYPES" :key="t" :value="t">{{ t }}</option>
                     </select>
@@ -295,13 +295,13 @@ onMounted(load);
             </div>
 
             <div class="mt-4">
-                <p class="label">项目经理 <b class="text-accent">*</b>（可多选，职位含「项目经理」）</p>
+                <p class="label">项目经理 <b class="text-danger">*</b>（可多选，职位含「项目经理」）</p>
                 <div class="mt-1 flex flex-wrap gap-2">
                     <button
                         v-for="m in managers"
                         :key="m.id"
                         class="border px-2.5 py-1 text-[12px] transition"
-                        :class="form.manager_ids.includes(m.id) ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-soft hover:border-ink/30'"
+                        :class="form.manager_ids.includes(m.id) ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
                         type="button"
                         @click="toggleManager(m.id)"
                     >
@@ -316,7 +316,7 @@ onMounted(load);
             <p class="mt-3 text-[11px] leading-relaxed text-ink-faint">
                 保存后按项目类型自动生成阶段里程碑；计划、成员、预算后续在详情页补。
             </p>
-            <p v-if="createError" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">
+            <p v-if="createError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">
                 {{ createError }}
             </p>
 

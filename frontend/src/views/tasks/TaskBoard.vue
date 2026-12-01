@@ -82,7 +82,7 @@ onUnmounted(() => {
                 <h2 class="font-display text-[26px] leading-tight tracking-tight text-ink">我的任务</h2>
                 <p class="mt-1.5 text-[12.5px] text-ink-faint">
                     {{ scopeAll ? "全部任务" : "我负责的任务" }} · 共 {{ stats.total }} 项
-                    <span v-if="stats.overdue" class="text-accent"> · 逾期 {{ stats.overdue }}</span>
+                    <span v-if="stats.overdue" class="text-danger"> · 逾期 {{ stats.overdue }}</span>
                 </p>
             </div>
             <label v-if="isBoss" class="flex items-center gap-2 text-[12px] text-ink-soft">
@@ -100,13 +100,13 @@ onUnmounted(() => {
         </div>
 
         <!-- 筛选 -->
-        <div class="mt-4 flex flex-wrap items-center gap-3 border border-line bg-white px-4 py-3">
+        <div class="rounded-lg mt-4 flex flex-wrap items-center gap-3 border border-line bg-white px-4 py-3">
             <div class="flex flex-wrap gap-1">
                 <button
                     v-for="tab in tabs"
                     :key="tab.key"
                     class="border px-3 py-1.5 text-[12px] transition"
-                    :class="status === tab.key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-soft hover:border-ink/30'"
+                    :class="status === tab.key ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
                     type="button"
                     @click="status = tab.key; load()"
                 >
@@ -121,14 +121,14 @@ onUnmounted(() => {
             />
         </div>
 
-        <p v-if="error" class="mt-4 border border-accent/30 bg-accent-soft/60 px-4 py-3 text-[12.5px] text-accent">
+        <p v-if="error" class="rounded-md mt-4 border border-danger/30 bg-danger-soft/60 px-4 py-3 text-[12.5px] text-danger">
             {{ error }}
         </p>
 
-        <div v-if="loading" class="mt-6 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+        <div v-if="loading" class="rounded-lg mt-6 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
             正在加载…
         </div>
-        <div v-else-if="!items.length" class="mt-6 border border-line bg-white px-5 py-16 text-center">
+        <div v-else-if="!items.length" class="rounded-lg mt-6 border border-line bg-white px-5 py-16 text-center">
             <p class="font-display text-[16px] text-ink">没有任务</p>
             <p class="mt-2 text-[12px] text-ink-faint">
                 {{ status || keyword ? "换个筛选条件试试。" : "项目经理下发任务后会出现在这里。" }}
@@ -139,16 +139,16 @@ onUnmounted(() => {
             <article
                 v-for="t in items"
                 :key="t.id"
-                class="card-in shell-card cursor-pointer px-5 py-4 transition-shadow hover:shadow-[0_10px_30px_rgba(18,19,22,0.06)]"
+                class="card-in shell-card cursor-pointer px-5 py-4 transition-shadow hover:shadow-[0_10px_30px_rgba(18,49,78,0.08)]"
                 @click="open(t.id)"
             >
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="border px-2 py-0.5 text-[10.5px]" :class="taskTone(t.status)">{{ t.status }}</span>
-                    <span class="border px-2 py-0.5 text-[10.5px]" :class="priorityTone(t.priority)">{{ t.priority }}</span>
+                    <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="taskTone(t.status)">{{ t.status }}</span>
+                    <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="priorityTone(t.priority)">{{ t.priority }}</span>
                     <span class="text-[11px] text-ink-faint">{{ t.project_name }}</span>
                     <span v-if="t.stage" class="text-[11px] text-ink-faint">· {{ t.stage }}</span>
-                    <span v-if="t.overdue" class="ml-auto text-[11px] text-accent">已逾期</span>
-                    <span v-else-if="t.stalled" class="ml-auto border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">
+                    <span v-if="t.overdue" class="ml-auto text-[11px] text-danger">已逾期</span>
+                    <span v-else-if="t.stalled" class="rounded ml-auto border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">
                         可能已中断
                     </span>
                 </div>
@@ -159,12 +159,12 @@ onUnmounted(() => {
                 </p>
 
                 <div class="mt-2.5 flex flex-wrap gap-1.5">
-                    <span v-for="tag in t.tags.slice(0, 4)" :key="tag" class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">
+                    <span v-for="tag in t.tags.slice(0, 4)" :key="tag" class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">
                         #{{ tag }}
                     </span>
                     <span
                         v-if="t.result && t.status === '已完成'"
-                        class="border border-emerald-500/30 bg-emerald-50 px-1.5 py-0.5 text-[10.5px] text-emerald-700"
+                        class="rounded border border-emerald-500/30 bg-emerald-50 px-1.5 py-0.5 text-[10.5px] text-emerald-700"
                     >
                         已提交结果
                     </span>

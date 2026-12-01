@@ -97,7 +97,7 @@ async function submit(): Promise<void> {
 <template>
     <Modal :open="open" title="发起变更" width="640px" @close="emit('close')">
         <label v-if="!projectId && projectOptions" class="mb-3 flex flex-col gap-1">
-            <span class="label !mb-0">项目 <b class="text-accent">*</b></span>
+            <span class="label !mb-0">项目 <b class="text-danger">*</b></span>
             <select v-model="selectedId" class="field">
                 <option value="">请选择项目</option>
                 <option v-for="p in projectOptions" :key="p.id" :value="p.id">{{ p.name }}</option>
@@ -109,7 +109,7 @@ async function submit(): Promise<void> {
         <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
             提交后会在钉钉发起「05 项目变更申请」，审批通过后系统自动把「变更后预算 / 交付日期」写回项目。
         </p>
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ error }}</p>
+        <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ error }}</p>
         <template #footer>
             <button class="btn-quiet" type="button" @click="emit('close')">取消</button>
             <button class="btn-solid" type="button" :disabled="saving" @click="submit">{{ saving ? "提交中…" : "提交变更" }}</button>

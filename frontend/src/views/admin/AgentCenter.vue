@@ -473,7 +473,7 @@ function fmtRatio(value: number): string {
 }
 
 function ratioTone(ratio: number): string {
-    if (ratio > 1.3) return "text-accent";
+    if (ratio > 1.3) return "text-danger";
     if (ratio > 0 && ratio < 0.7) return "text-amber-700";
     return "text-ink";
 }
@@ -523,7 +523,7 @@ function statusTone(status: string): string {
         return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     }
     if (status === "停用" || status === "已拒绝" || status === "失败" || status === "错误") {
-        return "border-accent/40 bg-accent-soft text-accent";
+        return "border-danger/40 bg-danger-soft text-danger";
     }
     if (status === "提议" || status === "待执行" || status === "执行中") return "border-amber-500/40 bg-amber-50 text-amber-700";
     return "border-line bg-paper text-ink-faint";
@@ -532,7 +532,7 @@ function statusTone(status: string): string {
 function riskTone(level: string): string {
     if (level === "L1" || level === "L0") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     if (level === "L2") return "border-amber-500/40 bg-amber-50 text-amber-700";
-    return "border-accent/40 bg-accent-soft text-accent";
+    return "border-danger/40 bg-danger-soft text-danger";
 }
 
 function policyNumber(book: PlaybookItem, key: string): string {
@@ -575,11 +575,11 @@ onMounted(() => {
             </button>
         </div>
 
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">
+        <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-4 py-2 text-[12px] text-danger">
             {{ error }}
         </p>
 
-        <div v-if="loading" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+        <div v-if="loading" class="rounded-lg mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
             正在加载…
         </div>
 
@@ -588,7 +588,7 @@ onMounted(() => {
             <div v-if="tab === 'agents'" class="mt-4 shell-card">
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[860px] text-[12px]">
-                        <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                        <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                             <tr>
                                 <th class="px-4 py-2 font-medium">名称</th>
                                 <th class="px-4 py-2 font-medium">角色</th>
@@ -604,7 +604,7 @@ onMounted(() => {
                                 <td class="px-4 py-2.5 text-ink"><b>{{ agent.name }}</b></td>
                                 <td class="px-4 py-2.5 text-ink-soft">{{ ROLE_LABEL[agent.role] || agent.role }}</td>
                                 <td class="px-4 py-2.5 text-ink-soft">
-                                    <span v-for="cap in agent.capabilities" :key="cap" class="mr-1 inline-block border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px]">
+                                    <span v-for="cap in agent.capabilities" :key="cap" class="rounded mr-1 inline-block border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px]">
                                         {{ cap }}
                                     </span>
                                 </td>
@@ -613,7 +613,7 @@ onMounted(() => {
                                 </td>
                                 <td class="px-4 py-2.5 text-ink-soft">{{ agent.concurrency }}</td>
                                 <td class="px-4 py-2.5">
-                                    <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(agent.status)">{{ agent.status }}</span>
+                                    <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(agent.status)">{{ agent.status }}</span>
                                 </td>
                                 <td class="px-4 py-2.5">
                                     <div class="flex gap-1">
@@ -646,8 +646,8 @@ onMounted(() => {
                         <header class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <h3 class="font-display text-[15px] text-ink">{{ card.projectType }}</h3>
-                                <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">v{{ card.current.version }}</span>
-                                <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(card.current.status)">{{ card.current.status }}</span>
+                                <span class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">v{{ card.current.version }}</span>
+                                <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(card.current.status)">{{ card.current.status }}</span>
                             </div>
                             <span class="text-[10.5px] text-ink-faint">
                                 {{ card.current.stages.length }} 个阶段 · {{ card.versions }} 个版本
@@ -710,7 +710,7 @@ onMounted(() => {
                 </div>
                 <div class="mt-3 shell-card overflow-x-auto">
                     <table class="w-full min-w-[900px] text-[12px]">
-                        <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                        <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                             <tr>
                                 <th class="px-4 py-2 font-medium">时间</th>
                                 <th class="px-4 py-2 font-medium">类型</th>
@@ -784,7 +784,7 @@ onMounted(() => {
                         </div>
                         <button
                             class="ml-auto border px-2.5 py-1 text-[12px]"
-                            :class="globalEnabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-accent/40 bg-accent-soft text-accent'"
+                            :class=" globalEnabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-danger/40 bg-danger-soft text-danger'"
                             type="button"
                             @click="globalEnabled = !globalEnabled"
                         >
@@ -851,7 +851,7 @@ onMounted(() => {
                         <ul class="max-h-[420px] divide-y divide-line overflow-auto">
                             <li v-for="act in autonomy?.actions ?? []" :key="act.id" class="px-4 py-2.5 text-[12px]">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(act.status)">{{ act.status }}</span>
+                                    <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(act.status)">{{ act.status }}</span>
                                     <span class="text-ink">{{ autonomyActionLabel(act.action) }}</span>
                                     <span class="text-[10.5px] text-ink-faint">{{ act.project_name }}</span>
                                     <button
@@ -928,7 +928,7 @@ onMounted(() => {
                         <ul class="divide-y divide-line">
                             <li v-for="hit in knowledgeHits" :key="hit.doc_id + hit.content" class="px-4 py-2.5 text-[12px]">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span class="border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px]">[{{ hit.ref }}]</span>
+                                    <span class="rounded border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px]">[{{ hit.ref }}]</span>
                                     <span class="text-ink">{{ hit.title }}</span>
                                     <span class="text-[10.5px] text-ink-faint">{{ sourceLabel(hit.source_type) }}</span>
                                     <span class="ml-auto text-[10.5px] text-ink-faint">score {{ fmtScore(hit.score) }}</span>
@@ -1009,7 +1009,7 @@ onMounted(() => {
                             <span class="text-[10.5px] text-ink-faint">实际 / 估算</span>
                         </header>
                         <table class="w-full min-w-[540px] text-[12px]">
-                            <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                            <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                                 <tr>
                                     <th class="px-4 py-2 font-medium">类型</th>
                                     <th class="px-4 py-2 font-medium">完成</th>
@@ -1051,7 +1051,7 @@ onMounted(() => {
                                 <span class="text-ink">{{ member.name }}</span>
                                 <span class="text-[10.5px] text-ink-faint">{{ member.job_type }}</span>
                                 <span class="ml-auto text-ink-soft">
-                                    {{ member.open_tasks }} 个在办<span v-if="member.overdue" class="text-accent"> · {{ member.overdue }} 逾期</span>
+                                    {{ member.open_tasks }} 个在办<span v-if="member.overdue" class="text-danger"> · {{ member.overdue }} 逾期</span>
                                 </span>
                             </li>
                             <li v-if="!(insights?.member_loads.length)" class="px-4 py-6 text-center text-[11.5px] text-ink-faint">
@@ -1121,7 +1121,7 @@ onMounted(() => {
 
                 <div class="mt-2 shell-card overflow-x-auto">
                     <table class="w-full min-w-[860px] text-[12px]">
-                        <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                        <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                             <tr>
                                 <th class="px-4 py-2 font-medium">用例</th>
                                 <th class="px-4 py-2 font-medium">类型</th>
@@ -1139,7 +1139,7 @@ onMounted(() => {
                                 </td>
                                 <td class="px-4 py-2.5 text-ink-soft">{{ caseKindLabel(item.kind) }}</td>
                                 <td class="px-4 py-2.5">
-                                    <span v-if="item.last_status" class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(item.last_status)">
+                                    <span v-if="item.last_status" class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(item.last_status)">
                                         {{ item.last_status }}
                                     </span>
                                     <span v-else class="text-ink-faint">未执行</span>
@@ -1160,7 +1160,7 @@ onMounted(() => {
                                             {{ item.enabled ? "停用" : "启用" }}
                                         </button>
                                         <button
-                                            class="btn-quiet !px-2 !py-0.5 text-[11px] !text-accent"
+                                            class="btn-quiet !px-2 !py-0.5 text-[11px] !text-danger"
                                             type="button"
                                             @click="removeCase(item)"
                                         >
@@ -1188,7 +1188,7 @@ onMounted(() => {
                     <ul class="divide-y divide-line">
                         <li v-for="run in evalRuns" :key="run.id" class="px-4 py-2.5 text-[12px]">
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(run.status)">{{ run.status }}</span>
+                                <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(run.status)">{{ run.status }}</span>
                                 <span class="text-ink">{{ run.case_name }}</span>
                                 <span class="text-[10.5px] text-ink-faint">
                                     {{ run.score }} 分 · {{ run.prompt_tokens + run.completion_tokens }} tokens · ${{ run.cost_usd.toFixed(4) }}
@@ -1203,7 +1203,7 @@ onMounted(() => {
                                         v-for="check in run.checks"
                                         :key="check.name"
                                         class="text-[11px]"
-                                        :class="check.passed ? 'text-ink-soft' : 'text-accent'"
+                                        :class="check.passed ? 'text-ink-soft' : 'text-danger'"
                                     >
                                         {{ check.passed ? "✓" : "✗" }} {{ check.name
                                         }}<span v-if="!check.passed && check.detail">：{{ check.detail }}</span>
@@ -1220,8 +1220,8 @@ onMounted(() => {
             </div>
         </template>
 
-        <div v-if="agentFormOpen" class="fixed inset-0 z-40 flex items-center justify-center bg-ink/30 px-4" @click.self="agentFormOpen = false">
-            <div class="w-full max-w-[460px] border border-line bg-white shadow-[0_20px_60px_rgba(18,19,22,0.18)]">
+        <div v-if="agentFormOpen" class="fixed inset-0 z-40 flex items-center justify-center bg-navy/40 px-4" @click.self="agentFormOpen = false">
+            <div class="w-full max-w-[460px] rounded-xl border border-line bg-white shadow-[0_24px_64px_rgba(18,49,78,0.24)]">
                 <header class="flex items-start justify-between border-b border-line px-5 py-3.5">
                     <div>
                         <h3 class="font-display text-[15px] text-ink">配置智能体</h3>

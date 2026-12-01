@@ -49,7 +49,7 @@ async function load(): Promise<void> {
 
 function statusTone(s: string): string {
     if (s === "已通过") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
-    if (s === "已否决") return "border-accent/40 bg-accent-soft text-accent";
+    if (s === "已否决") return "border-danger/40 bg-danger-soft text-danger";
     if (s === "已撤销") return "border-line bg-paper text-ink-faint";
     return "border-amber-500/40 bg-amber-50 text-amber-700";
 }
@@ -67,7 +67,7 @@ function openProject(): void {
             <div class="flex flex-wrap items-center gap-2">
                 <span class="font-mono text-[11px] text-ink-faint">{{ detail.code }}</span>
                 <span class="text-[13px] text-ink">{{ detail.project_name }}</span>
-                <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(detail.approval_status)">
+                <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(detail.approval_status)">
                     {{ detail.approval_status }}
                 </span>
                 <button
@@ -116,7 +116,7 @@ function openProject(): void {
                 </div>
             </div>
 
-            <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-3 py-2 text-[12px] text-accent">{{ error }}</p>
+            <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ error }}</p>
 
             <div v-if="approval" class="mt-4 border-t border-line pt-3">
                 <div class="flex items-center justify-between text-[11.5px]">

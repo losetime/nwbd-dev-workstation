@@ -1,18 +1,47 @@
 @import "tailwindcss";
 
+/* 设计变量：深蓝企业风（对齐《市场Agent·招投标全流程平台》原型）。
+   仅改变量，不改变页面结构；历史 token 名（paper / ink / accent）保持不变，
+   避免全站 1400+ 处引用失效。 */
 @theme {
-    --font-sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    --font-display: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
-    --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+    --font-sans: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    /* 取消衬线标题：font-display 直接指向无衬线栈，旧类名自动降级 */
+    --font-display: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
 
-    --color-paper: #f4f3ef;
-    --color-paper-deep: #eceae4;
-    --color-ink: #121316;
-    --color-ink-soft: #5d6067;
-    --color-ink-faint: #8b8e95;
-    --color-line: #e2dfd8;
-    --color-accent: #c9502c;
-    --color-accent-soft: #f7e7e1;
+    /* 中性色 */
+    --color-paper: #f3f6fa;
+    --color-paper-deep: #eaeff6;
+    --color-ink: #17293c;
+    --color-ink-soft: #4a5d71;
+    --color-ink-faint: #7c8da0;
+    --color-line: #e1e8f1;
+    --color-line-soft: #edf2f8;
+
+    /* 品牌色 */
+    --color-accent: #1f68b4;
+    --color-accent-soft: #eaf2fb;
+    --color-navy: #12314e;
+    --color-navy-deep: #0e2740;
+
+    /* 语义色（从 accent 拆出，避免风险/逾期被染蓝） */
+    --color-danger: #d14343;
+    --color-danger-soft: #fdecec;
+    --color-warn: #c97b1e;
+    --color-warn-soft: #fdf3e4;
+    --color-success: #268e63;
+    --color-success-soft: #e9f6f0;
+    --color-purple: #6a4fb6;
+    --color-purple-soft: #f0edfa;
+
+    /* 圆角与阴影 */
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --radius-xl: 12px;
+
+    --shadow-card: 0 1px 2px rgba(18, 49, 78, 0.06), 0 8px 24px rgba(18, 49, 78, 0.06);
+    --shadow-pop: 0 12px 32px rgba(18, 49, 78, 0.14);
 }
 
 @layer base {
@@ -20,13 +49,6 @@
     body,
     #app {
         min-height: 100%;
-    }
-
-    /* 全局直角：本项目不出现任何圆角 */
-    *,
-    *::before,
-    *::after {
-        border-radius: 0 !important;
     }
 
     body {
@@ -38,63 +60,82 @@
         text-rendering: optimizeLegibility;
     }
 
+    /* 控件统一小圆角；rounded-full 等工具类优先级更高，头像/徽章不受影响 */
+    button,
+    input,
+    select,
+    textarea {
+        border-radius: var(--radius-md);
+    }
+
     ::selection {
-        background: #f2d8ce;
+        background: #d8e8fa;
     }
 
     ::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
+        width: 9px;
+        height: 9px;
     }
 
     ::-webkit-scrollbar-thumb {
-        background: #d6d2c9;
-        border-radius: 999px;
-        border: 3px solid transparent;
+        background: #c9d5e3;
+        border-radius: 6px;
+        border: 2px solid transparent;
         background-clip: content-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: #a9bacb;
+        background-clip: content-box;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: transparent;
     }
 }
 
 @layer components {
     .shell-card {
-        @apply border border-line bg-white;
+        @apply rounded-xl border border-line bg-white;
+        box-shadow: var(--shadow-card);
     }
 
     .btn-solid {
-        @apply inline-flex items-center justify-center gap-1.5 bg-ink px-4 py-2 text-[13px] font-medium text-white transition-all duration-150 hover:bg-ink/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40;
+        @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-accent px-4 py-2 text-[13px] font-medium text-white transition-all duration-150 hover:bg-accent/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40;
+        box-shadow: 0 1px 3px rgba(31, 104, 180, 0.28);
     }
 
     .btn-quiet {
-        @apply inline-flex items-center justify-center gap-1.5 border border-line bg-white px-4 py-2 text-[13px] font-medium text-ink-soft transition-all duration-150 hover:border-ink/30 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40;
+        @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-white px-4 py-2 text-[13px] font-medium text-ink-soft transition-all duration-150 hover:border-accent/40 hover:text-accent disabled:cursor-not-allowed disabled:opacity-40;
     }
 
     .btn-ghost {
-        @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[13px] text-ink-soft transition-colors duration-150 hover:bg-paper-deep hover:text-ink;
+        @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] text-ink-soft transition-colors duration-150 hover:bg-accent-soft hover:text-accent;
     }
 
     .field {
-        @apply w-full border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink-faint focus:border-ink/40;
+        @apply w-full rounded-md border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink-faint focus:border-accent/60 focus:ring-2 focus:ring-accent/10;
     }
 
     .label {
-        @apply mb-1.5 block text-[11px] font-medium tracking-[0.08em] text-ink-faint uppercase;
+        @apply mb-1.5 block text-[11px] font-medium tracking-[0.04em] text-ink-faint;
     }
 
     .hairline {
         @apply border-line;
     }
 
-    /* 左侧导航：选中态用浅色底 + 左侧强调线，避免大块黑色压住工作台 */
+    /* 左侧导航：深蓝底，选中态浅蓝块 + 左侧亮蓝线 */
     .nav-item {
-        @apply flex items-center gap-2.5 border-l-2 border-transparent px-3 py-2 text-[13px] text-ink-soft transition-colors duration-150 hover:bg-paper hover:text-ink;
+        @apply flex items-center gap-2.5 rounded-md border-l-2 border-transparent px-3 py-2 text-[13px] text-[#c6d6e6] transition-colors duration-150 hover:bg-white/10 hover:text-white;
     }
 
     .nav-item-active {
-        @apply border-accent bg-paper-deep text-ink;
+        @apply border-[#5aa3ee] bg-white/15 text-white;
     }
 
     .menu-item {
-        @apply block w-full px-3 py-2 text-left text-[13px] text-ink-soft transition-colors hover:bg-paper-deep hover:text-ink;
+        @apply block w-full rounded-md px-3 py-2 text-left text-[13px] text-ink-soft transition-colors hover:bg-accent-soft hover:text-accent;
     }
 }
 

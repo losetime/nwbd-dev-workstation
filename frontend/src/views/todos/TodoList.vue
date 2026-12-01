@@ -103,7 +103,7 @@ async function decide(item: PendingItem, status: "已批准" | "已拒绝"): Pro
 /** 待处理标签按类型着色。 */
 function kindTone(kind: string): string {
     if (kind === "execution" || kind === "gate" || kind === "overdue") {
-        return "border-accent/40 bg-accent-soft text-accent";
+        return "border-danger/40 bg-danger-soft text-danger";
     }
     if (kind === "decision" || kind === "needs_input") {
         return "border-amber-500/40 bg-amber-50 text-amber-700";
@@ -132,10 +132,10 @@ onMounted(() => {
         </header>
 
         <div class="mt-4 flex flex-wrap items-center gap-3 text-[11.5px] text-ink-soft">
-            <span class="border border-line bg-white px-2 py-1">
+            <span class="rounded border border-line bg-white px-2 py-1">
                 待处理 <b class="ml-1 text-[13px] text-ink">{{ counts.pending }}</b>
             </span>
-            <span class="border border-line bg-white px-2 py-1">
+            <span class="rounded border border-line bg-white px-2 py-1">
                 运行中 <b class="ml-1 text-[13px] text-ink">{{ counts.running }}</b>
             </span>
         </div>
@@ -166,22 +166,22 @@ onMounted(() => {
                     </button>
                 </div>
 
-                <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">{{ error }}</p>
+                <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-4 py-2 text-[12px] text-danger">{{ error }}</p>
 
-                <div v-if="loading" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+                <div v-if="loading" class="rounded-lg mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
                     正在加载…
                 </div>
-                <div v-else-if="!visible.length" class="mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
+                <div v-else-if="!visible.length" class="rounded-lg mt-4 border border-line bg-white px-5 py-16 text-center text-[12.5px] text-ink-faint">
                     当前没有待处理事项
                 </div>
-                <ul v-else class="mt-4 divide-y divide-line border border-line bg-white">
+                <ul v-else class="rounded-lg mt-4 divide-y divide-line border border-line bg-white">
                     <li
                         v-for="item in visible"
                         :key="`${item.kind}-${item.target_id}`"
                         class="px-5 py-3 text-[12.5px] transition-colors hover:bg-paper"
                     >
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="border px-1.5 py-0.5 text-[10.5px]" :class="kindTone(item.kind)">{{ item.label }}</span>
+                            <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="kindTone(item.kind)">{{ item.label }}</span>
                             <span class="min-w-0 flex-1 cursor-pointer truncate text-ink" @click="open(item)">{{ item.title }}</span>
                             <span v-if="item.level" class="shrink-0 text-[10.5px] text-ink-faint">{{ item.level }}</span>
                             <span class="shrink-0 text-[11px] text-ink-faint">{{ item.project_name }}</span>
@@ -219,7 +219,7 @@ onMounted(() => {
                     <h2 class="font-display text-[15px] text-ink">执行监控</h2>
                     <span class="text-[10px] text-ink-faint">最近 10 条</span>
                 </header>
-                <div v-if="!executions.length" class="mt-2 border border-line bg-white px-4 py-10 text-center text-[11.5px] text-ink-faint">
+                <div v-if="!executions.length" class="rounded-lg mt-2 border border-line bg-white px-4 py-10 text-center text-[11.5px] text-ink-faint">
                     还没有执行记录
                 </div>
                 <LedgerList v-else class="mt-2" :rows="executionRows" />

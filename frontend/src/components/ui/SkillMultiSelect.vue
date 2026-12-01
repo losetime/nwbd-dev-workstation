@@ -72,7 +72,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
             <span
                 v-for="s in modelValue"
                 :key="s.name"
-                class="border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
+                class="rounded border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft"
                 :title="isLocked(s.name) ? '任务类型固定技能，不能删除' : ''"
             >
                 {{ s.name }}<span v-if="isLocked(s.name)" class="ml-1 text-ink-faint">·固定</span>
@@ -80,7 +80,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
             <span class="ml-auto text-[10px] text-ink-faint">▾</span>
         </button>
 
-        <div v-if="open" class="absolute z-30 mt-1 w-full border border-line bg-white shadow-[0_12px_30px_rgba(18,19,22,0.12)]">
+        <div v-if="open" class="absolute z-30 mt-1 w-full rounded-lg border border-line bg-white shadow-[0_12px_32px_rgba(18,49,78,0.14)]">
             <input
                 v-model="query"
                 class="w-full border-b border-line px-2.5 py-1.5 text-[12px] outline-none"

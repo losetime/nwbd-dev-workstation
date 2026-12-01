@@ -95,7 +95,7 @@ watch(
 <template>
     <div class="grid gap-3 sm:grid-cols-2">
         <label v-if="showTaskType" class="flex flex-col gap-1 sm:col-span-2">
-            <span class="label !mb-0">任务类型 <b class="text-accent">*</b></span>
+            <span class="label !mb-0">任务类型 <b class="text-danger">*</b></span>
             <select v-model="model.task_type_code" class="field">
                 <option value="">请选择任务类型</option>
                 <optgroup v-for="g in groups" :key="g.name" :label="g.name">
@@ -114,7 +114,7 @@ watch(
                 </p>
             </div>
             <label v-else class="flex flex-col gap-1 sm:col-span-2">
-                <span class="label !mb-0">项目代号 <b class="text-accent">*</b></span>
+                <span class="label !mb-0">项目代号 <b class="text-danger">*</b></span>
                 <select v-model="model.contract_instance_id" class="field">
                     <option value="">请选择（来自 03 销售合同签订单）</option>
                     <option v-for="c in contracts" :key="c.instance_id" :value="c.instance_id">
@@ -125,7 +125,7 @@ watch(
                 <span class="text-[10.5px] text-ink-faint">合同单没填项目代号的不会出现在这里，请先补合同单。</span>
             </label>
             <label class="flex flex-col gap-1 sm:col-span-2">
-                <span class="label !mb-0">项目来源 <b class="text-accent">*</b></span>
+                <span class="label !mb-0">项目来源 <b class="text-danger">*</b></span>
                 <select v-model="model.source" class="field">
                     <option value="中标合同">中标合同</option>
                     <option value="公司内部立项">公司内部立项</option>
@@ -135,7 +135,7 @@ watch(
             </label>
         </template>
         <label class="flex flex-col gap-1 sm:col-span-2">
-            <span class="label !mb-0">任务名称 <b v-if="ownerRequired" class="text-accent">*</b></span>
+            <span class="label !mb-0">任务名称 <b v-if="ownerRequired" class="text-danger">*</b></span>
             <input v-model="model.name" class="field" placeholder="如 后端接口联调" type="text" />
         </label>
         <label class="flex flex-col gap-1 sm:col-span-2">
@@ -169,7 +169,7 @@ watch(
             </select>
         </label>
         <label class="flex flex-col gap-1">
-            <span class="label !mb-0">负责人 <b v-if="ownerRequired" class="text-accent">*</b></span>
+            <span class="label !mb-0">负责人 <b v-if="ownerRequired" class="text-danger">*</b></span>
             <select v-model="model.owner_id" class="field">
                 <option value="">请选择（仅本项目参与中成员）</option>
                 <option v-for="m in members" :key="m.user_id" :value="m.user_id">

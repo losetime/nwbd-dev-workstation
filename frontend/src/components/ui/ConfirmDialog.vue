@@ -34,9 +34,9 @@ onUnmounted(() => {
 <template>
     <div
         v-if="open"
-        class="fixed inset-0 z-50 flex items-start justify-center bg-ink/35 px-4 py-24"
+        class="fixed inset-0 z-50 flex items-start justify-center bg-navy/40 px-4 py-24"
     >
-        <div class="w-full max-w-[460px] border border-line bg-white shadow-[0_24px_60px_rgba(18,19,22,0.18)]">
+        <div class="w-full max-w-[460px] rounded-xl border border-line bg-white shadow-[0_24px_64px_rgba(18,49,78,0.24)]">
             <header class="border-b border-line px-5 py-3.5">
                 <h3 class="font-display text-[15px] tracking-tight text-ink">{{ title || "确认操作" }}</h3>
             </header>
@@ -44,7 +44,7 @@ onUnmounted(() => {
             <div class="px-5 py-4">
                 <p
                     class="whitespace-pre-wrap border px-3 py-2.5 text-[12.5px] leading-6"
-                    :class="tone === 'danger' ? 'border-accent/30 bg-accent-soft/60 text-accent' : tone === 'warn' ? 'border-amber-500/40 bg-amber-50 text-amber-800' : 'border-line bg-paper text-ink-soft'"
+                    :class=" tone === 'danger' ? 'border-danger/30 bg-danger-soft/60 text-danger' : tone === 'warn' ? 'border-amber-500/40 bg-amber-50 text-amber-800' : 'border-line bg-paper text-ink-soft'"
                 >
                     {{ message }}
                 </p>

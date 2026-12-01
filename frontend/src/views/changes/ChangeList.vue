@@ -64,7 +64,7 @@ function openDetail(c: ChangeRecord): void {
 
 function statusTone(s: string): string {
     if (s === "已通过") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
-    if (s === "已否决") return "border-accent/40 bg-accent-soft text-accent";
+    if (s === "已否决") return "border-danger/40 bg-danger-soft text-danger";
     if (s === "已撤销") return "border-line bg-paper text-ink-faint";
     return "border-amber-500/40 bg-amber-50 text-amber-700";
 }
@@ -98,14 +98,14 @@ onMounted(() => {
             <StatCard label="合计" :value="stats.total" />
         </div>
 
-        <p v-if="error" class="mt-3 border border-accent/30 bg-accent-soft/60 px-4 py-2 text-[12px] text-accent">{{ error }}</p>
+        <p v-if="error" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-4 py-2 text-[12px] text-danger">{{ error }}</p>
 
         <div class="mt-4 shell-card">
             <div v-if="loading" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <div v-else-if="!items.length" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">暂无变更</div>
             <div v-else class="overflow-x-auto">
                 <table class="w-full text-[12px]">
-                    <thead class="border-b border-line bg-white text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                    <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                         <tr>
                             <th class="px-4 py-2 font-medium">项目</th>
                             <th class="px-4 py-2 font-medium">变更</th>
@@ -120,12 +120,12 @@ onMounted(() => {
                             <td class="px-4 py-2 text-ink-soft">{{ c.project_name }}</td>
                             <td class="px-4 py-2 text-ink">
                                 <span class="mr-1.5 font-mono text-[10.5px] text-ink-faint">{{ c.code }}</span>
-                                <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ c.type }}</span>
+                                <span class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ c.type }}</span>
                                 <span class="ml-1.5">{{ c.content }}</span>
                             </td>
                             <td class="px-4 py-2 text-ink-soft">{{ c.source }}</td>
                             <td class="px-4 py-2">
-                                <span class="border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(c.approval_status)">{{ c.approval_status }}</span>
+                                <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="statusTone(c.approval_status)">{{ c.approval_status }}</span>
                             </td>
                             <td class="px-4 py-2 text-ink-soft">{{ c.applicant_name }}</td>
                             <td class="px-4 py-2 text-ink-soft">{{ fmtDate(c.applied_on) || "—" }}</td>

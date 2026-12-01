@@ -150,18 +150,18 @@ onMounted(async () => {
 <template>
     <div class="flex min-h-screen bg-paper">
         <!-- 左侧陈述 -->
-        <section class="relative hidden w-[52%] flex-col justify-between overflow-hidden bg-ink p-12 lg:flex">
+        <section class="relative hidden w-[52%] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#12314e] to-[#0e2740] p-12 lg:flex">
             <div class="grain"></div>
 
             <div class="flex items-center gap-2.5">
-                <span class="flex h-8 w-8 items-center justify-center bg-white font-display text-[15px] text-ink">N</span>
+                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#2e7cd6] to-[#5aa3ee] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(46,124,214,0.4)]">N</span>
                 <span class="font-display text-[15px] text-white/90">诺维开发工作台</span>
             </div>
 
             <div class="relative z-10 max-w-md">
                 <p class="font-display text-[40px] leading-[1.25] tracking-tight text-white">
                     扫一下，<br />
-                    账号、部门、角色就<FlipWords :words="['自动对齐', '一次到位', '不再重复填']" class="text-[#e9b98a]" />，<br />
+                    账号、部门、角色就<FlipWords :words="['自动对齐', '一次到位', '不再重复填']" class="text-[#7cc0ff]" />，<br />
                     进来就能干活。
                 </p>
                 <p class="mt-6 text-[13px] leading-7 text-white/45">
@@ -191,19 +191,19 @@ onMounted(async () => {
 
                 <!-- 二维码 -->
                 <div v-else-if="status === 'qr'" class="mt-8">
-                    <div id="dingtalk_qr" class="flex min-h-[320px] items-center justify-center border border-line bg-white" />
+                    <div id="dingtalk_qr" class="rounded-lg flex min-h-[320px] items-center justify-center border border-line bg-white" />
                     <p class="mt-3 text-center text-[11.5px] text-ink-faint">打开钉钉 App，扫描二维码确认登录</p>
                 </div>
 
                 <!-- 成功 -->
-                <div v-else-if="status === 'success'" class="mt-8 border border-line bg-white px-5 py-8 text-center">
+                <div v-else-if="status === 'success'" class="rounded-lg mt-8 border border-line bg-white px-5 py-8 text-center">
                     <p class="font-display text-[17px] text-ink">登录成功{{ userName ? `，${userName}` : "" }}</p>
                     <p class="mt-2 text-[12px] text-ink-soft">{{ message }}</p>
                 </div>
 
                 <!-- 失败 -->
                 <div v-else-if="status === 'error'" class="mt-8">
-                    <p class="border border-accent/25 bg-accent-soft/50 px-3 py-2 text-[11.5px] leading-relaxed text-accent">
+                    <p class="rounded-md border border-danger/25 bg-danger-soft/50 px-3 py-2 text-[11.5px] leading-relaxed text-danger">
                         {{ message }}
                     </p>
                     <button class="btn-solid mt-4 w-full py-2.5" type="button" @click="reloadPage">重新加载</button>
@@ -211,7 +211,7 @@ onMounted(async () => {
 
                 <div
                     v-else
-                    class="mt-8 flex min-h-[320px] items-center justify-center border border-line bg-white text-[12px] text-ink-faint"
+                    class="rounded-lg mt-8 flex min-h-[320px] items-center justify-center border border-line bg-white text-[12px] text-ink-faint"
                 >
                     正在检查登录状态…
                 </div>
@@ -224,7 +224,7 @@ onMounted(async () => {
 .grain {
     position: absolute;
     inset: 0;
-    background-image: radial-gradient(circle at 18% 22%, rgba(201, 80, 44, 0.28), transparent 42%),
-        radial-gradient(circle at 78% 72%, rgba(255, 255, 255, 0.08), transparent 46%);
+    background-image: radial-gradient(circle at 18% 22%, rgba(46, 124, 214, 0.32), transparent 42%),
+        radial-gradient(circle at 78% 72%, rgba(124, 192, 255, 0.12), transparent 46%);
 }
 </style>

@@ -162,7 +162,7 @@ function goToday(): void {
                                 v-for="t in dayTasks(d.iso).slice(0, 3)"
                                 :key="t.id"
                                 class="mb-0.5 cursor-pointer border-l-2 pl-1 text-[10.5px] leading-[1.25]"
-                                :class="t.overdue ? 'border-accent text-accent' : 'border-ink/25 text-ink-soft'"
+                                :class="t.overdue ? 'border-danger text-danger' : 'border-ink/25 text-ink-soft'"
                                 :title="`${t.title}${t.project_name ? ` · ${t.project_name}` : ''}`"
                                 @click="emit('select-task', t)"
                             >
@@ -185,13 +185,13 @@ function goToday(): void {
                 <span class="inline-block h-2.5 w-2.5 bg-emerald-100"></span>今天
             </span>
             <span class="flex items-center gap-1.5">
-                <span class="inline-block h-2.5 w-2.5 border border-line bg-white"></span>空闲
+                <span class="rounded inline-block h-2.5 w-2.5 border border-line bg-white"></span>空闲
             </span>
             <span class="flex items-center gap-1.5">
                 <span class="inline-block h-2.5 w-2.5 bg-paper-deep"></span>周末
             </span>
             <span class="flex items-center gap-1.5">
-                <span class="inline-block h-2.5 w-0.5 bg-accent"></span>逾期任务
+                <span class="inline-block h-2.5 w-0.5 bg-danger"></span>逾期任务
             </span>
         </div>
     </div>

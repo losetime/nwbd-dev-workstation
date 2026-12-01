@@ -15,10 +15,10 @@ defineProps<{ rows: LedgerRowView[] }>();
 </script>
 
 <template>
-    <ul class="divide-y divide-line border border-line bg-white">
+    <ul class="rounded-lg divide-y divide-line border border-line bg-white">
         <li v-for="row in rows" :key="row.key" class="px-5 py-3 text-[12px]">
             <div class="flex flex-wrap items-center gap-2">
-                <span class="border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ row.badge }}</span>
+                <span class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ row.badge }}</span>
                 <span class="min-w-0 flex-1 truncate text-ink">{{ row.title }}</span>
                 <span class="shrink-0 text-[10.5px] text-ink-faint">{{ row.project }}</span>
             </div>

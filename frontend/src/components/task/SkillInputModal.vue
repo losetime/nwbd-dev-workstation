@@ -59,8 +59,8 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <div class="fixed inset-0 z-40 flex items-center justify-center bg-ink/30 px-4" @click.self="emit('close')">
-        <div class="w-full max-w-[560px] border border-line bg-white shadow-[0_20px_60px_rgba(18,19,22,0.18)]">
+    <div class="fixed inset-0 z-40 flex items-center justify-center bg-navy/40 px-4" @click.self="emit('close')">
+        <div class="w-full max-w-[560px] rounded-xl border border-line bg-white shadow-[0_24px_64px_rgba(18,49,78,0.24)]">
             <header class="flex items-start justify-between border-b border-line px-5 py-3.5">
                 <div>
                     <h3 class="font-display text-[15px] text-ink">补充技能输入</h3>
@@ -72,7 +72,7 @@ async function submit(): Promise<void> {
             </header>
 
             <div class="px-5 py-4">
-                <div v-if="existingFiles.length" class="mb-3 border border-line bg-paper px-3 py-2">
+                <div v-if="existingFiles.length" class="rounded-lg mb-3 border border-line bg-paper px-3 py-2">
                     <p class="text-[10.5px] tracking-[0.08em] text-ink-faint uppercase">已提交文件</p>
                     <ul class="mt-1 space-y-1">
                         <li v-for="file in existingFiles" :key="file.id" class="flex items-center gap-2 text-[12px]">
@@ -94,7 +94,7 @@ async function submit(): Promise<void> {
                     <li v-for="(file, index) in files" :key="`${file.name}-${index}`" class="flex items-center gap-2 text-[12px]">
                         <span class="min-w-0 flex-1 truncate text-ink">{{ file.name }}</span>
                         <span class="text-[10.5px] text-ink-faint">{{ (file.size / 1024 / 1024).toFixed(1) }} MB</span>
-                        <button class="text-[11px] text-accent" type="button" @click="removeFile(index)">移除</button>
+                        <button class="text-[11px] text-danger" type="button" @click="removeFile(index)">移除</button>
                     </li>
                 </ul>
 
@@ -108,7 +108,7 @@ async function submit(): Promise<void> {
                     ></textarea>
                 </label>
 
-                <p v-if="error" class="mt-2 text-[11.5px] text-accent">{{ error }}</p>
+                <p v-if="error" class="mt-2 text-[11.5px] text-danger">{{ error }}</p>
             </div>
 
             <footer class="flex justify-end gap-2 border-t border-line px-5 py-3">

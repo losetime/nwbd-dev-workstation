@@ -23,15 +23,15 @@ defineProps<{ model: ChangeFormModel }>();
             </select>
         </label>
         <label class="flex flex-col gap-1 sm:col-span-2">
-            <span class="label !mb-0">变更内容 <b class="text-accent">*</b></span>
+            <span class="label !mb-0">变更内容 <b class="text-danger">*</b></span>
             <textarea v-model="model.content" class="field h-16 resize-none" placeholder="要变更什么" />
         </label>
         <label class="flex flex-col gap-1 sm:col-span-2">
-            <span class="label !mb-0">变更原因 <b class="text-accent">*</b></span>
+            <span class="label !mb-0">变更原因 <b class="text-danger">*</b></span>
             <textarea v-model="model.reason" class="field h-16 resize-none" placeholder="为什么要变更" />
         </label>
         <label class="flex flex-col gap-1 sm:col-span-2">
-            <span class="label !mb-0">影响范围 <b class="text-accent">*</b></span>
+            <span class="label !mb-0">影响范围 <b class="text-danger">*</b></span>
             <textarea v-model="model.impact" class="field h-16 resize-none" placeholder="对进度、成本、范围的影响" />
         </label>
         <label class="flex flex-col gap-1">
