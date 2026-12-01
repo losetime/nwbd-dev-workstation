@@ -507,6 +507,8 @@ export interface ChatMessage {
     content: string;
     job_status: string;
     job_error: string;
+    /** chat = 快速回答，workspace = 工作区执行，save = 保存产出 */
+    route: string;
     created_by: string;
     created_at: string;
 }

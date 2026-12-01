@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -22,6 +23,7 @@ type ChatMessage struct {
 	CreatedAt     time.Time
 	JobStatus     string
 	JobError      string
+	Route         string
 }
 
 // ChatJob 是一次对话执行。
@@ -43,7 +45,7 @@ func (s *Store) ListChatMessages(ctx context.Context, taskID string, limit int) 
 	rows, err := s.pool.Query(ctx, `
 		SELECT m.id, m.task_id, m.role, m.source, m.content, COALESCE(m.job_id, ''),
 			COALESCE(m.created_by, ''), COALESCE(u.name, ''), m.created_at,
-			COALESCE(j.status, ''), COALESCE(j.error, '')
+			COALESCE(j.status, ''), COALESCE(j.error, ''), COALESCE(m.meta->>'route', '')
 		FROM task_message m
 		LEFT JOIN app_user u ON u.id = m.created_by
 		LEFT JOIN task_chat_job j ON j.id = m.job_id
@@ -59,7 +61,7 @@ func (s *Store) ListChatMessages(ctx context.Context, taskID string, limit int) 
 	for rows.Next() {
 		var m ChatMessage
 		if err := rows.Scan(&m.ID, &m.TaskID, &m.Role, &m.Source, &m.Content, &m.JobID,
-			&m.CreatedBy, &m.CreatedByName, &m.CreatedAt, &m.JobStatus, &m.JobError); err != nil {
+			&m.CreatedBy, &m.CreatedByName, &m.CreatedAt, &m.JobStatus, &m.JobError, &m.Route); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -145,14 +147,14 @@ func (s *Store) ClaimChatJob(ctx context.Context, lease time.Duration) (*ChatJob
 	}
 	task, err := s.GetBoardTask(ctx, job.TaskID)
 	if err != nil || task == nil {
-		_ = s.FinishChatJob(ctx, job.ID, "失败", "任务不存在", "")
+		_ = s.FinishChatJob(ctx, job.ID, "失败", "任务不存在", "", nil)
 		return nil, nil, err
 	}
 	return &job, task, nil
 }
 
 // FinishChatJob 结束对话任务；成功时写入 assistant 消息。
-func (s *Store) FinishChatJob(ctx context.Context, jobID, status, errText, reply string) error {
+func (s *Store) FinishChatJob(ctx context.Context, jobID, status, errText, reply string, meta map[string]any) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -169,10 +171,11 @@ func (s *Store) FinishChatJob(ctx context.Context, jobID, status, errText, reply
 		return err
 	}
 	if status == "成功" && reply != "" {
+		rawMeta, _ := json.Marshal(meta)
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO task_message (id, task_id, role, source, content, job_id)
-			VALUES ($1, $2, 'assistant', 'chat', $3, $4)`,
-			NewID(), taskID, reply, jobID); err != nil {
+			INSERT INTO task_message (id, task_id, role, source, content, job_id, meta)
+			VALUES ($1, $2, 'assistant', 'chat', $3, $4, $5::jsonb)`,
+			NewID(), taskID, reply, jobID, string(rawMeta)); err != nil {
 			return err
 		}
 	}

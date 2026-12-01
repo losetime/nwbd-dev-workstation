@@ -31,7 +31,7 @@ func (a *API) getTaskConversation(w http.ResponseWriter, r *http.Request) {
 	for _, m := range messages {
 		items = append(items, map[string]any{
 			"id": m.ID, "role": m.Role, "source": m.Source, "content": m.Content,
-			"job_status": m.JobStatus, "job_error": m.JobError,
+			"job_status": m.JobStatus, "job_error": m.JobError, "route": m.Route,
 			"created_by": m.CreatedByName, "created_at": m.CreatedAt,
 		})
 	}

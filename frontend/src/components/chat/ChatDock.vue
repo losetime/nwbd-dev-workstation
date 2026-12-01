@@ -86,7 +86,7 @@ onMounted(() => {
                     <ul>
                         <li v-for="task in dock.state.tasks" :key="task.id">
                             <div
-                                class="flex cursor-pointer items-start gap-1 border-l-2 px-3 py-2.5 text-[13px]"
+                                class="flex h-11 cursor-pointer items-center gap-1 border-l-2 px-3 text-[13px]"
                                 :class="task.id === dock.state.active
                                     ? 'border-accent bg-white text-ink'
                                     : 'border-transparent text-ink-soft hover:bg-white/70'"
@@ -114,9 +114,8 @@ onMounted(() => {
 
                 <!-- 右：对话 -->
                 <div v-if="activeTask" class="flex min-w-0 flex-1 flex-col">
-                    <div class="flex items-center gap-3 border-b border-line px-4 py-2">
+                    <div class="flex h-11 items-center gap-3 border-b border-line px-4">
                         <span class="min-w-0 flex-1 truncate text-[13px] text-ink">{{ activeTask.name }}</span>
-                        <span v-if="activeTask.busy" class="shrink-0 text-[11px] text-amber-700">执行中…</span>
                         <button
                             class="btn-quiet shrink-0 !py-1 text-[11.5px]"
                             type="button"
@@ -137,14 +136,14 @@ onMounted(() => {
                             :key="msg.id"
                             :class="msg.role === 'user' ? 'ml-auto max-w-[78%]' : 'max-w-[86%]'"
                         >
-                            <div class="mb-1 flex items-center gap-2 text-[10px] text-ink-faint">
-                                <span v-if="msg.role === 'user'" class="order-2">{{ fmtTime(msg.created_at) }}</span>
-                                <span v-else>{{ msg.source === "execution" ? "agent · 执行记录" : "agent" }}</span>
-                                <span v-if="msg.role === 'user'" class="order-1">我</span>
-                                <span v-if="msg.job_status === '运行中'" class="text-amber-700">执行中…</span>
-                                <span v-else-if="msg.job_status === '排队'" class="text-amber-700">排队中…</span>
-                                <span v-else-if="msg.job_status === '失败'" class="text-accent">失败：{{ msg.job_error }}</span>
-                                <span v-if="msg.role !== 'user' && msg.source !== 'execution'" class="ml-auto">{{ fmtTime(msg.created_at) }}</span>
+                            <div v-if="msg.role === 'user'" class="mb-1 flex items-center justify-end gap-2 text-[10px] text-ink-faint">
+                                <span>我</span>
+                                <span>{{ fmtTime(msg.created_at) }}</span>
+                            </div>
+                            <div v-else class="mb-1 flex items-center gap-2 text-[10px] text-ink-faint">
+                                <span>{{ msg.source === "execution" ? "agent · 执行记录" : "agent" }}</span>
+                                <span v-if="msg.job_status === '失败'" class="text-accent">失败：{{ msg.job_error }}</span>
+                                <span class="ml-auto">{{ fmtTime(msg.created_at) }}</span>
                             </div>
 
                             <div
@@ -154,15 +153,18 @@ onMounted(() => {
                             <MarkdownBody v-else class="px-0.5" :content="msg.content" />
                         </div>
 
-                        <p v-if="!activeTask.messages.length" class="py-16 text-center text-[12px] leading-6 text-ink-faint">
+                        <div v-if="activeTask.busy" class="max-w-[86%]">
+                            <div class="mb-1 text-[10px] text-ink-faint">agent</div>
+                            <div class="typing-dots"><span></span><span></span><span></span></div>
+                        </div>
+
+                        <p v-if="!activeTask.messages.length && !activeTask.busy" class="py-16 text-center text-[12px] leading-6 text-ink-faint">
                             还没有对话，可以先问 agent 当前产出到哪一步。
                         </p>
                     </div>
 
                     <div class="border-t border-line px-4 py-3">
-                        <p v-if="activeTask.busy" class="mb-1.5 text-[11px] text-amber-700">
-                            agent 正在执行，完成后自动刷新；可以关掉弹窗，任务不会中断。
-                        </p>
+
                         <div class="flex items-end gap-2">
                             <textarea
                                 v-model="input"
@@ -208,3 +210,33 @@ onMounted(() => {
         </button>
     </div>
 </template>
+<style scoped>
+.typing-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--color-line);
+    background: var(--color-paper);
+    padding: 9px 12px;
+}
+
+.typing-dots span {
+    width: 6px;
+    height: 6px;
+    background: var(--color-ink-soft);
+    animation: typing-bounce 1.2s infinite ease-in-out;
+}
+
+.typing-dots span:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.typing-dots span:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+@keyframes typing-bounce {
+    0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-2px); }
+}
+</style>

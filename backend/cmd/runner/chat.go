@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/sandbox"
 	"nwbd-dev-workstation/internal/store"
 )
@@ -85,8 +86,24 @@ func runChatJob(ctx context.Context, st *store.Store, deps *skillDeps, log *slog
 		return
 	}
 
+	message, err := st.GetChatMessageContent(ctx, job.MessageID)
+	if err != nil || strings.TrimSpace(message) == "" {
+		_ = st.FinishChatJob(ctx, job.ID, "失败", "消息内容为空", "", nil)
+		return
+	}
+	route, reply, err := decideChatRoute(ctx, st, deps, task, message)
+	if err != nil {
+		log.Warn("对话路由判断失败，按工作区执行", "task", task.ID, "error", err)
+		route = "workspace"
+	}
+	if route == "chat" && strings.TrimSpace(reply) != "" {
+		_ = st.FinishChatJob(ctx, job.ID, "成功", "", reply, map[string]any{"route": "chat"})
+		log.Info("对话快速回答", "task", task.ID)
+		return
+	}
+
 	if err := ensureChatWorkspace(ctx, st, deps, task, dir); err != nil {
-		_ = st.FinishChatJob(ctx, job.ID, "失败", "准备工作区失败："+err.Error(), "")
+		_ = st.FinishChatJob(ctx, job.ID, "失败", "准备工作区失败："+err.Error(), "", nil)
 		log.Warn("准备对话工作区失败", "task", task.ID, "error", err)
 		return
 	}
@@ -100,9 +117,9 @@ func runChatJob(ctx context.Context, st *store.Store, deps *skillDeps, log *slog
 			log.Warn("保存会话 id 失败", "task", task.ID, "error", err)
 		}
 	}
-	message, err := st.GetChatMessageContent(ctx, job.MessageID)
+
 	if err != nil || strings.TrimSpace(message) == "" {
-		_ = st.FinishChatJob(ctx, job.ID, "失败", "消息内容为空", "")
+		_ = st.FinishChatJob(ctx, job.ID, "失败", "消息内容为空", "", nil)
 		return
 	}
 
@@ -112,7 +129,7 @@ func runChatJob(ctx context.Context, st *store.Store, deps *skillDeps, log *slog
 		ModelBase: deps.cfg.ModelBaseURL, ModelName: deps.cfg.ModelName, ModelKey: deps.cfg.ModelKey(),
 	})
 	if err != nil {
-		_ = st.FinishChatJob(ctx, job.ID, "失败", "对话执行失败："+err.Error(), "")
+		_ = st.FinishChatJob(ctx, job.ID, "失败", "对话执行失败："+err.Error(), "", nil)
 		log.Warn("对话执行失败", "task", task.ID, "error", err)
 		return
 	}
@@ -120,12 +137,76 @@ func runChatJob(ctx context.Context, st *store.Store, deps *skillDeps, log *slog
 		_ = st.SetChatSession(ctx, task.ID, result.Session)
 	}
 	if result.Status == "success" {
-		_ = st.FinishChatJob(ctx, job.ID, "成功", "", result.Reply)
+		_ = st.FinishChatJob(ctx, job.ID, "成功", "", result.Reply, map[string]any{"route": "workspace"})
 		log.Info("对话完成", "task", task.ID, "duration", result.Duration)
 		return
 	}
-	_ = st.FinishChatJob(ctx, job.ID, "失败", result.Message, "")
+	_ = st.FinishChatJob(ctx, job.ID, "失败", result.Message, "", nil)
 	log.Warn("对话未完成", "task", task.ID, "message", result.Message)
+}
+
+const chatRouterPrompt = `你负责决定任务对话走哪条通道。只输出 JSON，不要代码围栏：
+{"route":"chat","reply":"给用户的回答"}
+或
+{"route":"workspace"}
+
+规则：
+- 需要查看或修改工作区文件、生成/改写交付文件、运行脚本、检查产出内容 → workspace。
+- 只根据给出的任务数据就能回答（状态、负责人、计划、进度、怎么操作、建议、讨论）→ chat，并在 reply 里直接回答；中文 Markdown，简洁，不编造。`
+
+// decideChatRoute 让模型判断这条消息是否需要读写工作区：chat 直接回答，workspace 走沙箱。
+func decideChatRoute(ctx context.Context, st *store.Store, deps *skillDeps, task *store.BoardTask, message string) (string, string, error) {
+	messages, _ := st.ListChatMessages(ctx, task.ID, 12)
+	var b strings.Builder
+	fmt.Fprintf(&b, "任务：%s\n阶段：%s\n状态：%s\n执行方式：%s\n负责人：%s\n计划：%s ~ %s\n",
+		task.Name, task.Stage, task.Status, task.ExecutionMode, task.OwnerName, fmtDate(task.PlanStart), fmtDate(task.PlanDue))
+	if len(task.Acceptance) > 0 {
+		fmt.Fprintf(&b, "验收标准：%s\n", strings.Join(task.Acceptance, "；"))
+	}
+	if strings.TrimSpace(task.ExecutorError) != "" {
+		fmt.Fprintf(&b, "最近执行错误：%s\n", truncate(task.ExecutorError, 200))
+	}
+	if art, err := st.LatestArtifact(ctx, task.ID, task.AttemptCount); err == nil && art != nil {
+		fmt.Fprintf(&b, "当前产出：%s（%d KB）\n", art.Name, len(art.Content)/1024)
+	}
+	if len(messages) > 0 {
+		b.WriteString("最近对话：\n")
+		for _, m := range messages {
+			content := truncate(strings.TrimSpace(m.Content), 300)
+			if content == "" {
+				continue
+			}
+			fmt.Fprintf(&b, "- %s：%s\n", m.Role, content)
+		}
+	}
+	fmt.Fprintf(&b, "\n用户新消息：%s\n", message)
+
+	client := model.New(deps.cfg.ModelBaseURL, deps.cfg.ModelKey(), deps.cfg.ModelName, 60*time.Second, deps.cfg.ModelTLS12)
+	result, err := client.Chat(ctx, "route-"+task.ID, []model.Message{
+		{Role: "system", Content: chatRouterPrompt},
+		{Role: "user", Content: b.String()},
+	}, 1500)
+	if err != nil {
+		return "", "", err
+	}
+	text := strings.TrimSpace(result.Content)
+	text = strings.TrimPrefix(text, "```json")
+	text = strings.TrimPrefix(text, "```")
+	text = strings.TrimSuffix(text, "```")
+	start, end := strings.Index(text, "{"), strings.LastIndex(text, "}")
+	if start >= 0 && end > start {
+		var out struct {
+			Route string `json:"route"`
+			Reply string `json:"reply"`
+		}
+		if err := json.Unmarshal([]byte(text[start:end+1]), &out); err == nil {
+			if out.Route == "chat" && strings.TrimSpace(out.Reply) != "" {
+				return "chat", out.Reply, nil
+			}
+			return "workspace", "", nil
+		}
+	}
+	return "workspace", "", nil
 }
 
 // ensureChatWorkspace 首次进入对话时准备工作区：输入、技能、当前产出、说明。
@@ -225,24 +306,24 @@ func saveChatArtifact(ctx context.Context, st *store.Store, log *slog.Logger, ta
 		return nil
 	})
 	if best == "" {
-		_ = st.FinishChatJob(ctx, jobID, "失败", "工作区没有可保存的产出文件", "")
+		_ = st.FinishChatJob(ctx, jobID, "失败", "工作区没有可保存的产出文件", "", nil)
 		return
 	}
 	content, err := os.ReadFile(best)
 	if err != nil {
-		_ = st.FinishChatJob(ctx, jobID, "失败", "读取产出失败："+err.Error(), "")
+		_ = st.FinishChatJob(ctx, jobID, "失败", "读取产出失败："+err.Error(), "", nil)
 		return
 	}
 	name := filepath.Base(best)
 	meta, _ := json.Marshal(map[string]any{"source": "chat", "session": task.ChatSessionID})
 	if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", name, "",
 		contentTypeFor(name), int64(len(content)), content, task.OwnerID, meta); err != nil {
-		_ = st.FinishChatJob(ctx, jobID, "失败", "保存产出失败："+err.Error(), "")
+		_ = st.FinishChatJob(ctx, jobID, "失败", "保存产出失败："+err.Error(), "", nil)
 		log.Warn("对话产出保存失败", "task", task.ID, "error", err)
 		return
 	}
 	_ = st.AddTaskEvent(ctx, task.ID, "run", "对话产出已保存："+name, "", "平台", "success", task.AttemptCount)
-	_ = st.FinishChatJob(ctx, jobID, "成功", "", "已保存产出："+name)
+	_ = st.FinishChatJob(ctx, jobID, "成功", "", "已保存产出："+name, map[string]any{"route": "save"})
 }
 
 // cleanupChatWorkspaces 任务完成/取消后删除对话工作区。
