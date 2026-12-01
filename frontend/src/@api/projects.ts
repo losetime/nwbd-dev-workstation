@@ -385,6 +385,7 @@ export interface ProjectExecutionItem {
     stage_name: string;
     mode: "agent" | "human";
     owner_id: string;
+    skip: boolean;
     skills: string[];
 }
 
@@ -403,7 +404,7 @@ export function getExecutionConfig(
 
 export function saveExecutionConfig(
     id: string,
-    items: { code: string; stage_key: string; mode: "agent" | "human"; owner_id: string }[],
+    items: { code: string; stage_key: string; mode: "agent" | "human"; owner_id: string; skip: boolean }[],
 ): Promise<{ ok: boolean }> {
     return request(`/api/projects/${id}/execution-config`, {
         method: "PUT",

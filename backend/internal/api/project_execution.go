@@ -15,6 +15,7 @@ type executionConfigItem struct {
 	StageName string   `json:"stage_name"`
 	Mode      string   `json:"mode"`
 	OwnerID   string   `json:"owner_id"`
+	Skip      bool     `json:"skip"`
 	Skills    []string `json:"skills"`
 }
 
@@ -103,7 +104,7 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		}
 		items = append(items, executionConfigItem{
 			Code: t.Code, Name: t.Name, StageKey: stageKey, StageName: name,
-			Mode: mode, OwnerID: rule.OwnerID, Skills: skills,
+			Mode: mode, OwnerID: rule.OwnerID, Skip: rule.Skip, Skills: skills,
 		})
 	}
 	sort.SliceStable(items, func(i, j int) bool {
@@ -164,6 +165,7 @@ func (a *API) saveProjectExecutionConfig(w http.ResponseWriter, r *http.Request)
 			StageKey string `json:"stage_key"`
 			Mode     string `json:"mode"`
 			OwnerID  string `json:"owner_id"`
+			Skip     bool   `json:"skip"`
 		} `json:"items"`
 	}
 	if err := decodeJSON(r, &payload); err != nil {
@@ -212,7 +214,7 @@ func (a *API) saveProjectExecutionConfig(w http.ResponseWriter, r *http.Request)
 		}
 		rules = append(rules, store.ProjectTaskRule{
 			ProjectID: projectID, StageKey: strings.TrimSpace(item.StageKey),
-			TaskTypeCode: code, Mode: mode, OwnerID: ownerID,
+			TaskTypeCode: code, Mode: mode, OwnerID: ownerID, Skip: item.Skip,
 		})
 	}
 	if err := a.store.SetProjectTaskRules(r.Context(), projectID, user.ID, rules); err != nil {

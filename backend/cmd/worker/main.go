@@ -179,6 +179,9 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 	pendingReview := make([]string, 0, 4)
 	required := make([]map[string]any, 0, len(templates))
 	for _, tpl := range templates {
+		if st.TaskRuleSkipped(ctx, project.ID, stage, tpl.TaskTypeCode) {
+			continue
+		}
 		required = append(required, map[string]any{
 			"name": tpl.Name, "task_type_code": tpl.TaskTypeCode, "capability": tpl.Capability,
 		})
@@ -562,6 +565,9 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		createdBy = ownerID // L1 自动批准没有人类批准人，记在项目经理名下
 	}
 	for _, tpl := range templates {
+		if st.TaskRuleSkipped(ctx, project.ID, stage, tpl.TaskTypeCode) {
+			continue
+		}
 		tt, err := st.GetTaskType(ctx, tpl.TaskTypeCode)
 		if err != nil {
 			return err

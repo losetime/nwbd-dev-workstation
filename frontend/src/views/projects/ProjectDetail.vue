@@ -135,6 +135,7 @@ async function saveExecConfig(): Promise<void> {
                 stage_key: item.stage_key,
                 mode: item.mode,
                 owner_id: item.owner_id,
+                skip: item.skip,
             })),
         );
         toast.success("执行配置已保存，只影响新建任务");
@@ -1297,11 +1298,15 @@ onMounted(load);
                                     {{ item.skills.length ? "技能：" + item.skills.join("、") : "未绑定技能：agent 执行时按任务描述产出 Markdown" }}
                                 </p>
                             </div>
-                            <select v-model="item.mode" class="field !w-auto !py-1 !text-[12px]">
+                            <label class="flex shrink-0 items-center gap-1 text-[11.5px] text-ink-soft">
+                                <input v-model="item.skip" type="checkbox" />
+                                跳过
+                            </label>
+                            <select v-model="item.mode" class="field !w-auto !py-1 !text-[12px]" :disabled="item.skip">
                                 <option value="agent">agent 执行</option>
                                 <option value="human">人工执行</option>
                             </select>
-                            <select v-model="item.owner_id" class="field !w-auto !py-1 !text-[12px]">
+                            <select v-model="item.owner_id" class="field !w-auto !py-1 !text-[12px]" :disabled="item.skip">
                                 <option value="">自动派单</option>
                                 <option v-for="m in execMembers" :key="m.id" :value="m.id">
                                     {{ m.name }}（{{ m.project_role }}）

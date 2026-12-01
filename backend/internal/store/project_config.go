@@ -13,12 +13,13 @@ type ProjectTaskRule struct {
 	TaskTypeCode string
 	Mode         string
 	OwnerID      string
+	Skip         bool
 }
 
 // ListProjectTaskRules 读取项目全部执行规则。
 func (s *Store) ListProjectTaskRules(ctx context.Context, projectID string) ([]ProjectTaskRule, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT project_id, stage_key, task_type_code, mode, COALESCE(owner_id, '')
+		SELECT project_id, stage_key, task_type_code, mode, COALESCE(owner_id, ''), skip
 		FROM project_task_rule WHERE project_id = $1`, projectID)
 	if err != nil {
 		return nil, err
@@ -28,7 +29,7 @@ func (s *Store) ListProjectTaskRules(ctx context.Context, projectID string) ([]P
 	out := make([]ProjectTaskRule, 0, 32)
 	for rows.Next() {
 		var rule ProjectTaskRule
-		if err := rows.Scan(&rule.ProjectID, &rule.StageKey, &rule.TaskTypeCode, &rule.Mode, &rule.OwnerID); err != nil {
+		if err := rows.Scan(&rule.ProjectID, &rule.StageKey, &rule.TaskTypeCode, &rule.Mode, &rule.OwnerID, &rule.Skip); err != nil {
 			return nil, err
 		}
 		out = append(out, rule)
@@ -56,9 +57,9 @@ func (s *Store) SetProjectTaskRules(ctx context.Context, projectID, userID strin
 			mode = "agent"
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO project_task_rule (project_id, stage_key, task_type_code, mode, owner_id, updated_by)
-			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''))`,
-			projectID, rule.StageKey, rule.TaskTypeCode, mode, rule.OwnerID, userID); err != nil {
+			INSERT INTO project_task_rule (project_id, stage_key, task_type_code, mode, owner_id, skip, updated_by)
+			VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, NULLIF($7, ''))`,
+			projectID, rule.StageKey, rule.TaskTypeCode, mode, rule.OwnerID, rule.Skip, userID); err != nil {
 			return err
 		}
 	}
@@ -88,4 +89,17 @@ func (s *Store) ResolveTaskRule(ctx context.Context, projectID, stageKey, taskTy
 		mode = "human"
 	}
 	return mode, resolvedOwner
+}
+
+// TaskRuleSkipped 项目在某个里程碑下是否跳过了该任务类型。
+func (s *Store) TaskRuleSkipped(ctx context.Context, projectID, stageKey, taskTypeCode string) bool {
+	if projectID == "" || taskTypeCode == "" {
+		return false
+	}
+	var skipped bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT skip FROM project_task_rule
+		WHERE project_id = $1 AND task_type_code = $2 AND stage_key IN ($3, '')
+		ORDER BY (stage_key = $3) DESC LIMIT 1`, projectID, taskTypeCode, stageKey).Scan(&skipped)
+	return err == nil && skipped
 }
