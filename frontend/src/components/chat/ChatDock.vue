@@ -82,7 +82,7 @@ onMounted(() => {
     <div>
         <Modal
             :open="dock.state.open"
-            title="与 agent 对话"
+            title="与 Agent 对话"
             width="min(1200px, 94vw)"
             body-class="p-0"
             @close="dock.toggle(false)"
