@@ -73,6 +73,7 @@ func main() {
 	}
 
 	fm := filemanage.New(cfg.FileManageBase, cfg.FileManageToken, cfg.FileManageTimeout, log)
+	fmPublic := filemanage.NewPublicClient(cfg.FileManagePublicBase, cfg.FileManagePublicToken, cfg.FileManageTimeout)
 	skillClient := skills.NewClient(cfg.SkillsBase, cfg.SkillsToken, cfg.SkillsTimeout)
 	sandboxRunner := sandbox.NewRunner(sandbox.Config{
 		Enabled:   cfg.SandboxEnabled,
@@ -84,13 +85,13 @@ func main() {
 		Timeout:   cfg.SandboxTimeout,
 		ExtraHost: cfg.SandboxExtraHost,
 	})
-	deps := &skillDeps{cfg: cfg, skills: skillClient, sandbox: sandboxRunner, fm: fm}
+	deps := &skillDeps{cfg: cfg, skills: skillClient, sandbox: sandboxRunner, fm: fm, fmPublic: fmPublic}
 	interval := time.Duration(cfg.RunnerIntervalSeconds) * time.Second
 	if interval < time.Second {
 		interval = 5 * time.Second
 	}
 	log.Info("平台执行 runner 已启动", "executors", len(executors), "interval", interval,
-		"file_manage", fm.Enabled(), "skills", cfg.SkillsBase,
+		"file_manage", fm.Enabled(), "file_manage_public", fmPublic.Enabled(), "skills", cfg.SkillsBase,
 		"sandbox", cfg.SandboxEnabled, "sandbox_image", cfg.SandboxImage)
 
 	var wg sync.WaitGroup

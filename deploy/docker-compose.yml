@@ -168,6 +168,9 @@ services:
       NWBD_WS_FILE_MANAGE_BASE: ${RUNNER_FILE_MANAGE_BASE:-http://127.0.0.1:8082}
       NWBD_WS_FILE_MANAGE_TOKEN: ${FILE_MANAGE_TOKEN:-}
       NWBD_WS_FILE_MANAGE_TIMEOUT_SECONDS: ${FILE_MANAGE_TIMEOUT_SECONDS:-300}
+      # 合同初稿在线上文件管理，用公开接口 + 用户令牌列目录、现场生成下载地址
+      NWBD_WS_FILE_MANAGE_PUBLIC_BASE: ${FILE_MANAGE_PUBLIC_BASE:-https://files.nwbd.net}
+      NWBD_WS_FILE_MANAGE_PUBLIC_TOKEN: ${FILE_MANAGE_PUBLIC_TOKEN:-}
       # 技能执行：技能库实时取最新发布版，沙箱按任务起一次性容器
       NWBD_WS_SKILLS_BASE: ${SKILLS_BASE:-http://8.160.178.247:18138}
       NWBD_WS_SKILL_CACHE_DIR: /var/lib/nwbd/skills

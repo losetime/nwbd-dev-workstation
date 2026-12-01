@@ -54,6 +54,9 @@ type Config struct {
 	FileManageBase    string
 	FileManageToken   string
 	FileManageTimeout time.Duration
+	// 文件管理公开接口：合同初稿在线上，用用户令牌列目录 / 现场生成下载地址
+	FileManagePublicBase  string
+	FileManagePublicToken string
 	// MaxUploadMB 单文件上限，与服务端文件管理保持一致
 	MaxUploadMB int
 
@@ -131,10 +134,12 @@ func Load() (Config, error) {
 		RoleSyncMinutes:      envInt("NWBD_WS_ROLE_SYNC_MINUTES", 10),
 		DirectorySyncMinutes: envInt("NWBD_WS_DIRECTORY_SYNC_MINUTES", 30),
 
-		FileManageBase:    strings.TrimRight(env("NWBD_WS_FILE_MANAGE_BASE", "http://nwbd-fm-api:8000"), "/"),
-		FileManageToken:   env("NWBD_WS_FILE_MANAGE_TOKEN", ""),
-		FileManageTimeout: time.Duration(envInt("NWBD_WS_FILE_MANAGE_TIMEOUT_SECONDS", 300)) * time.Second,
-		MaxUploadMB:       envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
+		FileManageBase:        strings.TrimRight(env("NWBD_WS_FILE_MANAGE_BASE", "http://nwbd-fm-api:8000"), "/"),
+		FileManageToken:       env("NWBD_WS_FILE_MANAGE_TOKEN", ""),
+		FileManageTimeout:     time.Duration(envInt("NWBD_WS_FILE_MANAGE_TIMEOUT_SECONDS", 300)) * time.Second,
+		FileManagePublicBase:  strings.TrimRight(env("NWBD_WS_FILE_MANAGE_PUBLIC_BASE", "https://files.nwbd.net"), "/"),
+		FileManagePublicToken: env("NWBD_WS_FILE_MANAGE_PUBLIC_TOKEN", ""),
+		MaxUploadMB:           envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
 
 		SkillsBase:    strings.TrimRight(env("NWBD_WS_SKILLS_BASE", "http://8.160.178.247:18138"), "/"),
 		SkillsToken:   env("NWBD_WS_SKILLS_TOKEN", ""),

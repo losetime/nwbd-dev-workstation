@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,10 +27,11 @@ import (
 
 // skillDeps 是技能执行需要的依赖：技能库、沙箱、文件管理。
 type skillDeps struct {
-	cfg     config.Config
-	skills  *skills.Client
-	sandbox *sandbox.Runner
-	fm      *filemanage.Client
+	cfg      config.Config
+	skills   *skills.Client
+	sandbox  *sandbox.Runner
+	fm       *filemanage.Client
+	fmPublic *filemanage.PublicClient
 }
 
 // runSkillTask 按任务绑定的技能执行：解析最新版技能包，在沙箱容器里跑，回收产出。
@@ -66,7 +68,7 @@ func runSkillTask(
 		// 合同项目：自动下载 03 表单里的合同初稿；下载失败转待补充并说明原因。
 		project, _ := st.GetProject(ctx, task.ProjectID)
 		if project != nil && project.ContractInstanceID != "" {
-			if !ensureContractDraftInput(ctx, st, log, task, agent, project) {
+			if !ensureContractDraftInput(ctx, st, deps, log, task, agent, project) {
 				return
 			}
 			request, files, err = latestSkillInputs(ctx, st, task.ID)
@@ -219,7 +221,7 @@ func skillInputsRequired(dir string) bool {
 
 // ensureContractDraftInput 把合同初稿下载成一条已提交的技能输入；失败时转待补充并说明原因。
 func ensureContractDraftInput(
-	ctx context.Context, st *store.Store, log *slog.Logger,
+	ctx context.Context, st *store.Store, deps *skillDeps, log *slog.Logger,
 	task *store.BoardTask, agent *store.Actor, project *store.Project,
 ) bool {
 	rawURL := strings.TrimSpace(project.ContractDraftURL)
@@ -228,24 +230,154 @@ func ensureContractDraftInput(
 			"没有找到合同初稿下载地址（03 合同审批表单未填「合同初稿文件存放位置」），请手动上传合同初稿后点「保存并继续执行」。", agent)
 		return false
 	}
-	draft, err := downloadContractDraft(ctx, rawURL, contractDraftMaxBytes)
+	name, contentType, content, err := loadContractDraft(ctx, deps, rawURL)
 	if err != nil {
 		requestSkillInput(ctx, st, log, task,
 			"合同初稿下载失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
 		return false
 	}
 	if _, err := st.UpsertAutoSkillInput(ctx, task.ID,
-		"系统已自动下载合同初稿："+draft.Name, "由平台自动下载合同初稿",
+		"系统已自动下载合同初稿："+name, "由平台自动下载合同初稿",
 		store.SkillInputFileInput{
-			Name: draft.Name, ContentType: draft.ContentType, Content: draft.Content,
+			Name: name, ContentType: contentType, Content: content,
 		}, ""); err != nil {
 		requestSkillInput(ctx, st, log, task,
 			"保存合同初稿失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
 		return false
 	}
-	_ = st.AddTaskEvent(ctx, task.ID, "input", "系统已自动下载合同初稿："+draft.Name, "", "平台", "info", task.AttemptCount)
-	log.Info("已自动带入合同初稿", "task", task.ID, "file", draft.Name, "size", len(draft.Content))
+	_ = st.AddTaskEvent(ctx, task.ID, "input", "系统已自动下载合同初稿："+name, "", "平台", "info", task.AttemptCount)
+	log.Info("已自动带入合同初稿", "task", task.ID, "file", name, "size", len(content))
 	return true
+}
+
+// loadContractDraft 支持两种表单值：
+//   - 文件管理页面链接（/projects/<id>）：用公开接口列目录，挑合同初稿，现场生成下载地址；
+//   - 直接文件地址：直接下载。
+func loadContractDraft(ctx context.Context, deps *skillDeps, rawURL string) (string, string, []byte, error) {
+	if projectID, ok := pageProjectID(rawURL); ok {
+		if deps.fmPublic == nil || !deps.fmPublic.Enabled() {
+			return "", "", nil, fmt.Errorf("未配置文件管理公开访问令牌")
+		}
+		files, err := deps.fmPublic.ListFiles(ctx, projectID)
+		if err != nil {
+			return "", "", nil, fmt.Errorf("读取文件管理目录失败：%w", err)
+		}
+		draft := pickContractDraft(files)
+		if draft == nil {
+			return "", "", nil, fmt.Errorf("文件管理里没有找到合同初稿（售前与合同签订）")
+		}
+		content, contentType, err := deps.fmPublic.Download(ctx, draft.ID, contractDraftMaxBytes)
+		if err != nil {
+			return "", "", nil, fmt.Errorf("下载合同初稿失败：%w", err)
+		}
+		name := safeFileName(draft.Name)
+		if name == "" {
+			name = "合同初稿.pdf"
+		}
+		return name, contentType, content, nil
+	}
+
+	draft, err := downloadContractDraft(ctx, rawURL, contractDraftMaxBytes)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return draft.Name, draft.ContentType, draft.Content, nil
+}
+
+// pageProjectID 从文件管理页面链接里取项目 ID；预签名/直链返回 false。
+func pageProjectID(rawURL string) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Host == "" {
+		return "", false
+	}
+	path := parsed.Path
+	if strings.Contains(path, "/nwbd-file-manage/") || strings.Contains(path, "/api/files/") {
+		return "", false
+	}
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	for i, part := range parts {
+		if part != "projects" || i+1 >= len(parts) {
+			continue
+		}
+		id := strings.TrimSpace(parts[i+1])
+		if len(id) >= 20 {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// pickContractDraft 在项目文件里挑合同初稿：
+// 先限定售前/合同目录，再按名称（初稿 > 合同 > 协议）和上传时间排序。
+func pickContractDraft(files []filemanage.PublicFile) *filemanage.PublicFile {
+	candidates := make([]*filemanage.PublicFile, 0, len(files))
+	for i := range files {
+		file := &files[i]
+		ext := strings.ToLower(strings.TrimSpace(file.Ext))
+		if ext == "" {
+			ext = strings.ToLower(filepath.Ext(file.Name))
+		}
+		if ext != "" && !strings.HasPrefix(ext, ".") {
+			ext = "." + ext
+		}
+		switch ext {
+		case ".docx", ".doc", ".pdf":
+		default:
+			continue
+		}
+		if file.Source == "dev-workstation" {
+			continue
+		}
+		candidates = append(candidates, file)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+
+	preferred := make([]*filemanage.PublicFile, 0, len(candidates))
+	for _, file := range candidates {
+		if strings.Contains(file.FolderPath, "售前") || strings.Contains(file.FolderPath, "合同") {
+			preferred = append(preferred, file)
+		}
+	}
+	if len(preferred) > 0 {
+		candidates = preferred
+	}
+
+	best := candidates[0]
+	bestScore := draftScore(best)
+	for _, file := range candidates[1:] {
+		score := draftScore(file)
+		if score > bestScore || (score == bestScore && newerFile(file, best)) {
+			best = file
+			bestScore = score
+		}
+	}
+	return best
+}
+
+func draftScore(file *filemanage.PublicFile) int {
+	score := 0
+	switch {
+	case strings.Contains(file.Name, "初稿"):
+		score += 4
+	case strings.Contains(file.Name, "合同"):
+		score += 2
+	}
+	if strings.Contains(file.Name, "协议") {
+		score += 1
+	}
+	return score
+}
+
+func newerFile(a, b *filemanage.PublicFile) bool {
+	if a.CreatedAt == nil {
+		return false
+	}
+	if b.CreatedAt == nil {
+		return true
+	}
+	return a.CreatedAt.After(*b.CreatedAt)
 }
 
 // requestSkillInput 把任务转为「待补充」，通知负责人和项目经理。
