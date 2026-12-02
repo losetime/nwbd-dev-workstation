@@ -87,6 +87,38 @@ def harvest_work() -> list:
     return got
 
 
+def run_preflight(logs: pathlib.Path) -> None:
+    """跑技能包里的 scripts/preflight.py；输出 NEEDS_INPUT 就直接转待补充。
+
+    预检在模型之前执行，避免输入不合格还跑几十分钟。
+    """
+    candidates = sorted((WORKSPACE / ".opencode" / "skills").glob("*/scripts/preflight.py"))
+    if not candidates:
+        return
+    script = candidates[0]
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script)],
+            cwd=str(WORKSPACE), env=env,
+            capture_output=True, text=True, timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        finish("failed", "输入预检超时")
+    except Exception as err:  # noqa: BLE001
+        finish("failed", f"输入预检无法启动：{err}")
+
+    out = (proc.stdout or "") + (proc.stderr or "")
+    (logs / "preflight.log").write_text(out, encoding="utf-8")
+    print(f"[sandbox] preflight={script.name} exit={proc.returncode}", flush=True)
+    if "NEEDS_INPUT:" in out:
+        reason = out.split("NEEDS_INPUT:", 1)[1].strip().splitlines()[0].strip()
+        finish("needs_input", reason or "输入内容不足，请补充后继续执行。")
+    if proc.returncode != 0:
+        finish("failed", "输入预检失败：" + tail(out, 400))
+
+
 def main() -> None:
     model = (os.environ.get("NWBD_MODEL_NAME") or "").strip()
     base = (os.environ.get("NWBD_MODEL_BASE") or "").strip()
@@ -109,6 +141,9 @@ def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     logs = WORKSPACE / "logs"
     logs.mkdir(parents=True, exist_ok=True)
+
+    # 输入预检：技能可以带 scripts/preflight.py，在调用模型之前先判断输入是否够用。
+    run_preflight(logs)
 
     config_path = write_config(model, base)
     env = dict(os.environ)
