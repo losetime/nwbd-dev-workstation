@@ -125,17 +125,164 @@ func processBatch(
 }
 
 // handleTaskCompleted 任务完成 → 评估所属阶段门禁；通过则提议开启下一阶段。
+//
+// 项目策划阶段特殊：TT01 完成后先不评估门禁，而是给部门经理一条 L3 提议，
+// 批准后再按执行配置生成 TT02–TT06，避免一建项目就把 6 个任务全压给项目经理。
 func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, e store.Event) error {
 	var payload struct {
-		Stage string `json:"stage"`
+		Stage        string `json:"stage"`
+		TaskTypeCode string `json:"task_type_code"`
 	}
 	if err := json.Unmarshal(e.Payload, &payload); err != nil {
 		return nil
 	}
-	if strings.TrimSpace(e.ProjectID) == "" || strings.TrimSpace(payload.Stage) == "" {
+	projectID := strings.TrimSpace(e.ProjectID)
+	if projectID == "" {
 		return nil
 	}
-	return evaluateStageGate(ctx, st, log, client, e.ProjectID, payload.Stage, e.ID)
+	stage := strings.TrimSpace(payload.Stage)
+	taskType := strings.TrimSpace(payload.TaskTypeCode)
+	// 产出类完成事件没有 stage/task_type，按任务 ID 回查。
+	if stage == "" || taskType == "" {
+		if task, err := st.GetBoardTask(ctx, e.AggregateID); err == nil && task != nil {
+			if stage == "" {
+				stage = task.Stage
+			}
+			if taskType == "" {
+				taskType = task.TaskTypeCode
+			}
+		}
+	}
+	if stage == "" {
+		return nil
+	}
+
+	if taskType == store.TaskTypeProjectPlanCode {
+		missing, err := missingStageTaskCodes(ctx, st, projectID, stage)
+		if err != nil {
+			return err
+		}
+		if len(missing) > 0 {
+			if err := proposeStageTasks(ctx, st, log, projectID, stage, missing); err != nil {
+				return err
+			}
+			log.Info("项目策划书已归档，等待部门经理确认生成其余任务",
+				"project", projectID, "stage", stage, "missing", len(missing))
+			return nil
+		}
+	}
+	return evaluateStageGate(ctx, st, log, client, projectID, stage, e.ID)
+}
+
+// stageHasPlanTask 判断阶段模板里是否有「项目策划」任务。
+func stageHasPlanTask(ctx context.Context, st *store.Store, project *store.Project, stage string) bool {
+	if project == nil {
+		return false
+	}
+	book, err := st.PlaybookForProjectType(ctx, project.Type)
+	if err != nil || book == nil {
+		return false
+	}
+	templates, err := st.ListTaskTemplates(ctx, book.ID, stage)
+	if err != nil {
+		return false
+	}
+	for _, tpl := range templates {
+		if tpl.TaskTypeCode == store.TaskTypeProjectPlanCode {
+			return true
+		}
+	}
+	return false
+}
+
+// missingStageTaskCodes 返回阶段里还没生成、且没有被执行配置跳过的非 TT01 任务类型。
+func missingStageTaskCodes(ctx context.Context, st *store.Store, projectID, stage string) ([]string, error) {
+	project, err := st.GetProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		return nil, nil
+	}
+	book, err := st.PlaybookForProjectType(ctx, project.Type)
+	if err != nil {
+		return nil, err
+	}
+	if book == nil {
+		return nil, nil
+	}
+	templates, err := st.ListTaskTemplates(ctx, book.ID, stage)
+	if err != nil {
+		return nil, err
+	}
+	tasks, err := st.StageTaskStatus(ctx, projectID, stage)
+	if err != nil {
+		return nil, err
+	}
+	existing := make(map[string]bool, len(tasks))
+	for _, task := range tasks {
+		existing[task.TaskTypeCode] = true
+	}
+	missing := make([]string, 0, len(templates))
+	for _, tpl := range templates {
+		if tpl.TaskTypeCode == store.TaskTypeProjectPlanCode {
+			continue
+		}
+		if st.TaskRuleSkipped(ctx, projectID, stage, tpl.TaskTypeCode) {
+			continue
+		}
+		if !existing[tpl.TaskTypeCode] {
+			missing = append(missing, tpl.TaskTypeCode)
+		}
+	}
+	return missing, nil
+}
+
+// proposeStageTasks 给部门经理生成「确认并生成本阶段其余任务」的 L3 提议。
+func proposeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger, projectID, stage string, missing []string) error {
+	agent, err := st.AgentByRole(ctx, "orchestrator")
+	if err != nil {
+		return err
+	}
+	if agent == nil {
+		log.Warn("没有启用的流程管家，跳过阶段任务提议", "project", projectID, "stage", stage)
+		return nil
+	}
+	payload, _ := json.Marshal(map[string]any{"stage": stage, "codes": missing})
+	_, inserted, err := st.CreateDecision(ctx, store.DecisionInput{
+		AgentID: agent.ID, ProjectID: projectID,
+		Action: "stage.tasks_generate", TargetType: "stage", TargetID: stage,
+		Title:   "生成「" + stage + "」阶段其余任务",
+		Reason:  "项目策划书已归档；批准后按项目执行配置生成其余任务（" + strings.Join(missing, "、") + "），负责人和执行方式可在项目详情里调整。",
+		Payload: payload, RiskLevel: "L3",
+		IdempotencyKey: "proposal:stage_tasks:" + projectID + ":" + stage,
+	})
+	if err != nil {
+		return err
+	}
+	if inserted {
+		emit(ctx, st, log, "agent", agent.ID, "stage.tasks_proposed", "stage", stage, projectID, map[string]any{
+			"codes": missing,
+		})
+	}
+	return nil
+}
+
+// executeStageTasks 部门经理批准后，按执行配置生成阶段里还缺的任务。
+func executeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger, d *store.Decision) error {
+	stage := strings.TrimSpace(d.TargetID)
+	if stage == "" {
+		return decisionError{"提议没有目标阶段"}
+	}
+	missing, err := missingStageTaskCodes(ctx, st, d.ProjectID, stage)
+	if err != nil {
+		return err
+	}
+	if len(missing) == 0 {
+		_ = st.MarkDecisionExecuted(ctx, d.ID)
+		return nil
+	}
+	return executeStageStart(ctx, st, log, d, missing...)
 }
 
 // evaluateStageGate 按 playbook 模板评估阶段出口条件：
@@ -488,6 +635,15 @@ func handleDecisionApproved(
 			return err
 		}
 		return nil
+	case "stage.tasks_generate":
+		if err := executeStageTasks(ctx, st, log, d); err != nil {
+			var ve decisionError
+			if errors.As(err, &ve) {
+				return failDecision(ctx, st, log, d, ve.msg)
+			}
+			return err
+		}
+		return nil
 	default:
 		return failDecision(ctx, st, log, d, "不支持的动作："+d.Action)
 	}
@@ -552,7 +708,12 @@ func handleProjectCreated(ctx context.Context, st *store.Store, log *slog.Logger
 	if err != nil || d == nil {
 		return err
 	}
-	if err := executeStageStart(ctx, st, log, d); err != nil {
+	only := []string(nil)
+	if stageHasPlanTask(ctx, st, project, stage) {
+		// 项目策划阶段先只下发 TT01，其余任务等策划书归档后由部门经理确认生成。
+		only = []string{store.TaskTypeProjectPlanCode}
+	}
+	if err := executeStageStart(ctx, st, log, d, only...); err != nil {
 		var ve decisionError
 		if errors.As(err, &ve) {
 			notifyStageBlocked(ctx, st, log, project, ve.msg)
@@ -770,7 +931,7 @@ type decisionError struct{ msg string }
 func (e decisionError) Error() string { return e.msg }
 
 // executeStageStart 开启阶段、补上前一阶段完成，并按 playbook 模板生成任务。
-func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d *store.Decision) error {
+func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d *store.Decision, only ...string) error {
 	project, err := st.GetProject(ctx, d.ProjectID)
 	if err != nil {
 		return err
@@ -815,6 +976,10 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 	templates, err := st.ListTaskTemplates(ctx, book.ID, stage)
 	if err != nil {
 		return err
+	}
+	wanted := make(map[string]bool, len(only))
+	for _, code := range only {
+		wanted[code] = true
 	}
 
 	ownerID, ownerJobType, ownerName, err := pickOwner(ctx, st, project.ID, d.DecidedBy)
@@ -874,6 +1039,9 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		}
 		if tt == nil {
 			return decisionError{"任务类型不存在：" + tpl.TaskTypeCode}
+		}
+		if len(wanted) > 0 && !wanted[tt.Code] {
+			continue
 		}
 		assignID, assignJob := ownerID, ownerJobType
 		var assignee *store.AssignableMember
