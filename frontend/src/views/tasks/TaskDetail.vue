@@ -43,6 +43,7 @@ import { useAuth } from "@/store/auth";
 import { useChatDock } from "@/composables/useChatDock";
 import SkillInputModal from "@/components/task/SkillInputModal.vue";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
+import FilePreview from "@/components/file/FilePreview.vue";
 import { acceptanceText, emptyTaskForm, parseAcceptance, type MemberOption, type TaskFormModel } from "@/components/task/types";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
@@ -82,6 +83,8 @@ const archiveSaving = ref(false);
 const confirming = ref("");
 const confirmAllBusy = ref(false);
 const restartBusy = ref(false);
+const previewOpen = ref(false);
+const previewArtifact = ref<TaskArtifact | null>(null);
 const dock = useChatDock();
 
 const modal = ref("");
@@ -441,6 +444,12 @@ async function retryArchive(): Promise<void> {
     } finally {
         archiveSaving.value = false;
     }
+}
+
+/** 打开产出预览。 */
+function openPreview(art: TaskArtifact): void {
+    previewArtifact.value = art;
+    previewOpen.value = true;
 }
 
 /** 负责人确认单个产出。 */
@@ -1121,6 +1130,7 @@ onUnmounted(() => {
                                 <div class="flex items-center gap-3">
                                     <span class="min-w-0 flex-1 truncate text-ink">{{ a.name }}</span>
                                     <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(a.size) }}</span>
+                                    <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openPreview(a)">预览</button>
                                     <a class="btn-ghost !py-0.5 text-[11px]" :href="artifactURL(task.id, a.id)" target="_blank" rel="noopener">下载</a>
                                 </div>
                                 <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-ink-faint">
@@ -1259,6 +1269,15 @@ onUnmounted(() => {
             :request="openSkillRequest"
             @close="skillModalOpen = false"
             @submitted="onSkillInputSubmitted"
+        />
+
+        <FilePreview
+            :open="previewOpen"
+            :name="previewArtifact?.name || ''"
+            :size="previewArtifact?.size"
+            :task-id="taskId"
+            :artifact-id="previewArtifact?.id"
+            @close="previewOpen = false"
         />
     </section>
 </template>

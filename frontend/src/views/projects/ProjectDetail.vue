@@ -43,6 +43,7 @@ import { ApiError } from "@/@api/http";
 import RiskFormFields from "@/components/risk/RiskFormFields.vue";
 import { emptyRiskForm, type RiskFormModel } from "@/components/risk/types";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
+import FilePreview from "@/components/file/FilePreview.vue";
 import { PROJECT_PLAN_CODE, emptyTaskForm, parseAcceptance, type TaskFormModel } from "@/components/task/types";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
@@ -63,6 +64,7 @@ const modal = ref("");
 const saving = ref(false);
 const deciding = ref("");
 const modalError = ref("");
+const planPreviewOpen = ref(false);
 
 const project = computed(() => detail.value?.project ?? null);
 const canManage = computed(() => detail.value?.can_manage === true);
@@ -654,6 +656,12 @@ function planTone(status: string): string {
     return "border-line bg-paper text-ink-faint";
 }
 
+/** 打开项目策划书预览。 */
+function openPlanPreview(): void {
+    if (!detail.value?.plan.uploaded) return;
+    planPreviewOpen.value = true;
+}
+
 /** 文件大小显示。 */
 function sizeText(size: number): string {
     if (!size) return "";
@@ -925,6 +933,7 @@ onMounted(load);
                                     {{ detail.plan.file_name }}
                                 </a>
                                 <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(detail.plan.size) }}</span>
+                                <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openPlanPreview">预览</button>
                             </template>
                             <span v-else class="min-w-0 flex-1 truncate text-ink-faint">未上传</span>
                         </div>
@@ -1466,6 +1475,14 @@ onMounted(load);
             tone="danger"
             @confirm="confirmDeleteProject"
             @cancel="deleteOpen = false"
+        />
+
+        <FilePreview
+            :open="planPreviewOpen"
+            :name="detail?.plan?.file_name || ''"
+            :size="detail?.plan?.size"
+            :file-url="projectPlanURL(projectId)"
+            @close="planPreviewOpen = false"
         />
     </section>
 </template>
