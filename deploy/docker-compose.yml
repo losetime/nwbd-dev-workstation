@@ -136,6 +136,7 @@ services:
       NWBD_WS_APPROVAL_AGENT_ID: ${APPROVAL_AGENT_ID:-0}
       NWBD_WS_APPROVAL_PROCESS_CODE: ${APPROVAL_PROCESS_CODE:-}
       NWBD_WS_APPROVAL_API_BASE: ${APPROVAL_API_BASE_WORKER:-https://api.dingtalk.com}
+      NWBD_WS_CONTRACT_SYNC_SECONDS: ${CONTRACT_SYNC_SECONDS:-0}
     volumes:
       - ${MODEL_ENV_FILE:-/dev/null}:/run/secrets/model.env:ro
     extra_hosts:

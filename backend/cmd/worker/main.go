@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nwbd-dev-workstation/internal/config"
+	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/planapproval"
@@ -70,14 +71,20 @@ func main() {
 		notifyInterval = time.Minute
 	}
 	approvalInterval := 60 * time.Second
+	contractSyncInterval := time.Duration(cfg.ContractSyncSeconds) * time.Second
+	if contractSyncInterval < 5*time.Second {
+		contractSyncInterval = 0
+	}
 	log.Info("智能体 worker 已启动", "interval", interval,
-		"autonomy_interval", autonomyInterval, "notify_interval", notifyInterval)
+		"autonomy_interval", autonomyInterval, "notify_interval", notifyInterval,
+		"contract_sync_interval", contractSyncInterval)
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	lastAutonomy := time.Time{}
 	lastNotify := time.Time{}
 	lastApprovalSync := time.Time{}
+	lastContractSync := time.Time{}
 
 	for {
 		if n, err := processBatch(ctx, st, log, modelClient, approval, cfg); err != nil {
@@ -96,6 +103,10 @@ func main() {
 		if time.Since(lastApprovalSync) >= approvalInterval {
 			lastApprovalSync = time.Now()
 			syncPendingApprovals(ctx, st, log, approval)
+		}
+		if contractSyncInterval > 0 && time.Since(lastContractSync) >= contractSyncInterval {
+			lastContractSync = time.Now()
+			syncContractProjects(ctx, st, log, approval, cfg)
 		}
 		select {
 		case <-ctx.Done():
@@ -936,6 +947,32 @@ func syncPendingApprovals(ctx context.Context, st *store.Store, log *slog.Logger
 				Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
 				ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
 			})
+		}
+	}
+}
+
+// syncContractProjects 定时扫描合同审批，弥补 Stream 事件丢失；本地 mock 没有事件流时也靠它建项目。
+func syncContractProjects(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	approval *dingtalk.ApprovalClient, cfg config.Config,
+) {
+	if approval == nil || !approval.Enabled() {
+		return
+	}
+	items, err := approval.ListContractApprovals(ctx)
+	if err != nil {
+		log.Warn("扫描合同审批失败", "error", err)
+		return
+	}
+	for _, item := range items {
+		if strings.TrimSpace(item.ProjectCode) == "" {
+			continue
+		}
+		if err := contractsync.ApplyAssigned(ctx, st, approval, log, item.InstanceID, cfg.ContractAssignNode); err != nil {
+			log.Warn("合同节点建项目失败", "instance", item.InstanceID, "error", err)
+		}
+		if err := contractsync.Apply(ctx, st, approval, log, item.InstanceID); err != nil {
+			log.Warn("合同审批同步失败", "instance", item.InstanceID, "error", err)
 		}
 	}
 }

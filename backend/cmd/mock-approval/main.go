@@ -324,6 +324,7 @@ func (s *server) currentNode(inst *instance) string {
 
 func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		InstanceID   string `json:"instance_id"`
 		ProjectCode  string `json:"project_code"`
 		ContractName string `json:"contract_name"`
 		Customer     string `json:"customer"`
@@ -349,9 +350,13 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	instID := s.contract
+	if strings.TrimSpace(req.InstanceID) != "" {
+		instID = strings.TrimSpace(req.InstanceID)
+	}
 	now := time.Now()
 	inst := &instance{
-		ID: s.contract, Title: "刘玉婷提交的03_销售合同签订", Status: "COMPLETED", Result: "agree",
+		ID: instID, Title: "刘玉婷提交的03_销售合同签订", Status: "COMPLETED", Result: "agree",
 		BusinessID: "MOCK-CONTRACT-BIZ", OriginatorID: "17125394869227702", CreateTime: now,
 		FinishTime: &now, Node: len(nodes),
 		ProcessCode: env("MOCK_CONTRACT_PROCESS_CODE", "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"),
