@@ -142,10 +142,6 @@ watch(
             <span class="label !mb-0">任务描述</span>
             <textarea v-model="model.description" class="field h-20 resize-none" placeholder="背景、输入材料、期望产出" />
         </label>
-        <label class="flex flex-col gap-1 sm:col-span-2">
-            <span class="label !mb-0">验收标准（每行一条）</span>
-            <textarea v-model="model.acceptance" class="field h-20 resize-none" placeholder="接口文档已更新&#10;联调通过 3 个场景" />
-        </label>
         <label class="flex flex-col gap-1">
             <span class="label !mb-0">优先级</span>
             <select v-model="model.priority" class="field">

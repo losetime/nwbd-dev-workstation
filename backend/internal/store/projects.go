@@ -707,7 +707,6 @@ func (s *Store) RecalcProjectStage(ctx context.Context, projectID string) error 
 type TaskInput struct {
 	Name          string
 	Description   string
-	Acceptance    []string
 	Priority      string
 	Tags          []string
 	Skills        []TaskSkill
@@ -739,9 +738,6 @@ func (s *Store) CreateTask(ctx context.Context, projectID string, in TaskInput) 
 	if in.Priority == "" {
 		in.Priority = "P1"
 	}
-	if in.Acceptance == nil {
-		in.Acceptance = []string{}
-	}
 	if in.Tags == nil {
 		in.Tags = []string{}
 	}
@@ -755,15 +751,15 @@ func (s *Store) CreateTask(ctx context.Context, projectID string, in TaskInput) 
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO task (id, project_id, stage, name, description, acceptance, priority, tags,
+		INSERT INTO task (id, project_id, stage, name, description, priority, tags,
 			owner_id, job_type, plan_start, plan_due, status, estimate_hours, created_by,
 			task_type, task_type_code, archive_folder, archive_target, recommended_platform, recommended_model,
 			approval_instance_id, approval_status, decision_id, execution_mode)
-		VALUES ($1, $2, NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8,
-			$9, NULLIF($10, ''), $11, $12, '未开始', $13, NULLIF($14, ''),
-			COALESCE(NULLIF($15, ''), '普通任务'), NULLIF($16, ''), NULLIF($17, ''), COALESCE(NULLIF($18, ''), 'project'),
-			COALESCE(NULLIF($19, ''), ''), COALESCE(NULLIF($20, ''), ''), NULLIF($21, ''), NULLIF($22, ''), NULLIF($23, ''), $24)`,
-		id, projectID, in.Stage, in.Name, in.Description, in.Acceptance, in.Priority, in.Tags,
+		VALUES ($1, $2, NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7,
+			$8, NULLIF($9, ''), $10, $11, '未开始', $12, NULLIF($13, ''),
+			COALESCE(NULLIF($14, ''), '普通任务'), NULLIF($15, ''), NULLIF($16, ''), COALESCE(NULLIF($17, ''), 'project'),
+			COALESCE(NULLIF($18, ''), ''), COALESCE(NULLIF($19, ''), ''), NULLIF($20, ''), NULLIF($21, ''), NULLIF($22, ''), $23)`,
+		id, projectID, in.Stage, in.Name, in.Description, in.Priority, in.Tags,
 		in.OwnerID, in.JobType, in.PlanStart, in.PlanDue,
 		in.EstimateHours, in.CreatedBy, in.TaskType, in.TaskTypeCode, in.ArchiveFolder, in.ArchiveTarget,
 		in.RecommendedPlatform, in.RecommendedModel, in.ApprovalInstanceID, in.ApprovalStatus,

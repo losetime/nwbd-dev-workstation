@@ -1112,7 +1112,6 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			ArchiveFolder: tt.ArchiveFolder, ArchiveTarget: tt.ArchiveTarget,
 			RecommendedPlatform: tt.RecommendedPlatform, RecommendedModel: tt.RecommendedModel,
 			DecisionID:    d.ID,
-			Acceptance:    parseStringList(tpl.Acceptance),
 			Skills:        mergeTaskSkills(tt.Skills, parseSkills(tpl.Skills)),
 			ExecutionMode: execMode,
 		})

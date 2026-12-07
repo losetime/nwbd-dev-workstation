@@ -162,9 +162,6 @@ func decideChatRoute(ctx context.Context, st *store.Store, deps *skillDeps, task
 	var b strings.Builder
 	fmt.Fprintf(&b, "任务：%s\n阶段：%s\n状态：%s\n执行方式：%s\n负责人：%s\n计划：%s ~ %s\n",
 		task.Name, task.Stage, task.Status, task.ExecutionMode, task.OwnerName, fmtDate(task.PlanStart), fmtDate(task.PlanDue))
-	if len(task.Acceptance) > 0 {
-		fmt.Fprintf(&b, "验收标准：%s\n", strings.Join(task.Acceptance, "；"))
-	}
 	if strings.TrimSpace(task.ExecutorError) != "" {
 		fmt.Fprintf(&b, "最近执行错误：%s\n", truncate(task.ExecutorError, 200))
 	}

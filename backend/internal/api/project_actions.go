@@ -395,7 +395,6 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		Name          string            `json:"name"`
 		Description   string            `json:"description"`
-		Acceptance    []string          `json:"acceptance"`
 		Priority      string            `json:"priority"`
 		Tags          []string          `json:"tags"`
 		Skills        []store.TaskSkill `json:"skills"`
@@ -536,7 +535,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id, err := a.store.CreateTask(r.Context(), projectID, store.TaskInput{
-		Name: payload.Name, Description: payload.Description, Acceptance: payload.Acceptance,
+		Name: payload.Name, Description: payload.Description,
 		Priority: payload.Priority, Tags: payload.Tags,
 		Skills: merged,
 		Stage:  payload.Stage, OwnerID: ownerID, JobType: owner.JobType,

@@ -53,15 +53,6 @@ func runGenericTask(
 	if strings.TrimSpace(task.Description) != "" {
 		fmt.Fprintf(&b, "描述：%s\n", task.Description)
 	}
-	if len(task.Acceptance) > 0 {
-		b.WriteString("验收标准：\n")
-		for _, line := range task.Acceptance {
-			if strings.TrimSpace(line) == "" {
-				continue
-			}
-			fmt.Fprintf(&b, "- %s\n", line)
-		}
-	}
 	if request != nil {
 		if len(files) > 0 {
 			b.WriteString("\n用户补充的输入文件：\n")

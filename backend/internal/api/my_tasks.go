@@ -57,7 +57,6 @@ func taskView(t *store.BoardTask) map[string]any {
 		"stage":                t.Stage,
 		"name":                 t.Name,
 		"description":          t.Description,
-		"acceptance":           t.Acceptance,
 		"priority":             t.Priority,
 		"tags":                 t.Tags,
 		"links":                t.Links,
@@ -446,7 +445,6 @@ func (a *API) updateMyTask(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		Name          *string            `json:"name"`
 		Description   *string            `json:"description"`
-		Acceptance    *[]string          `json:"acceptance"`
 		Priority      *string            `json:"priority"`
 		Tags          *[]string          `json:"tags"`
 		Links         *[]store.TaskLink  `json:"links"`
@@ -467,7 +465,7 @@ func (a *API) updateMyTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	in := store.TaskEditInput{
-		Name: payload.Name, Description: payload.Description, Acceptance: payload.Acceptance,
+		Name: payload.Name, Description: payload.Description,
 		Priority: payload.Priority, Tags: payload.Tags, Links: payload.Links,
 		Skills:        normalizeSkills(payload.Skills),
 		EstimateHours: payload.EstimateHours, Stage: payload.Stage,

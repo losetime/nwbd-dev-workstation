@@ -264,7 +264,6 @@ export function updateMilestone(id: string, milestoneId: string, payload: Milest
 export interface TaskPayload {
     name: string;
     description?: string;
-    acceptance?: string[];
     priority?: string;
     tags?: string[];
     skills?: { name: string; version: number | null }[];

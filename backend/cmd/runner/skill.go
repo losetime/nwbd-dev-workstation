@@ -109,7 +109,7 @@ func runSkillTask(
 	}
 	job := sandbox.Job{
 		TaskID: task.ID, RunID: runID,
-		TaskName: task.Name, Stage: task.Stage, Acceptance: task.Acceptance,
+		TaskName: task.Name, Stage: task.Stage,
 		SkillName: pkg.Name, SkillVersion: pkg.Version, SkillSHA: pkg.SHA256, SkillDir: skillDir,
 		Inputs: files, InputsOptional: inputsOptional, Note: request.Note,
 		ProjectBrief: truncate(brief, briefLimit),

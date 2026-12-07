@@ -44,7 +44,6 @@ type Job struct {
 	RunID        string
 	TaskName     string
 	Stage        string
-	Acceptance   []string
 	SkillName    string
 	SkillVersion int
 	SkillSHA     string
@@ -418,16 +417,6 @@ func buildPrompt(job Job) string {
 	var b strings.Builder
 	b.WriteString("# 平台沙箱技能任务\n\n")
 	fmt.Fprintf(&b, "任务：%s\n阶段：%s\n技能：%s（v%d）\n\n", job.TaskName, job.Stage, job.SkillName, job.SkillVersion)
-	if len(job.Acceptance) > 0 {
-		b.WriteString("验收标准：\n")
-		for _, line := range job.Acceptance {
-			if strings.TrimSpace(line) == "" {
-				continue
-			}
-			fmt.Fprintf(&b, "- %s\n", line)
-		}
-		b.WriteString("\n")
-	}
 	if strings.TrimSpace(job.ProjectBrief) != "" {
 		b.WriteString("项目与任务背景：\n")
 		b.WriteString(job.ProjectBrief)

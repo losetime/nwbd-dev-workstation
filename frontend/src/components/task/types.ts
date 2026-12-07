@@ -10,7 +10,6 @@ export interface TaskFormModel {
     source: string;
     name: string;
     description: string;
-    acceptance: string;
     priority: string;
     skills: TaskSkill[];
     stage: string;
@@ -37,7 +36,6 @@ export function emptyTaskForm(stage = ""): TaskFormModel {
         source: "中标合同",
         name: "",
         description: "",
-        acceptance: "",
         priority: "P1",
         skills: [],
         stage,
@@ -47,17 +45,4 @@ export function emptyTaskForm(stage = ""): TaskFormModel {
         estimate_hours: "",
         execution_mode: "agent",
     };
-}
-
-/** 验收标准文本 → 数组。 */
-export function parseAcceptance(text: string): string[] {
-    return text
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean);
-}
-
-/** 数组 → 验收标准文本。 */
-export function acceptanceText(lines: string[]): string {
-    return (lines ?? []).join("\n");
 }

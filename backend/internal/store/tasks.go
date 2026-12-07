@@ -25,7 +25,6 @@ type BoardTask struct {
 	Stage         string
 	Name          string
 	Description   string
-	Acceptance    []string
 	Priority      string
 	Tags          []string
 	Links         []TaskLink
@@ -88,7 +87,7 @@ type TaskLink struct {
 }
 
 const boardTaskColumns = `t.id, t.project_id, p.name, COALESCE(t.stage, ''), t.name,
-	COALESCE(t.description, ''), t.acceptance, t.priority, t.tags, t.links,
+	COALESCE(t.description, ''), t.priority, t.tags, t.links,
 	t.owner_id, u.name, COALESCE(t.job_type, ''), t.plan_start, t.plan_due, t.actual_done,
 	t.status, t.estimate_hours, t.actual_hours,
 	COALESCE(t.result_summary, ''), t.result_artifacts, COALESCE(t.result_agent, ''), t.finished_at,
@@ -115,7 +114,7 @@ func scanBoardTask(row pgx.Row) (BoardTask, error) {
 	var t BoardTask
 	var links []byte
 	err := row.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.Stage, &t.Name,
-		&t.Description, &t.Acceptance, &t.Priority, &t.Tags, &links,
+		&t.Description, &t.Priority, &t.Tags, &links,
 		&t.OwnerID, &t.OwnerName, &t.JobType, &t.PlanStart, &t.PlanDue, &t.ActualDone,
 		&t.Status, &t.EstimateHours, &t.ActualHours,
 		&t.ResultSummary, &t.Artifacts, &t.ResultAgent, &t.FinishedAt,
@@ -480,7 +479,6 @@ func (s *Store) StartAttempt(ctx context.Context, taskID string) (int, bool, err
 type TaskEditInput struct {
 	Name          *string
 	Description   *string
-	Acceptance    *[]string
 	Priority      *string
 	Tags          *[]string
 	Links         *[]TaskLink
@@ -514,19 +512,18 @@ func (s *Store) UpdateTaskContent(ctx context.Context, id string, in TaskEditInp
 		UPDATE task SET
 			name = COALESCE($2, name),
 			description = COALESCE($3, description),
-			acceptance = COALESCE($4, acceptance),
-			priority = COALESCE($5, priority),
-			tags = COALESCE($6, tags),
-			links = COALESCE($7, links),
-			plan_start = COALESCE($8, plan_start),
-			plan_due = COALESCE($9, plan_due),
-			estimate_hours = COALESCE($10, estimate_hours),
-			stage = COALESCE($11, stage),
-			owner_id = COALESCE($12, owner_id),
-			job_type = COALESCE($13, job_type),
+			priority = COALESCE($4, priority),
+			tags = COALESCE($5, tags),
+			links = COALESCE($6, links),
+			plan_start = COALESCE($7, plan_start),
+			plan_due = COALESCE($8, plan_due),
+			estimate_hours = COALESCE($9, estimate_hours),
+			stage = COALESCE($10, stage),
+			owner_id = COALESCE($11, owner_id),
+			job_type = COALESCE($12, job_type),
 			updated_at = now()
 		WHERE id = $1`,
-		id, in.Name, in.Description, in.Acceptance, in.Priority, in.Tags, links,
+		id, in.Name, in.Description, in.Priority, in.Tags, links,
 		in.PlanStart, in.PlanDue, in.EstimateHours, in.Stage, in.OwnerID, in.OwnerJobType); err != nil {
 		return err
 	}

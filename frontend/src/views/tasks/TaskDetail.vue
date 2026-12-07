@@ -6,7 +6,6 @@ import { useRoute, useRouter } from "vue-router";
 import {
     artifactURL,
     completeMyTask,
-    confirmAllTaskArtifacts,
     confirmTaskArtifact,
     confirmTaskReview,
     createSubtask,
@@ -44,7 +43,7 @@ import { useChatDock } from "@/composables/useChatDock";
 import SkillInputModal from "@/components/task/SkillInputModal.vue";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
 import FilePreview from "@/components/file/FilePreview.vue";
-import { acceptanceText, emptyTaskForm, parseAcceptance, type MemberOption, type TaskFormModel } from "@/components/task/types";
+import { emptyTaskForm, type MemberOption, type TaskFormModel } from "@/components/task/types";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
@@ -81,7 +80,6 @@ const skillModalOpen = ref(false);
 const executorSaving = ref(false);
 const archiveSaving = ref(false);
 const confirming = ref("");
-const confirmAllBusy = ref(false);
 const restartBusy = ref(false);
 const previewOpen = ref(false);
 const previewArtifact = ref<TaskArtifact | null>(null);
@@ -155,8 +153,15 @@ const canConfirmArtifacts = computed(
     () => canOperate.value && !approvalLocked.value && task.value?.review_status !== "待复核",
 );
 
-const pendingConfirmCount = computed(
-    () => currentArtifacts.value.filter((a) => a.confirm_status === "待确认" || a.confirm_status === "失败").length,
+const pendingArtifacts = computed(() =>
+    currentArtifacts.value.filter((a) => {
+        if (a.storage === "filemanage" || a.confirm_status === "已确认") return false;
+        return ["", "待确认", "待上传", "上传中", "失败"].includes(a.confirm_status ?? "");
+    }),
+);
+
+const confirmedArtifacts = computed(() =>
+    artifacts.value.filter((a) => a.storage === "filemanage" || a.confirm_status === "已确认"),
 );
 
 function confirmStatusText(a: TaskArtifact): string {
@@ -467,21 +472,6 @@ async function confirmArtifact(art: TaskArtifact): Promise<void> {
     }
 }
 
-/** 一键确认当前轮次全部待确认产出。 */
-async function confirmAllArtifacts(): Promise<void> {
-    if (confirmAllBusy.value) return;
-    confirmAllBusy.value = true;
-    try {
-        const res = await confirmAllTaskArtifacts(taskId.value);
-        toast.success(`已确认 ${res.confirmed} 个产出，正在后台上传`);
-        await load();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "确认产出失败");
-    } finally {
-        confirmAllBusy.value = false;
-    }
-}
-
 /** 通用任务重启。 */
 async function doRestartTask(): Promise<void> {
     if (restartBusy.value) return;
@@ -547,7 +537,6 @@ async function openEdit(): Promise<void> {
         source: "中标合同",
         name: t.name,
         description: t.description,
-        acceptance: acceptanceText(t.acceptance),
         priority: t.priority,
         skills: t.skills ?? [],
         stage: t.stage,
@@ -589,7 +578,6 @@ async function submitEdit(): Promise<void> {
         await updateMyTask(taskId.value, {
             name: editForm.value.name.trim(),
             description: editForm.value.description.trim(),
-            acceptance: parseAcceptance(editForm.value.acceptance),
             priority: editForm.value.priority,
             skills: editForm.value.skills,
             stage: editForm.value.stage,
@@ -716,12 +704,55 @@ onUnmounted(() => {
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未填写描述</p>
                     </section>
 
+                    <!-- 子任务：研发自己拆的执行步骤 -->
                     <section class="shell-card px-5 py-4">
-                        <h3 class="font-display text-[15px] text-ink">验收标准</h3>
-                        <ul v-if="task.acceptance.length" class="mt-2 list-disc space-y-1 pl-5 text-[12.5px] leading-6 text-ink-soft">
-                            <li v-for="item in task.acceptance" :key="item">{{ item }}</li>
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-display text-[15px] text-ink">子任务</h3>
+                            <span v-if="subtasks.length" class="text-[10.5px] text-ink-faint">
+                                {{ subtaskDone }} / {{ subtasks.length }}
+                            </span>
+                        </div>
+                        <ul v-if="subtasks.length" class="mt-2 divide-y divide-line">
+                            <li v-for="s in subtasks" :key="s.id" class="group flex items-center gap-2 py-1.5 text-[12.5px]">
+                                <input
+                                    class="h-3.5 w-3.5 shrink-0 accent-ink"
+                                    type="checkbox"
+                                    :checked="s.done"
+                                    :disabled="!isOwner || subtaskBusy"
+                                    @change="toggleSubtask(s)"
+                                />
+                                <span class="min-w-0 flex-1" :class="s.done ? 'text-ink-faint line-through' : 'text-ink-soft'">
+                                    {{ s.title }}
+                                </span>
+                                <span v-if="s.done && s.done_by_name" class="shrink-0 text-[10px] text-ink-faint">{{ s.done_by_name }}</span>
+                                <button
+                                    v-if="isOwner"
+                                    class="ml-2 mr-3 shrink-0 whitespace-nowrap text-[10.5px] text-ink-faint opacity-0 transition-opacity hover:text-accent group-hover:opacity-100"
+                                    type="button"
+                                    @click="askRemoveSubtask(s)"
+                                >
+                                    删除
+                                </button>
+                            </li>
                         </ul>
-                        <p v-else class="mt-2 text-[12px] text-ink-faint">未设置验收标准</p>
+                        <p v-else class="mt-2 text-[12px] text-ink-faint">还没有子任务。可以把自己要做的步骤拆在这里。</p>
+
+                        <div v-if="isOwner" class="mt-2 flex gap-2 border-t border-line pt-2">
+                            <input
+                                v-model="newSubtask"
+                                class="field min-w-0 flex-1 !py-1 !text-[12px]"
+                                placeholder="加一条子任务，回车保存"
+                                @keyup.enter="addSubtask"
+                            />
+                            <button
+                                class="btn-quiet shrink-0 whitespace-nowrap !py-1 text-[11.5px]"
+                                type="button"
+                                :disabled="subtaskBusy"
+                                @click="addSubtask"
+                            >
+                                添加
+                            </button>
+                        </div>
                     </section>
 
                     <section v-if="task.status !== '已完成' && task.status !== '已取消'" class="shell-card px-5 py-4">
@@ -831,55 +862,36 @@ onUnmounted(() => {
                         </p>
                     </section>
 
-                    <!-- 子任务：研发自己拆的执行步骤 -->
-                    <section class="shell-card px-5 py-4">
-                        <div class="flex items-center justify-between">
-                            <h3 class="font-display text-[15px] text-ink">子任务</h3>
-                            <span v-if="subtasks.length" class="text-[10.5px] text-ink-faint">
-                                {{ subtaskDone }} / {{ subtasks.length }}
-                            </span>
+                    <!-- 待确认产出：复核通过后由负责人逐个确认 -->
+                    <section v-if="pendingArtifacts.length" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-display text-[15px] text-ink">待确认产出</h3>
+                            <span class="text-[10.5px] text-ink-faint">{{ pendingArtifacts.length }} 个</span>
                         </div>
-                        <ul v-if="subtasks.length" class="mt-2 divide-y divide-line">
-                            <li v-for="s in subtasks" :key="s.id" class="group flex items-center gap-2 py-1.5 text-[12.5px]">
-                                <input
-                                    class="h-3.5 w-3.5 shrink-0 accent-ink"
-                                    type="checkbox"
-                                    :checked="s.done"
-                                    :disabled="!isOwner || subtaskBusy"
-                                    @change="toggleSubtask(s)"
-                                />
-                                <span class="min-w-0 flex-1" :class="s.done ? 'text-ink-faint line-through' : 'text-ink-soft'">
-                                    {{ s.title }}
-                                </span>
-                                <span v-if="s.done && s.done_by_name" class="shrink-0 text-[10px] text-ink-faint">{{ s.done_by_name }}</span>
-                                <button
-                                    v-if="isOwner"
-                                    class="ml-2 mr-3 shrink-0 whitespace-nowrap text-[10.5px] text-ink-faint opacity-0 transition-opacity hover:text-accent group-hover:opacity-100"
-                                    type="button"
-                                    @click="askRemoveSubtask(s)"
-                                >
-                                    删除
-                                </button>
+                        <p v-if="task.review_status === '待复核'" class="mt-2 text-[11.5px] text-ink-faint">复核中，复核通过后才能确认。</p>
+                        <p v-else-if="approvalLocked" class="mt-2 text-[11.5px] text-ink-faint">04 已进入评审，产出暂不能确认。</p>
+                        <ul class="mt-2 divide-y divide-line">
+                            <li v-for="a in pendingArtifacts" :key="a.id" class="py-2 text-[12px]">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="min-w-0 flex-1 truncate text-ink">{{ a.name }}</span>
+                                    <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(a.size) }}</span>
+                                    <span v-if="a.confirm_status" class="rounded border px-1.5 py-0.5 text-[10px]" :class="confirmStatusTone(a)">
+                                        {{ confirmStatusText(a) }}
+                                    </span>
+                                    <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openPreview(a)">预览</button>
+                                    <a class="btn-ghost !py-0.5 text-[11px]" :href="artifactURL(task.id, a.id)" target="_blank" rel="noopener">下载</a>
+                                    <button
+                                        v-if="canConfirmArtifacts && (a.confirm_status === '待确认' || a.confirm_status === '失败' || a.confirm_status === '')"
+                                        class="btn-solid !px-2 !py-0.5 text-[10.5px]"
+                                        type="button"
+                                        :disabled="confirming === a.id"
+                                        @click="confirmArtifact(a)"
+                                    >
+                                        {{ confirming === a.id ? "确认中…" : a.confirm_status === "失败" ? "重试" : "确认" }}
+                                    </button>
+                                </div>
                             </li>
                         </ul>
-                        <p v-else class="mt-2 text-[12px] text-ink-faint">还没有子任务。可以把自己要做的步骤拆在这里。</p>
-
-                        <div v-if="isOwner" class="mt-2 flex gap-2 border-t border-line pt-2">
-                            <input
-                                v-model="newSubtask"
-                                class="field min-w-0 flex-1 !py-1 !text-[12px]"
-                                placeholder="加一条子任务，回车保存"
-                                @keyup.enter="addSubtask"
-                            />
-                            <button
-                                class="btn-quiet shrink-0 whitespace-nowrap !py-1 text-[11.5px]"
-                                type="button"
-                                :disabled="subtaskBusy"
-                                @click="addSubtask"
-                            >
-                                添加
-                            </button>
-                        </div>
                     </section>
 
                     <!-- 工时确认 -->
@@ -1103,20 +1115,9 @@ onUnmounted(() => {
                     <section class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">产出</h3>
-                            <div class="flex items-center gap-2">
-                                <button
-                                    v-if="canConfirmArtifacts && pendingConfirmCount"
-                                    class="btn-solid !py-1 text-[11.5px]"
-                                    type="button"
-                                    :disabled="confirmAllBusy"
-                                    @click="confirmAllArtifacts"
-                                >
-                                    {{ confirmAllBusy ? "确认中…" : `全部确认（${pendingConfirmCount}）` }}
-                                </button>
-                                <button v-if="canOperate" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="uploading" @click="pickArtifact">
-                                    {{ uploading ? "上传中…" : task.task_type === "项目策划" ? "+ 上传策划书" : "+ 上传产出" }}
-                                </button>
-                            </div>
+                            <button v-if="canOperate" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="uploading" @click="pickArtifact">
+                                {{ uploading ? "上传中…" : task.task_type === "项目策划" ? "+ 上传策划书" : "+ 上传产出" }}
+                            </button>
                         </div>
                         <input
                             id="artifact-file"
@@ -1125,8 +1126,8 @@ onUnmounted(() => {
                             :accept="task.task_type === '项目策划' ? '.docx' : undefined"
                             @change="onUploadArtifact"
                         />
-                        <ul v-if="artifacts.length" class="mt-2 divide-y divide-line">
-                            <li v-for="a in artifacts" :key="a.id" class="py-2 text-[12px]">
+                        <ul v-if="confirmedArtifacts.length" class="mt-2 divide-y divide-line">
+                            <li v-for="a in confirmedArtifacts" :key="a.id" class="py-2 text-[12px]">
                                 <div class="flex items-center gap-3">
                                     <span class="min-w-0 flex-1 truncate text-ink">{{ a.name }}</span>
                                     <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(a.size) }}</span>
@@ -1134,26 +1135,14 @@ onUnmounted(() => {
                                     <a class="btn-ghost !py-0.5 text-[11px]" :href="artifactURL(task.id, a.id)" target="_blank" rel="noopener">下载</a>
                                 </div>
                                 <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-ink-faint">
-                                    <span v-if="a.confirm_status" class="rounded border px-1.5 py-0.5" :class="confirmStatusTone(a)">
-                                        {{ confirmStatusText(a) }}
-                                    </span>
                                     <span>{{ a.storage === "platform" ? "平台存储" : `归档到：${a.folder || "未归档"}` }}</span>
                                     <span v-if="a.uploader_name">· {{ a.uploader_name }}</span>
                                     <span>· {{ a.attempt > 0 ? `第 ${a.attempt} 次执行` : "任务建立" }}</span>
                                     <span>· {{ fmtTime(a.created_at) }}</span>
-                                    <button
-                                        v-if="canConfirmArtifacts && a.attempt === task.attempt_count && a.storage !== 'filemanage' && (a.confirm_status === '待确认' || a.confirm_status === '失败')"
-                                        class="btn-solid !px-2 !py-0.5 text-[10.5px]"
-                                        type="button"
-                                        :disabled="confirming === a.id"
-                                        @click="confirmArtifact(a)"
-                                    >
-                                        {{ confirming === a.id ? "确认中…" : a.confirm_status === "失败" ? "重试" : "确认" }}
-                                    </button>
                                 </div>
                             </li>
                         </ul>
-                        <p v-else class="mt-2 text-[12px] text-ink-faint">还没有产出。执行过程中或完成后都可以上传。</p>
+                        <p v-else class="mt-2 text-[12px] text-ink-faint">还没有已确认的产出。</p>
                     </section>
 
                 </div>

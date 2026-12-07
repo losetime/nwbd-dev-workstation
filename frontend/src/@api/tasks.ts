@@ -25,7 +25,6 @@ export interface BoardTask {
     stage: string;
     name: string;
     description: string;
-    acceptance: string[];
     priority: "P0" | "P1" | "P2";
     tags: string[];
     links: { label: string; url: string }[];
@@ -323,7 +322,6 @@ export interface TaskSkill {
 export interface TaskEditPayload {
     name?: string;
     description?: string;
-    acceptance?: string[];
     priority?: string;
     tags?: string[];
     skills?: TaskSkill[];

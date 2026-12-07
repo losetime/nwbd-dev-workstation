@@ -24,7 +24,6 @@ type evalReviewInput struct {
 	Context    string          `json:"context"`
 	TaskName   string          `json:"task_name"`
 	Stage      string          `json:"stage"`
-	Acceptance []string        `json:"acceptance"`
 	Artifact   string          `json:"artifact"`
 	Checks     []string        `json:"checks"`
 	Knowledge  []evalKnowledge `json:"knowledge"`
@@ -101,7 +100,7 @@ func execReviewEval(ctx context.Context, client *model.Client, run *store.EvalRu
 	if strings.TrimSpace(in.Artifact) == "" {
 		return "", nil, model.Usage{}, fmt.Errorf("用例缺少待复核产出")
 	}
-	task := &store.BoardTask{Name: in.TaskName, Stage: in.Stage, Acceptance: in.Acceptance}
+	task := &store.BoardTask{Name: in.TaskName, Stage: in.Stage}
 	result, err := client.Chat(ctx, run.ID, []model.Message{
 		{Role: "system", Content: reviewSystemPrompt},
 		{Role: "user", Content: reviewUserPrompt(task, in.Artifact, in.Checks, evalRefs(in.Knowledge), nil, in.Context)},

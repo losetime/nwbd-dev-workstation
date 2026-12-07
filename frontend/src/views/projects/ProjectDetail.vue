@@ -44,7 +44,7 @@ import RiskFormFields from "@/components/risk/RiskFormFields.vue";
 import { emptyRiskForm, type RiskFormModel } from "@/components/risk/types";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
 import FilePreview from "@/components/file/FilePreview.vue";
-import { PROJECT_PLAN_CODE, emptyTaskForm, parseAcceptance, type TaskFormModel } from "@/components/task/types";
+import { PROJECT_PLAN_CODE, emptyTaskForm, type TaskFormModel } from "@/components/task/types";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
@@ -440,7 +440,6 @@ async function saveTask(): Promise<void> {
             createTask(projectId.value, {
                 name: taskForm.value.name.trim(),
                 description: taskForm.value.description.trim(),
-                acceptance: parseAcceptance(taskForm.value.acceptance),
                 priority: taskForm.value.priority,
                 skills: taskForm.value.skills,
                 stage: taskForm.value.stage,

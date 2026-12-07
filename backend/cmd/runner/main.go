@@ -650,9 +650,6 @@ const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产�
 func reviewUserPrompt(task *store.BoardTask, content string, checks []string, refs []store.KnowledgeRef, extraHits []store.KnowledgeHit, projectContext string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "任务：%s\n阶段：%s\n", task.Name, task.Stage)
-	if len(task.Acceptance) > 0 {
-		fmt.Fprintf(&b, "验收标准：\n- %s\n", strings.Join(task.Acceptance, "\n- "))
-	}
 	if len(checks) > 0 {
 		fmt.Fprintf(&b, "确定性检查问题：%s\n", strings.Join(checks, "；"))
 	}
