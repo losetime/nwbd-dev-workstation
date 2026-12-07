@@ -441,12 +441,25 @@ func (c *ApprovalClient) ListContractApprovals(ctx context.Context) ([]ContractA
 	return out, nil
 }
 
+// parseDingTime 解析钉钉返回的时间。
+// 钉钉接口返回的是北京时间，但经常带 Z 后缀；按 UTC 解析会整体多 8 小时。
 func parseDingTime(value string) time.Time {
+	value = strings.TrimSpace(value)
 	if value == "" {
 		return time.Time{}
 	}
+	cst := time.FixedZone("CST", 8*3600)
+	if strings.HasSuffix(value, "Z") {
+		raw := strings.TrimSuffix(value, "Z")
+		// 钉钉常见两种：2026-12-02T15:33Z 和 2026-12-02T15:33:45Z。
+		for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02T15:04"} {
+			if t, err := time.ParseInLocation(layout, raw, cst); err == nil {
+				return t
+			}
+		}
+	}
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04Z07:00", "2006-01-02 15:04:05"} {
-		if t, err := time.Parse(layout, value); err == nil {
+		if t, err := time.ParseInLocation(layout, value, cst); err == nil {
 			return t
 		}
 	}
