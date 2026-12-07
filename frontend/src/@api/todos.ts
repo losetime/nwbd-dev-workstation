@@ -8,6 +8,7 @@ export type PendingKind =
     | "execution"
     | "decision"
     | "archive"
+    | "restart"
     | "needs_input";
 
 export interface PendingItem {

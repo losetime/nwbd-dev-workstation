@@ -118,6 +118,21 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 	appendRows("archive", "待归档", archives)
 	appendRows("needs_input", "待补充输入", needsInput)
 
+	restartOwner := user.ID
+	if boss {
+		restartOwner = ""
+	}
+	restarts, err := a.store.ListRestartRequests(ctx, restartOwner, 100)
+	if err != nil {
+		a.fail(w, "读取任务重启待办失败", err)
+		return
+	}
+	for _, row := range restarts {
+		pending = append(pending, pendingView("restart", "任务重启", row.TaskName,
+			"04 评审退回，是否重启任务？", row.ProjectID, row.ProjectName,
+			"task", row.TaskID, row.RequestedAt, ""))
+	}
+
 	sort.SliceStable(pending, func(i, j int) bool {
 		ti, _ := pending[i]["occurred_at"].(time.Time)
 		tj, _ := pending[j]["occurred_at"].(time.Time)

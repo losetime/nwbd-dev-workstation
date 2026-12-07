@@ -246,46 +246,6 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	planTask := isPlanTask(task)
-	if !planTask && !a.files.Enabled() {
-		writeError(w, http.StatusServiceUnavailable, "FILE_MANAGE_DISABLED",
-			"未配置文件管理访问令牌，暂时不能归档产出", nil)
-		return
-	}
-
-	// 归档目标：项目目录（按合同实例）或公共空间（固定 space:public）
-	// 「项目策划」任务不受合同限制：平台自建项目没有合同，策划书留在本系统
-	instanceID, folder := "", ""
-	if !planTask {
-		archiveTarget := strings.TrimSpace(task.ArchiveTarget)
-		if archiveTarget == "" {
-			archiveTarget = "project"
-		}
-		instanceID = "space:public"
-		if archiveTarget != "public" {
-			project, err := a.store.GetProject(r.Context(), task.ProjectID)
-			if err != nil || project == nil {
-				writeError(w, http.StatusNotFound, "NOT_FOUND", "项目不存在", nil)
-				return
-			}
-			if strings.TrimSpace(project.ContractInstanceID) == "" {
-				writeError(w, http.StatusConflict, "CONTRACT_REQUIRED", "本项目未关联销售合同，不能归档产出", nil)
-				return
-			}
-			instanceID = project.ContractInstanceID
-		}
-
-		folder = strings.TrimSpace(task.ArchiveFolder)
-		if folder == "" && task.TaskTypeCode != "" {
-			if tt, typeErr := a.store.GetTaskType(r.Context(), task.TaskTypeCode); typeErr == nil && tt != nil {
-				folder = tt.ArchiveFolder
-			}
-		}
-		if folder == "" {
-			writeError(w, http.StatusConflict, "ARCHIVE_FOLDER_MISSING",
-				"该任务没有归档目录，请重新选择任务类型", nil)
-			return
-		}
-	}
 
 	maxBytes := int64(a.cfg.MaxUploadMB) << 20
 	r.Body = http.MaxBytesReader(w, r.Body, maxBytes+(1<<20))
@@ -319,16 +279,14 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fmProject, err := a.files.ProjectByInstance(r.Context(), instanceID)
+	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
 	if err != nil {
-		a.failArchive(w, "查询文件管理项目失败", err)
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "读取文件失败", nil)
 		return
 	}
-
-	result, err := a.files.Upload(r.Context(), fmProject.ID, folder,
-		filepath.Base(header.Filename), user.Name, file)
-	if err != nil {
-		a.failArchive(w, "上传到文件管理失败", err)
+	if int64(len(data)) > maxBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE",
+			fmt.Sprintf("文件过大，上限 %d MB", a.cfg.MaxUploadMB), nil)
 		return
 	}
 
@@ -336,20 +294,18 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
-	art, err := a.store.AddArtifact(r.Context(), task.ID, task.AttemptCount, result.ID, result.Name, result.Folder, contentType, result.Size, user.ID)
+	name := filepath.Base(header.Filename)
+	art, err := a.store.AddArtifactWithContent(r.Context(), task.ID, task.AttemptCount,
+		"", name, "", contentType, int64(len(data)), data, user.ID, nil)
 	if err != nil {
-		// 文件已经进了文件管理、本地入库失败：回滚，避免孤儿文件
-		if delErr := a.files.Delete(r.Context(), result.ID); delErr != nil {
-			a.log.Error("回滚文件管理文件失败，需人工处理", "file_id", result.ID, "error", delErr)
-		}
-		a.fail(w, "保存产出信息失败", err)
+		a.fail(w, "保存产出失败", err)
 		return
 	}
 
 	a.store.AddTaskEvent(r.Context(), task.ID, "artifact",
-		"上传产出："+art.Name+" → "+art.Folder, user.ID, user.Name, "info", task.AttemptCount)
+		"上传产出："+art.Name+"（待确认）", user.ID, user.Name, "info", task.AttemptCount)
 	a.emitEvent(r, "task.artifact_uploaded", "task", task.ID, task.ProjectID, map[string]any{
-		"name": art.Name, "folder": art.Folder, "size": art.SizeBytes, "plan": false,
+		"name": art.Name, "size": art.SizeBytes, "plan": false,
 	})
 	writeOK(w, artifactsView([]store.TaskArtifact{*art})[0])
 }
@@ -613,16 +569,21 @@ func artifactsView(items []store.TaskArtifact) []map[string]any {
 			storage = "filemanage"
 		}
 		out = append(out, map[string]any{
-			"id":            a.ID,
-			"name":          a.Name,
-			"folder":        a.Folder,
-			"size":          a.SizeBytes,
-			"content_type":  a.ContentType,
-			"storage":       storage,
-			"uploaded_by":   a.UploadedBy,
-			"uploader_name": a.UploaderName,
-			"attempt":       a.Attempt,
-			"created_at":    a.CreatedAt,
+			"id":             a.ID,
+			"name":           a.Name,
+			"folder":         a.Folder,
+			"size":           a.SizeBytes,
+			"content_type":   a.ContentType,
+			"storage":        storage,
+			"uploaded_by":    a.UploadedBy,
+			"uploader_name":  a.UploaderName,
+			"attempt":        a.Attempt,
+			"confirm_status": a.ConfirmStatus,
+			"archive_name":   a.ArchiveName,
+			"confirm_error":  a.ConfirmError,
+			"confirmed_by":   a.ConfirmedBy,
+			"confirmed_at":   a.ConfirmedAt,
+			"created_at":     a.CreatedAt,
 		})
 	}
 	return out

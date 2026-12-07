@@ -90,6 +90,8 @@ func taskView(t *store.BoardTask) map[string]any {
 		"subtask_done":         t.SubtaskDone,
 		"approval_instance_id": t.ApprovalInstanceID,
 		"approval_status":      t.ApprovalStatus,
+		"approval_node_name":   t.ApprovalNodeName,
+		"restart_requested_at": t.RestartRequestedAt,
 		"review_status":        t.ReviewStatus,
 		"review_rounds":        t.ReviewRounds,
 		"reviewer_actor_id":    t.ReviewerActorID,
@@ -368,15 +370,22 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 
 	// 结果里的产出由服务端按本次执行轮次选取（见 store.CompleteTask），
 	// 不采用 payload.Artifacts，避免历史产出串进本次结果。
-	// 「项目策划」任务的产出就是项目策划书：没有策划书不允许完成任务
+	// 「项目策划」任务至少要有一版当前轮次的产出（未确认也可以）。
 	isPlan := isPlanTask(task)
 	if isPlan {
-		plan, planErr := a.store.GetProjectPlan(r.Context(), task.ProjectID)
-		if planErr != nil {
-			a.fail(w, "读取项目策划书失败", planErr)
+		arts, artErr := a.store.ListArtifacts(r.Context(), task.ID)
+		if artErr != nil {
+			a.fail(w, "读取产出失败", artErr)
 			return
 		}
-		if plan == nil {
+		hasPlan := false
+		for i := range arts {
+			if arts[i].Attempt == task.AttemptCount && strings.HasSuffix(strings.ToLower(arts[i].Name), ".docx") {
+				hasPlan = true
+				break
+			}
+		}
+		if !hasPlan {
 			writeError(w, http.StatusUnprocessableEntity, "PLAN_REQUIRED",
 				"请先在「产出」里上传项目策划书（.docx）再完成任务", nil)
 			return

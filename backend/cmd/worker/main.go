@@ -116,6 +116,8 @@ func processBatch(
 			return handleProjectCreated(ctx, st, log, e)
 		case "task.completed":
 			return handleTaskCompleted(ctx, st, log, client, e)
+		case "task.plan_approved":
+			return handleTaskCompleted(ctx, st, log, client, e)
 		case "decision.approved":
 			return handleDecisionApproved(ctx, st, log, approval, cfg, e)
 		default:
@@ -158,6 +160,16 @@ func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger,
 	}
 
 	if taskType == store.TaskTypeProjectPlanCode {
+		project, _ := st.GetProject(ctx, projectID)
+		contractProject := project != nil && strings.TrimSpace(project.ContractInstanceID) != ""
+		if t, err := st.GetBoardTask(ctx, e.AggregateID); err == nil && t != nil {
+			if contractProject && t.ApprovalStatus != "已通过" {
+				log.Info("项目策划任务已完成，但 04 尚未通过，暂不推进阶段", "task", e.AggregateID)
+				return nil
+			}
+		} else if contractProject {
+			return nil
+		}
 		missing, err := missingStageTaskCodes(ctx, st, projectID, stage)
 		if err != nil {
 			return err
@@ -885,6 +897,26 @@ func syncPendingApprovals(ctx context.Context, st *store.Store, log *slog.Logger
 			log.Warn("读取审批详情失败", "task", task.ID, "error", err)
 			continue
 		}
+		if name := strings.TrimSpace(inst.CurrentNodeName); name != "" && name != task.ApprovalNodeName {
+			prev := task.ApprovalNodeName
+			_ = st.SetTaskApprovalNode(ctx, task.ID, name)
+			_ = st.AddTaskEvent(ctx, task.ID, "approval", "04 当前节点："+name, "", "system", "info", task.AttemptCount)
+			emit(ctx, st, log, "system", "", "task.approval_node_changed", "task", task.ID, task.ProjectID, map[string]any{
+				"from": prev, "to": name, "approval_instance": task.ApprovalInstanceID,
+			})
+			// 03 评审退回 02：给任务负责人一条重启待办，不自动改任务状态。
+			if strings.HasPrefix(prev, "03") && strings.HasPrefix(name, "02") {
+				_ = st.RequestTaskRestart(ctx, task.ID)
+				_ = st.AddTaskEvent(ctx, task.ID, "approval", "04 评审退回「02 项目策划（项目经理）」，等待负责人确认是否重启任务", "", "system", "warn", task.AttemptCount)
+				_, _ = st.CreateNotification(ctx, task.OwnerID, "task_restart_request",
+					"04 评审退回，是否重启任务？", task.Name, "/tasks/"+task.ID,
+					"task_restart_request:"+task.ID+":"+task.ApprovalInstanceID)
+				emit(ctx, st, log, "system", "", "task.restart_requested", "task", task.ID, task.ProjectID, map[string]any{
+					"approval_instance": task.ApprovalInstanceID,
+				})
+			}
+			log.Info("04 节点已同步", "task", task.ID, "from", prev, "to", name)
+		}
 		status := planapproval.StatusText(inst)
 		if status == "" || status == task.ApprovalStatus {
 			continue
@@ -898,6 +930,13 @@ func syncPendingApprovals(ctx context.Context, st *store.Store, log *slog.Logger
 			"status": status, "approval_instance": task.ApprovalInstanceID,
 		})
 		log.Info("审批状态已同步", "task", task.ID, "status", status)
+		if status == "已通过" && task.Status == "已完成" && task.TaskTypeCode == store.TaskTypeProjectPlanCode {
+			payload, _ := json.Marshal(map[string]any{"stage": task.Stage, "task_type_code": task.TaskTypeCode})
+			_ = st.EmitEvent(ctx, store.EventInput{
+				Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
+				ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
+			})
+		}
 	}
 }
 

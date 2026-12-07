@@ -6,14 +6,18 @@ import { useRoute, useRouter } from "vue-router";
 import {
     artifactURL,
     completeMyTask,
+    confirmAllTaskArtifacts,
+    confirmTaskArtifact,
     confirmTaskReview,
     createSubtask,
     deleteSubtask,
+    dismissTaskRestart,
     getMyTask,
     getTimesheet,
     listSkillInputs,
     listSkills,
     priorityTone,
+    restartTask,
     saveTimesheet,
     setTaskExecutionMode,
     skillInputFileURL,
@@ -75,6 +79,9 @@ const skillInputs = ref<SkillInputList | null>(null);
 const skillModalOpen = ref(false);
 const executorSaving = ref(false);
 const archiveSaving = ref(false);
+const confirming = ref("");
+const confirmAllBusy = ref(false);
+const restartBusy = ref(false);
 const dock = useChatDock();
 
 const modal = ref("");
@@ -135,6 +142,45 @@ const isRunning = computed(() => task.value?.status === "进行中");
 const currentArtifacts = computed(() =>
     artifacts.value.filter((a) => a.attempt === (task.value?.attempt_count ?? 0)),
 );
+
+const approvalLocked = computed(() => {
+    const node = task.value?.approval_node_name || "";
+    return node.startsWith("03") || node.startsWith("04") || node.startsWith("05");
+});
+
+const canConfirmArtifacts = computed(
+    () => canOperate.value && !approvalLocked.value && task.value?.review_status !== "待复核",
+);
+
+const pendingConfirmCount = computed(
+    () => currentArtifacts.value.filter((a) => a.confirm_status === "待确认" || a.confirm_status === "失败").length,
+);
+
+function confirmStatusText(a: TaskArtifact): string {
+    switch (a.confirm_status) {
+        case "待确认":
+            return "待确认";
+        case "待上传":
+            return "待上传";
+        case "上传中":
+            return "上传中";
+        case "已确认":
+            return "已确认";
+        case "失败":
+            return a.confirm_error ? `上传失败：${a.confirm_error}` : "上传失败";
+        default:
+            return "";
+    }
+}
+
+function confirmStatusTone(a: TaskArtifact): string {
+    if (a.confirm_status === "已确认") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+    if (a.confirm_status === "失败") return "border-danger/30 bg-danger-soft text-danger";
+    if (a.confirm_status === "待确认" || a.confirm_status === "待上传" || a.confirm_status === "上传中") {
+        return "border-amber-500/40 bg-amber-50 text-amber-700";
+    }
+    return "border-line bg-paper text-ink-soft";
+}
 
 /** 时间显示成 11-20 14:30。 */
 function fmtTime(value?: string | null): string {
@@ -397,6 +443,66 @@ async function retryArchive(): Promise<void> {
     }
 }
 
+/** 负责人确认单个产出。 */
+async function confirmArtifact(art: TaskArtifact): Promise<void> {
+    if (confirming.value) return;
+    confirming.value = art.id;
+    try {
+        await confirmTaskArtifact(taskId.value, art.id);
+        toast.success("已确认，正在后台上传文件管理");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "确认产出失败");
+    } finally {
+        confirming.value = "";
+    }
+}
+
+/** 一键确认当前轮次全部待确认产出。 */
+async function confirmAllArtifacts(): Promise<void> {
+    if (confirmAllBusy.value) return;
+    confirmAllBusy.value = true;
+    try {
+        const res = await confirmAllTaskArtifacts(taskId.value);
+        toast.success(`已确认 ${res.confirmed} 个产出，正在后台上传`);
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "确认产出失败");
+    } finally {
+        confirmAllBusy.value = false;
+    }
+}
+
+/** 通用任务重启。 */
+async function doRestartTask(): Promise<void> {
+    if (restartBusy.value) return;
+    restartBusy.value = true;
+    try {
+        const res = await restartTask(taskId.value);
+        toast.success(`任务已重启，开始第 ${res.attempt} 次执行`);
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "重启任务失败");
+    } finally {
+        restartBusy.value = false;
+    }
+}
+
+/** 暂不重启。 */
+async function dismissRestart(): Promise<void> {
+    if (restartBusy.value) return;
+    restartBusy.value = true;
+    try {
+        await dismissTaskRestart(taskId.value);
+        toast.success("已标记暂不重启");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    } finally {
+        restartBusy.value = false;
+    }
+}
+
 async function toggleAgentExecution(): Promise<void> {
     if (executorSaving.value) return;
     executorSaving.value = true;
@@ -556,7 +662,25 @@ onUnmounted(() => {
                         标记延期
                     </button>
                     <button v-if="isOwner && task.status !== '已完成' && task.status !== '已取消'" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openComplete">
-                        完成并提交结果
+                        任务完成
+                    </button>
+                    <button
+                        v-if="isOwner && (task.restart_requested_at || (task.status === '已完成' && (task.approval_node_name || '').startsWith('02')))"
+                        class="btn-quiet !py-1.5 text-[12px]"
+                        type="button"
+                        :disabled="restartBusy"
+                        @click="doRestartTask"
+                    >
+                        {{ restartBusy ? "重启中…" : "重启任务" }}
+                    </button>
+                    <button
+                        v-if="isOwner && task.restart_requested_at"
+                        class="btn-quiet !py-1.5 text-[12px]"
+                        type="button"
+                        :disabled="restartBusy"
+                        @click="dismissRestart"
+                    >
+                        暂不重启
                     </button>
                     <button
                         v-if="canOperate && (task.archive_status === '待归档' || task.archive_status === '待审批')"
@@ -970,9 +1094,20 @@ onUnmounted(() => {
                     <section class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">产出</h3>
-                            <button v-if="canOperate" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="uploading" @click="pickArtifact">
-                                {{ uploading ? "上传中…" : task.task_type === "项目策划" ? "+ 上传策划书" : "+ 上传产出" }}
-                            </button>
+                            <div class="flex items-center gap-2">
+                                <button
+                                    v-if="canConfirmArtifacts && pendingConfirmCount"
+                                    class="btn-solid !py-1 text-[11.5px]"
+                                    type="button"
+                                    :disabled="confirmAllBusy"
+                                    @click="confirmAllArtifacts"
+                                >
+                                    {{ confirmAllBusy ? "确认中…" : `全部确认（${pendingConfirmCount}）` }}
+                                </button>
+                                <button v-if="canOperate" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="uploading" @click="pickArtifact">
+                                    {{ uploading ? "上传中…" : task.task_type === "项目策划" ? "+ 上传策划书" : "+ 上传产出" }}
+                                </button>
+                            </div>
                         </div>
                         <input
                             id="artifact-file"
@@ -989,10 +1124,22 @@ onUnmounted(() => {
                                     <a class="btn-ghost !py-0.5 text-[11px]" :href="artifactURL(task.id, a.id)" target="_blank" rel="noopener">下载</a>
                                 </div>
                                 <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-ink-faint">
+                                    <span v-if="a.confirm_status" class="rounded border px-1.5 py-0.5" :class="confirmStatusTone(a)">
+                                        {{ confirmStatusText(a) }}
+                                    </span>
                                     <span>{{ a.storage === "platform" ? "平台存储" : `归档到：${a.folder || "未归档"}` }}</span>
                                     <span v-if="a.uploader_name">· {{ a.uploader_name }}</span>
                                     <span>· {{ a.attempt > 0 ? `第 ${a.attempt} 次执行` : "任务建立" }}</span>
                                     <span>· {{ fmtTime(a.created_at) }}</span>
+                                    <button
+                                        v-if="canConfirmArtifacts && a.attempt === task.attempt_count && a.storage !== 'filemanage' && (a.confirm_status === '待确认' || a.confirm_status === '失败')"
+                                        class="btn-solid !px-2 !py-0.5 text-[10.5px]"
+                                        type="button"
+                                        :disabled="confirming === a.id"
+                                        @click="confirmArtifact(a)"
+                                    >
+                                        {{ confirming === a.id ? "确认中…" : a.confirm_status === "失败" ? "重试" : "确认" }}
+                                    </button>
                                 </div>
                             </li>
                         </ul>

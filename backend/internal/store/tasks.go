@@ -60,6 +60,8 @@ type BoardTask struct {
 	RecommendedModel    string
 	ApprovalInstanceID  string
 	ApprovalStatus      string
+	ApprovalNodeName    string
+	RestartRequestedAt  *time.Time
 	// 复核闭环
 	ReviewStatus     string
 	ReviewRounds     int
@@ -97,6 +99,7 @@ const boardTaskColumns = `t.id, t.project_id, p.name, COALESCE(t.stage, ''), t.n
 	COALESCE(t.archive_target, 'project'),
 	COALESCE(t.recommended_platform, ''), COALESCE(t.recommended_model, ''),
 	COALESCE(t.approval_instance_id, ''), COALESCE(t.approval_status, ''),
+	COALESCE(t.approval_node_name, ''), t.restart_requested_at,
 	COALESCE(t.review_status, ''), t.review_rounds, COALESCE(t.reviewer_actor_id, ''),
 	COALESCE(t.executor_feedback, ''), COALESCE(t.executor_summary, ''),
 	COALESCE(t.archive_status, ''), COALESCE(t.archive_error, ''),
@@ -120,6 +123,7 @@ func scanBoardTask(row pgx.Row) (BoardTask, error) {
 		&t.CreatedBy, &t.CreatorName, &t.TaskType, &t.TaskTypeCode, &t.ArchiveFolder, &t.ArchiveTarget,
 		&t.RecommendedPlatform, &t.RecommendedModel,
 		&t.ApprovalInstanceID, &t.ApprovalStatus,
+		&t.ApprovalNodeName, &t.RestartRequestedAt,
 		&t.ReviewStatus, &t.ReviewRounds, &t.ReviewerActorID, &t.ExecutorFeedback, &t.ExecutorSummary,
 		&t.ArchiveStatus, &t.ArchiveError,
 		&t.AgentState, &t.InputRequestID,
@@ -319,8 +323,13 @@ type PendingApprovalTask struct {
 	ID                 string
 	ProjectID          string
 	Name               string
+	OwnerID            string
+	Stage              string
+	TaskTypeCode       string
+	Status             string
 	ApprovalInstanceID string
 	ApprovalStatus     string
+	ApprovalNodeName   string
 	AttemptCount       int
 }
 
@@ -330,7 +339,9 @@ func (s *Store) ListPendingApprovalTasks(ctx context.Context, limit int) ([]Pend
 		limit = 50
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, project_id, name, approval_instance_id, COALESCE(approval_status, ''), attempt_count
+		SELECT id, project_id, name, COALESCE(owner_id, ''), COALESCE(stage, ''),
+			COALESCE(task_type_code, ''), status, approval_instance_id,
+			COALESCE(approval_status, ''), COALESCE(approval_node_name, ''), attempt_count
 		FROM task
 		WHERE COALESCE(approval_instance_id, '') <> ''
 		  AND COALESCE(approval_status, '') = '审批中'
@@ -345,8 +356,9 @@ func (s *Store) ListPendingApprovalTasks(ctx context.Context, limit int) ([]Pend
 	out := make([]PendingApprovalTask, 0, limit)
 	for rows.Next() {
 		var t PendingApprovalTask
-		if err := rows.Scan(&t.ID, &t.ProjectID, &t.Name, &t.ApprovalInstanceID,
-			&t.ApprovalStatus, &t.AttemptCount); err != nil {
+		if err := rows.Scan(&t.ID, &t.ProjectID, &t.Name, &t.OwnerID, &t.Stage,
+			&t.TaskTypeCode, &t.Status, &t.ApprovalInstanceID,
+			&t.ApprovalStatus, &t.ApprovalNodeName, &t.AttemptCount); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -584,26 +596,34 @@ func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor str
 
 // TaskArtifact 是任务产出物，文件本体在 nwbd-file-manage。
 type TaskArtifact struct {
-	ID           string    `json:"id"`
-	TaskID       string    `json:"task_id"`
-	FMFileID     string    `json:"-"`
-	Name         string    `json:"name"`
-	Folder       string    `json:"folder"`
-	SizeBytes    int64     `json:"size"`
-	ContentType  string    `json:"content_type"`
-	UploadedBy   string    `json:"uploaded_by"`
-	UploaderName string    `json:"uploader_name"`
-	Attempt      int       `json:"attempt"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID            string     `json:"id"`
+	TaskID        string     `json:"task_id"`
+	FMFileID      string     `json:"-"`
+	Name          string     `json:"name"`
+	Folder        string     `json:"folder"`
+	SizeBytes     int64      `json:"size"`
+	ContentType   string     `json:"content_type"`
+	UploadedBy    string     `json:"uploaded_by"`
+	UploaderName  string     `json:"uploader_name"`
+	Attempt       int        `json:"attempt"`
+	ConfirmStatus string     `json:"confirm_status"`
+	ArchiveName   string     `json:"archive_name"`
+	ConfirmError  string     `json:"confirm_error"`
+	ConfirmedBy   string     `json:"confirmed_by"`
+	ConfirmedAt   *time.Time `json:"confirmed_at"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 const artifactColumns = `a.id, a.task_id, a.fm_file_id, a.name, a.folder, a.size_bytes,
-	COALESCE(a.content_type, ''), COALESCE(a.uploaded_by, ''), COALESCE(u.name, ''), a.attempt, a.created_at`
+	COALESCE(a.content_type, ''), COALESCE(a.uploaded_by, ''), COALESCE(u.name, ''), a.attempt,
+	COALESCE(a.confirm_status, ''), COALESCE(a.archive_name, ''), COALESCE(a.confirm_error, ''),
+	COALESCE(a.confirmed_by, ''), a.confirmed_at, a.created_at`
 
 func scanArtifact(row pgx.Row) (*TaskArtifact, error) {
 	var a TaskArtifact
 	err := row.Scan(&a.ID, &a.TaskID, &a.FMFileID, &a.Name, &a.Folder, &a.SizeBytes,
-		&a.ContentType, &a.UploadedBy, &a.UploaderName, &a.Attempt, &a.CreatedAt)
+		&a.ContentType, &a.UploadedBy, &a.UploaderName, &a.Attempt,
+		&a.ConfirmStatus, &a.ArchiveName, &a.ConfirmError, &a.ConfirmedBy, &a.ConfirmedAt, &a.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

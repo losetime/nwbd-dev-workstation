@@ -245,6 +245,7 @@ type ProcessInstance struct {
 	Tasks        []InstanceTask
 	Operations   []InstanceOperation
 	CurrentNode  string
+	CurrentNodeName string
 }
 
 // InstanceTask 是审批节点任务。
@@ -254,6 +255,7 @@ type InstanceTask struct {
 	Status     string
 	Result     string
 	Activity   string
+	GroupName  string
 	CreatedAt  *time.Time
 	FinishedAt *time.Time
 }
@@ -292,6 +294,7 @@ func (c *ApprovalClient) GetInstance(ctx context.Context, instanceID string) (*P
 			Status     string `json:"status"`
 			Result     string `json:"result"`
 			ActivityID string `json:"activityId"`
+			TaskGroupName string `json:"taskGroupName"`
 			CreateTime string `json:"createTime"`
 			FinishTime string `json:"finishTime"`
 		} `json:"tasks"`
@@ -336,7 +339,7 @@ func (c *ApprovalClient) GetInstance(ctx context.Context, instanceID string) (*P
 		inst.FormValues = append(inst.FormValues, FormValue{ID: f.ID, Name: f.Name, Value: f.Value, ExtValue: f.ExtValue})
 	}
 	for _, t := range out.Tasks {
-		task := InstanceTask{TaskID: fmt.Sprint(t.TaskID), UserID: t.UserID, Status: t.Status, Result: t.Result, Activity: t.ActivityID}
+		task := InstanceTask{TaskID: fmt.Sprint(t.TaskID), UserID: t.UserID, Status: t.Status, Result: t.Result, Activity: t.ActivityID, GroupName: t.TaskGroupName}
 		if t.CreateTime != "" {
 			ct := parseDingTime(t.CreateTime)
 			task.CreatedAt = &ct
@@ -348,6 +351,7 @@ func (c *ApprovalClient) GetInstance(ctx context.Context, instanceID string) (*P
 		inst.Tasks = append(inst.Tasks, task)
 		if inst.CurrentNode == "" && strings.EqualFold(t.Status, "RUNNING") {
 			inst.CurrentNode = t.ActivityID
+			inst.CurrentNodeName = t.TaskGroupName
 		}
 	}
 	for _, op := range out.OperationRecords {

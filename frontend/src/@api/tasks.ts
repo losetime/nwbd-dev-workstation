@@ -61,6 +61,8 @@ export interface BoardTask {
     subtask_done: number;
     approval_instance_id: string;
     approval_status: string;
+    approval_node_name: string;
+    restart_requested_at: string | null;
     /** 复核状态：'' / 待复核 / 待确认 / 通过 / 返工。 */
     review_status: string;
     review_rounds: number;
@@ -148,6 +150,12 @@ export interface TaskArtifact {
     uploader_name: string;
     /** 上传时任务处于第几次执行；0 表示任务建立时上传。 */
     attempt: number;
+    /** 产出确认状态：待确认 / 待上传 / 上传中 / 已确认 / 失败。 */
+    confirm_status?: string;
+    archive_name?: string;
+    confirm_error?: string;
+    confirmed_by?: string;
+    confirmed_at?: string | null;
     created_at: string;
 }
 
@@ -470,6 +478,34 @@ export function setTaskExecutionMode(id: string, mode: "agent" | "human"): Promi
     return request<{ ok: boolean }>(`/api/tasks/${id}/execution-mode`, {
         method: "PATCH",
         body: JSON.stringify({ mode }),
+    });
+}
+
+/** 负责人确认单个产出，异步上传文件管理。 */
+export function confirmTaskArtifact(taskId: string, artifactId: string): Promise<TaskArtifact> {
+    return request<TaskArtifact>(`/api/my/tasks/${taskId}/artifacts/${artifactId}/confirm`, {
+        method: "POST",
+    });
+}
+
+/** 负责人一键确认当前轮次全部待确认产出。 */
+export function confirmAllTaskArtifacts(taskId: string): Promise<{ confirmed: number }> {
+    return request<{ confirmed: number }>(`/api/my/tasks/${taskId}/artifacts/confirm-all`, {
+        method: "POST",
+    });
+}
+
+/** 通用任务重启：轮次 +1，重新进入执行。 */
+export function restartTask(taskId: string): Promise<{ attempt: number }> {
+    return request<{ attempt: number }>(`/api/my/tasks/${taskId}/restart`, {
+        method: "POST",
+    });
+}
+
+/** 暂不重启任务。 */
+export function dismissTaskRestart(taskId: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/my/tasks/${taskId}/restart/dismiss`, {
+        method: "POST",
     });
 }
 

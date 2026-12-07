@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -63,29 +62,6 @@ func (a *API) uploadPlanArtifact(
 		return
 	}
 
-	folder := strings.TrimSpace(task.ArchiveFolder)
-	if folder == "" && task.TaskTypeCode != "" {
-		if tt, typeErr := a.store.GetTaskType(r.Context(), task.TaskTypeCode); typeErr == nil && tt != nil {
-			folder = tt.ArchiveFolder
-		}
-	}
-	if folder == "" {
-		folder = "立项与策划"
-	}
-
-	// 文件管理只认合同审批实例；平台自建项目没有合同，留在本系统即可，不阻塞上传
-	fmFileID, archived := "", false
-	if project, err := a.store.GetProject(r.Context(), task.ProjectID); err == nil && project != nil &&
-		strings.TrimSpace(project.ContractInstanceID) != "" && a.files.Enabled() {
-		if fmProject, err := a.files.ProjectByInstance(r.Context(), project.ContractInstanceID); err != nil {
-			a.log.Warn("策划书归档：查询文件管理项目失败", "project", task.ProjectID, "error", err)
-		} else if result, err := a.files.Upload(r.Context(), fmProject.ID, folder, name, user.Name, bytes.NewReader(data)); err != nil {
-			a.log.Warn("策划书归档到文件管理失败", "project", task.ProjectID, "error", err)
-		} else {
-			fmFileID, archived = result.ID, true
-		}
-	}
-
 	contentType := strings.TrimSpace(header.Header.Get("Content-Type"))
 	if contentType == "" {
 		contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -98,7 +74,6 @@ func (a *API) uploadPlanArtifact(
 		SizeBytes:   int64(len(data)),
 		Content:     data,
 		Parsed:      parsed,
-		FMFileID:    fmFileID,
 		UploadedBy:  user.ID,
 	}); err != nil {
 		a.fail(w, "保存项目策划书失败", err)
@@ -114,23 +89,16 @@ func (a *API) uploadPlanArtifact(
 		a.log.Warn("索引项目策划书失败", "project", task.ProjectID, "error", err)
 	}
 
-	artifactFolder := ""
-	if archived {
-		artifactFolder = folder
-	}
-	art, err := a.store.AddArtifact(r.Context(), task.ID, task.AttemptCount, fmFileID, name,
-		artifactFolder, contentType, int64(len(data)), user.ID)
+	art, err := a.store.AddArtifactWithContent(r.Context(), task.ID, task.AttemptCount,
+		"", name, "", contentType, int64(len(data)), data, user.ID, nil)
 	if err != nil {
 		a.fail(w, "保存产出信息失败", err)
 		return
 	}
-	eventText := "上传项目策划书：" + name
-	if archived {
-		eventText += " → " + folder
-	}
+	eventText := "上传项目策划书：" + name + "（待确认）"
 	a.store.AddTaskEvent(r.Context(), task.ID, "artifact", eventText, user.ID, user.Name, "info", task.AttemptCount)
 	a.emitEvent(r, "task.artifact_uploaded", "task", task.ID, task.ProjectID, map[string]any{
-		"name": name, "folder": artifactFolder, "size": len(data), "plan": true,
+		"name": name, "size": len(data), "plan": true,
 	})
 
 	// 任务已完成后再补传：直接按新版本回填项目

@@ -167,11 +167,11 @@ func executorLoop(
 		default:
 		}
 
-		// 复核通过后待审批/待归档的任务优先发布。
-		if task, err := st.ClaimPublishTask(ctx, agent.ID); err != nil {
-			log.Error("认领发布任务失败", "agent", agent.Name, "error", err)
-		} else if task != nil {
-			publishTask(ctx, st, deps, log, agent, task)
+		// 负责人确认后的产出：后台异步上传到文件管理。
+		if up, err := st.ClaimArtifactUpload(ctx); err != nil {
+			log.Error("认领产出上传失败", "error", err)
+		} else if up != nil {
+			uploadConfirmedArtifact(ctx, st, log, deps.fm, up)
 			continue
 		}
 
@@ -744,43 +744,12 @@ func applyReviewOutcome(
 
 	switch verdict {
 	case "通过":
-		if task.TaskTypeCode == store.TaskTypeProjectPlanCode {
-			_ = st.ApplyReviewPass(ctx, task.ID)
-			if task.ApprovalInstanceID != "" && task.ApprovalStatus != "已通过" {
-				_ = st.SetTaskArchive(ctx, task.ID, "待审批", "等待 04 项目策划审批通过")
-				_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，等待 04 审批通过后归档发布", reviewer.ID, reviewer.Name, "info", task.AttemptCount)
-				emit(ctx, st, log, "agent", reviewer.ID, "task.plan_waiting_approval", "task", task.ID, task.ProjectID, map[string]any{
-					"approval_instance": task.ApprovalInstanceID, "approval_status": task.ApprovalStatus,
-				})
-				return
-			}
-			// 合同项目还没发起 04 审批：停在「待发起」，等部门经理批准提议后再排队归档。
-			if task.ApprovalInstanceID == "" {
-				if project, _ := st.GetProject(ctx, task.ProjectID); project != nil &&
-					strings.TrimSpace(project.ContractInstanceID) != "" {
-					_ = st.SetTaskArchive(ctx, task.ID, "待发起", "等待部门经理发起 04 项目策划审批")
-					_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，等待发起 04 项目策划审批", reviewer.ID, reviewer.Name, "info", task.AttemptCount)
-					return
-				}
-			}
-			if err := publishPlanTask(ctx, st, cfg, log, fm, *reviewer, task); err != nil {
-				log.Warn("项目策划书发布失败", "task", task.ID, "error", err)
-			}
-			return
-		}
-		project, _ := st.GetProject(ctx, task.ProjectID)
-		book, _ := st.PlaybookForProjectType(ctx, project.Type)
-		if reviewRequiresPM(project, book, task.Stage) {
-			_ = st.ApplyReviewPendingConfirm(ctx, task.ID, comments, round)
-			_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，等待项目经理确认", reviewer.ID, reviewer.Name, "info", task.AttemptCount)
-			emit(ctx, st, log, "agent", reviewer.ID, "task.review_pending_confirmation", "task", task.ID, task.ProjectID, map[string]any{
-				"round": round, "comments": comments, "reviewer": reviewer.Name,
-			})
-			return
-		}
-		if err := publishArtifactTask(ctx, st, deps, log, *reviewer, task); err != nil {
-			log.Warn("产出归档失败", "task", task.ID, "error", err)
-		}
+		_ = st.ApplyReviewPass(ctx, task.ID)
+		_ = st.MarkArtifactsPendingConfirm(ctx, task.ID, task.AttemptCount)
+		_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，产出待负责人确认", reviewer.ID, reviewer.Name, "success", task.AttemptCount)
+		emit(ctx, st, log, "agent", reviewer.ID, "task.review_passed", "task", task.ID, task.ProjectID, map[string]any{
+			"round": round, "reviewer": reviewer.Name,
+		})
 		return
 	case "返工":
 		if len(task.Skills) > 0 {

@@ -12,6 +12,7 @@ import {
     type TodoCounts,
 } from "@/@api/todos";
 import { retryTaskArchive } from "@/@api/agents";
+import { dismissTaskRestart, restartTask } from "@/@api/tasks";
 import LedgerList from "@/components/ledger/LedgerList.vue";
 import { useToast } from "@/composables/useToast";
 import { fmtDate } from "@/utils/project";
@@ -27,6 +28,7 @@ const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
 const filter = ref<"all" | PendingKind>("all");
 const deciding = ref("");
 const retrying = ref("");
+const restarting = ref("");
 
 function fmtTime(value: string): string {
     if (!value) return "";
@@ -52,6 +54,7 @@ const KINDS: { key: PendingKind; label: string }[] = [
     { key: "review", label: "复核升级" },
     { key: "gate", label: "门禁驳回" },
     { key: "archive", label: "待归档" },
+    { key: "restart", label: "任务重启" },
     { key: "overdue", label: "逾期" },
 ];
 
@@ -114,6 +117,36 @@ async function retryArchive(item: PendingItem): Promise<void> {
         toast.error(err instanceof Error ? err.message : "重新归档失败");
     } finally {
         retrying.value = "";
+    }
+}
+
+/** 04 退回后负责人确认重启任务。 */
+async function restart(item: PendingItem): Promise<void> {
+    if (!item.target_id || restarting.value) return;
+    restarting.value = item.target_id;
+    try {
+        const res = await restartTask(item.target_id);
+        toast.success(`任务已重启，开始第 ${res.attempt} 次执行`);
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "重启任务失败");
+    } finally {
+        restarting.value = "";
+    }
+}
+
+/** 暂不重启。 */
+async function dismissRestart(item: PendingItem): Promise<void> {
+    if (!item.target_id || restarting.value) return;
+    restarting.value = item.target_id;
+    try {
+        await dismissTaskRestart(item.target_id);
+        toast.success("已标记暂不重启");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    } finally {
+        restarting.value = "";
     }
 }
 
@@ -232,6 +265,24 @@ onMounted(() => {
                                     @click.stop="retryArchive(item)"
                                 >
                                     {{ retrying === item.target_id ? "处理中…" : "重新归档" }}
+                                </button>
+                            </template>
+                            <template v-else-if="item.kind === 'restart'">
+                                <button
+                                    class="btn-solid !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="restarting === item.target_id"
+                                    @click.stop="restart(item)"
+                                >
+                                    {{ restarting === item.target_id ? "处理中…" : "重启任务" }}
+                                </button>
+                                <button
+                                    class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="restarting === item.target_id"
+                                    @click.stop="dismissRestart(item)"
+                                >
+                                    暂不重启
                                 </button>
                             </template>
                             <span v-else class="cursor-pointer hover:text-ink" @click="open(item)">查看 →</span>
