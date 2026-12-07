@@ -658,7 +658,7 @@ onUnmounted(() => {
                     >
                         标记延期
                     </button>
-                    <button v-if="isOwner && task.status !== '已完成' && task.status !== '已取消'" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openComplete">
+                    <button v-if="isOwner && task.status !== '已完成' && task.status !== '已取消'" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openComplete">
                         任务完成
                     </button>
                     <button
@@ -776,7 +776,7 @@ onUnmounted(() => {
                         <div class="mt-2 flex flex-wrap gap-2">
                             <button
                                 v-if="isOwner || canReview"
-                                class="btn-quiet !py-1.5 text-[12px]"
+                                class="btn-solid !py-1.5 text-[12px]"
                                 type="button"
                                 :disabled="executorSaving || task.agent_state === '执行中'"
                                 @click="toggleAgentExecution"
