@@ -398,7 +398,7 @@ async function toggleAgentExecution(): Promise<void> {
     const next = agentEnabled.value ? "human" : "agent";
     try {
         await setTaskExecutionMode(taskId.value, next);
-        toast.success(next === "agent" ? "已改为 agent 执行" : "已改为人工执行");
+        toast.success(next === "agent" ? "已改为自动执行" : "已改为人机协同");
         await load();
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "切换失败");
@@ -580,7 +580,7 @@ onUnmounted(() => {
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">执行方式</h3>
                             <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="agentEnabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-line bg-paper text-ink-soft'">
-                                {{ agentEnabled ? "平台执行" : "人工执行" }}
+                                {{ agentEnabled ? "自动执行" : "人机协同" }}
                             </span>
                         </div>
                         <p class="mt-2 text-[12px] leading-6 text-ink-soft">
@@ -602,7 +602,7 @@ onUnmounted(() => {
                                 :disabled="executorSaving || task.agent_state === '执行中'"
                                 @click="toggleAgentExecution"
                             >
-                                {{ agentEnabled ? "改为人工执行" : "改为 agent 执行" }}
+                                {{ agentEnabled ? "改为人机协同" : "改为自动执行" }}
                             </button>
                             <button
                                 v-if="openSkillRequest"
@@ -948,7 +948,7 @@ onUnmounted(() => {
                                 >{{ s.source === "type" ? "类型固定" : "自加" }}</span>
                             </li>
                         </ul>
-                        <p v-else class="mt-2 text-[12px] text-ink-faint">未绑定技能。任务可以人工执行，也可以在「编辑」里绑定技能。</p>
+                        <p v-else class="mt-2 text-[12px] text-ink-faint">未绑定技能。任务可以人机协同，也可以在「编辑」里绑定技能。</p>
                     </section>
 
                     <!-- 产出（放右侧） -->

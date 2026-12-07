@@ -1280,7 +1280,7 @@ onMounted(load);
 
         <Modal :open="modal === 'exec'" title="执行配置" width="680px" @close="closeModal">
             <p class="text-[11px] leading-relaxed text-ink-faint">
-                任务类型默认 agent 执行；改成人工后，该类型新建的任务默认交给负责人。只影响新建任务，已有任务可在任务详情单独切换。
+                任务类型默认自动执行；改成人机协同后，该类型新建的任务默认交给负责人。只影响新建任务，已有任务可在任务详情单独切换。
             </p>
             <p v-if="execLoading" class="mt-4 text-[12px] text-ink-faint">正在读取…</p>
             <p v-else-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
@@ -1295,7 +1295,7 @@ onMounted(load);
                                     <span class="ml-1 font-mono text-[10px] text-ink-faint">{{ item.code }}</span>
                                 </p>
                                 <p class="mt-0.5 truncate text-[10.5px] text-ink-faint">
-                                    {{ item.skills.length ? "技能：" + item.skills.join("、") : "未绑定技能：agent 执行时按任务描述产出 Markdown" }}
+                                    {{ item.skills.length ? "技能：" + item.skills.join("、") : "未绑定技能：自动执行时按任务描述产出 Markdown" }}
                                 </p>
                             </div>
                             <label class="flex shrink-0 items-center gap-1 text-[11.5px] text-ink-soft">
@@ -1303,8 +1303,8 @@ onMounted(load);
                                 跳过
                             </label>
                             <select v-model="item.mode" class="field !w-auto !py-1 !text-[12px]" :disabled="item.skip">
-                                <option value="agent">agent 执行</option>
-                                <option value="human">人工执行</option>
+                                <option value="agent">自动执行</option>
+                                <option value="human">人机协同</option>
                             </select>
                             <select v-model="item.owner_id" class="field !w-auto !py-1 !text-[12px]" :disabled="item.skip">
                                 <option value="">自动派单</option>

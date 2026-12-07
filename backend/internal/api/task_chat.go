@@ -18,7 +18,7 @@ func (a *API) getTaskConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if task.ExecutionMode != "human" {
-		writeError(w, http.StatusConflict, "NOT_HUMAN_MODE", "只有人工执行的任务可以对话", nil)
+		writeError(w, http.StatusConflict, "NOT_HUMAN_MODE", "只有人机协同的任务可以对话", nil)
 		return
 	}
 	messages, err := a.store.ListChatMessages(r.Context(), task.ID, 100)
@@ -51,7 +51,7 @@ func (a *API) sendTaskMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if task.ExecutionMode != "human" {
-		writeError(w, http.StatusConflict, "NOT_HUMAN_MODE", "只有人工执行的任务可以对话", nil)
+		writeError(w, http.StatusConflict, "NOT_HUMAN_MODE", "只有人机协同的任务可以对话", nil)
 		return
 	}
 	var body struct {
@@ -97,7 +97,7 @@ func (a *API) saveTaskConversationArtifact(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if task.ExecutionMode != "human" {
-		writeError(w, http.StatusConflict, "NOT_HUMAN_MODE", "只有人工执行的任务可以对话", nil)
+		writeError(w, http.StatusConflict, "NOT_HUMAN_MODE", "只有人机协同的任务可以对话", nil)
 		return
 	}
 	jobID, err := a.store.CreateSaveChatJob(r.Context(), task.ID)

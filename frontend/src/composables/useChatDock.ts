@@ -87,7 +87,7 @@ async function refreshTask(id: string): Promise<void> {
     } catch (err) {
         task.error = err instanceof Error ? err.message : "读取对话失败";
         // 任务被切回 agent、已删除或已完成时，从浮窗移除。
-        if (task.error.includes("只有人工执行") || task.error.includes("任务不存在")) {
+        if (task.error.includes("只有人机协同") || task.error.includes("只有人工执行") || task.error.includes("任务不存在")) {
             const index = state.tasks.findIndex((t) => t.id === id);
             if (index >= 0) state.tasks.splice(index, 1);
             if (state.active === id) state.active = state.tasks[0]?.id ?? "";

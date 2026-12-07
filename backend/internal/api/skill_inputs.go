@@ -144,7 +144,7 @@ func (a *API) downloadSkillInputFile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// PATCH /api/tasks/{id}/execution-mode 切换 agent / 人工执行。
+// PATCH /api/tasks/{id}/execution-mode 切换自动执行 / 人机协同。
 func (a *API) setTaskExecutionMode(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.requirePerm(w, r, "mytask")
 	if !ok {
@@ -180,9 +180,9 @@ func (a *API) setTaskExecutionMode(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "更新执行方式失败", err)
 		return
 	}
-	action := "改为人工执行"
+	action := "改为人机协同"
 	if body.Mode == "agent" {
-		action = "改为 agent 执行"
+		action = "改为自动执行"
 	}
 	_ = a.store.AddTaskEvent(r.Context(), task.ID, "executor", action, user.ID, user.Name, "info", task.AttemptCount)
 	a.emitEvent(r, "task.execution_mode_changed", "task", task.ID, task.ProjectID, map[string]any{

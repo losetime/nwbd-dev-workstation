@@ -157,8 +157,8 @@ watch(
         <label v-if="showTaskType" class="flex flex-col gap-1">
             <span class="label !mb-0">执行方式</span>
             <select v-model="model.execution_mode" class="field">
-                <option value="agent">agent 执行</option>
-                <option value="human">人工执行</option>
+                <option value="agent">自动执行</option>
+                <option value="human">人机协同</option>
             </select>
         </label>
         <label class="flex flex-col gap-1">
