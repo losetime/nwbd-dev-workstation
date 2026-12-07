@@ -180,23 +180,29 @@ function closeMonitor(): void {
 onUnmounted(closeMonitor);
 
 function heartbeatMinutes(row: RunningExecution): number {
-    const ref = row.heartbeat_at || row.started_at;
+    const ref = row.heartbeat_at;
+    if (!ref) return -1;
     const time = new Date(ref).getTime();
-    if (Number.isNaN(time)) return 0;
+    if (Number.isNaN(time)) return -1;
     return Math.max(0, Math.floor((Date.now() - time) / 60000));
 }
 
 function heartbeatText(row: RunningExecution): string {
     const minutes = heartbeatMinutes(row);
+    if (minutes < 0) return "尚未上报";
     return minutes < 1 ? "刚刚" : `${minutes} 分钟前`;
 }
 
 function heartbeatLabel(row: RunningExecution): string {
-    return heartbeatMinutes(row) >= 10 ? "可能已中断" : "心跳正常";
+    const minutes = heartbeatMinutes(row);
+    if (minutes < 0) return "等待心跳";
+    return minutes >= 10 ? "可能已中断" : "心跳正常";
 }
 
 function heartbeatTone(row: RunningExecution): string {
-    return heartbeatMinutes(row) >= 10 ? "text-danger" : "text-emerald-700";
+    const minutes = heartbeatMinutes(row);
+    if (minutes < 0) return "text-ink-faint";
+    return minutes >= 10 ? "text-danger" : "text-emerald-700";
 }
 
 function openRunningTask(row: RunningExecution): void {
