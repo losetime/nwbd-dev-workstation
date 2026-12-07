@@ -289,7 +289,18 @@ func (s *Store) loadTaskSkills(ctx context.Context, items []BoardTask) error {
 // SetTaskApproval 更新任务关联审批的状态与错误信息。
 func (s *Store) SetTaskApproval(ctx context.Context, id, status, lastErr string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE task SET approval_status = NULLIF($2, ''), approval_error = NULLIF($3, ''), updated_at = now()
+		UPDATE task SET
+			approval_status = NULLIF($2, ''),
+			approval_error = NULLIF($3, ''),
+			archive_status = CASE
+				WHEN $2 = '已通过' AND archive_status = '待审批' THEN '待归档'
+				ELSE archive_status
+			END,
+			archive_error = CASE
+				WHEN $2 = '已通过' AND archive_status = '待审批' THEN ''
+				ELSE archive_error
+			END,
+			updated_at = now()
 		WHERE id = $1`, id, status, lastErr)
 	return err
 }

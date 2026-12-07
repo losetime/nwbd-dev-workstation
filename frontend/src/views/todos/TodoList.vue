@@ -11,6 +11,7 @@ import {
     type PendingKind,
     type TodoCounts,
 } from "@/@api/todos";
+import { retryTaskArchive } from "@/@api/agents";
 import LedgerList from "@/components/ledger/LedgerList.vue";
 import { useToast } from "@/composables/useToast";
 import { fmtDate } from "@/utils/project";
@@ -25,6 +26,7 @@ const executions = ref<ExecutionRow[]>([]);
 const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
 const filter = ref<"all" | PendingKind>("all");
 const deciding = ref("");
+const retrying = ref("");
 
 function fmtTime(value: string): string {
     if (!value) return "";
@@ -97,6 +99,21 @@ async function decide(item: PendingItem, status: "已批准" | "已拒绝"): Pro
         toast.error(err instanceof Error ? err.message : "处理失败");
     } finally {
         deciding.value = "";
+    }
+}
+
+/** 待归档任务：直接重新排队，交给 runner 认领。 */
+async function retryArchive(item: PendingItem): Promise<void> {
+    if (!item.target_id || retrying.value) return;
+    retrying.value = item.target_id;
+    try {
+        await retryTaskArchive(item.target_id);
+        toast.success("已重新排队归档");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "重新归档失败");
+    } finally {
+        retrying.value = "";
     }
 }
 
@@ -205,6 +222,16 @@ onMounted(() => {
                                     @click.stop="decide(item, '已拒绝')"
                                 >
                                     拒绝
+                                </button>
+                            </template>
+                            <template v-else-if="item.kind === 'archive'">
+                                <button
+                                    class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="retrying === item.target_id"
+                                    @click.stop="retryArchive(item)"
+                                >
+                                    {{ retrying === item.target_id ? "处理中…" : "重新归档" }}
                                 </button>
                             </template>
                             <span v-else class="cursor-pointer hover:text-ink" @click="open(item)">查看 →</span>

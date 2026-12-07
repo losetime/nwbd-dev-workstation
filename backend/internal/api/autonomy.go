@@ -248,7 +248,7 @@ func (a *API) rollbackAutonomyAction(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/admin/exceptions/tasks/{id}/retry-archive 重新尝试归档。
 func (a *API) retryTaskArchive(w http.ResponseWriter, r *http.Request) {
-	user, ok := a.requirePerm(w, r, "sysadmin")
+	user, ok := a.requirePerm(w, r, "mytask")
 	if !ok {
 		return
 	}
@@ -257,7 +257,13 @@ func (a *API) retryTaskArchive(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
-	if task.ReviewStatus != "通过" || task.ArchiveStatus != "待归档" {
+	if !isBoss(user) && task.OwnerID != user.ID {
+		if pm, _ := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID); !pm {
+			writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人或项目经理可以重新归档", nil)
+			return
+		}
+	}
+	if task.ReviewStatus != "通过" || (task.ArchiveStatus != "待归档" && task.ArchiveStatus != "待审批") {
 		writeError(w, http.StatusConflict, "NOT_RETRYABLE", "任务不在待归档状态", nil)
 		return
 	}

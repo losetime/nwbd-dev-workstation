@@ -184,7 +184,7 @@ func (s *Store) ClaimPublishTask(ctx context.Context, executorID string) (*Board
 			SELECT id FROM task
 			WHERE archive_status IN ('待审批', '待归档')
 			  AND review_status = '通过'
-			  AND executor_actor_id = $1
+			  AND (executor_actor_id = $1 OR executor_actor_id IS NULL)
 			  AND (COALESCE(approval_instance_id, '') = '' OR approval_status = '已通过')
 			ORDER BY updated_at
 			LIMIT 1

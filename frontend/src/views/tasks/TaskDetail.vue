@@ -74,6 +74,7 @@ const isOwner = ref(false);
 const skillInputs = ref<SkillInputList | null>(null);
 const skillModalOpen = ref(false);
 const executorSaving = ref(false);
+const archiveSaving = ref(false);
 const dock = useChatDock();
 
 const modal = ref("");
@@ -383,12 +384,16 @@ async function decideReview(decision: "通过" | "返工"): Promise<void> {
 }
 
 async function retryArchive(): Promise<void> {
+    if (archiveSaving.value) return;
+    archiveSaving.value = true;
     try {
         await retryTaskArchive(taskId.value);
         toast.success("已重新排队归档");
         await load();
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "重试归档失败");
+    } finally {
+        archiveSaving.value = false;
     }
 }
 
@@ -552,6 +557,16 @@ onUnmounted(() => {
                     </button>
                     <button v-if="isOwner && task.status !== '已完成' && task.status !== '已取消'" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openComplete">
                         完成并提交结果
+                    </button>
+                    <button
+                        v-if="canOperate && (task.archive_status === '待归档' || task.archive_status === '待审批')"
+                        class="btn-quiet !py-1.5 text-[12px]"
+                        type="button"
+                        :disabled="archiveSaving || (task.archive_status === '待审批' && task.approval_status !== '已通过')"
+                        :title="task.archive_error || ''"
+                        @click="retryArchive"
+                    >
+                        {{ archiveSaving ? "归档中…" : task.archive_status === "待审批" ? "立即归档" : "重试归档" }}
                     </button>
                     <button v-if="canEdit" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openEdit">编辑</button>
                     <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="modal = 'timeline'">执行时间线</button>
