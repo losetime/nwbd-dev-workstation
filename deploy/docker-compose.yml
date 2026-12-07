@@ -47,6 +47,7 @@ services:
       NWBD_WS_APPROVAL_CLIENT_SECRET: ${APPROVAL_CLIENT_SECRET:-}
       NWBD_WS_APPROVAL_AGENT_ID: ${APPROVAL_AGENT_ID:-0}
       NWBD_WS_APPROVAL_PROCESS_CODE: ${APPROVAL_PROCESS_CODE:-PROC-2E309DC0-76E4-47D4-94C4-F0A2780B4100}
+      NWBD_WS_APPROVAL_API_BASE: ${APPROVAL_API_BASE_API:-https://api.dingtalk.com}
       NWBD_WS_CONTRACT_PROCESS_CODE: ${CONTRACT_PROCESS_CODE:-PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F}
       NWBD_WS_CHANGE_PROCESS_CODE: ${CHANGE_PROCESS_CODE:-PROC-CA89833F-7725-4098-811D-9F52F3FDBA4D}
       NWBD_WS_PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8090}
@@ -92,6 +93,7 @@ services:
       NWBD_WS_APPROVAL_CLIENT_SECRET: ${APPROVAL_CLIENT_SECRET:-}
       NWBD_WS_APPROVAL_AGENT_ID: ${APPROVAL_AGENT_ID:-0}
       NWBD_WS_APPROVAL_PROCESS_CODE: ${APPROVAL_PROCESS_CODE:-PROC-2E309DC0-76E4-47D4-94C4-F0A2780B4100}
+      NWBD_WS_APPROVAL_API_BASE: ${APPROVAL_API_BASE_WORKER:-https://api.dingtalk.com}
       NWBD_WS_CONTRACT_PROCESS_CODE: ${CONTRACT_PROCESS_CODE:-PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F}
       NWBD_WS_CHANGE_PROCESS_CODE: ${CHANGE_PROCESS_CODE:-PROC-CA89833F-7725-4098-811D-9F52F3FDBA4D}
     depends_on:
@@ -219,6 +221,25 @@ services:
       - "0.0.0.0:8090:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - nwbd-dev-workstation-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mock-approval:
+    image: nwbd-dev-workstation-api:latest
+    container_name: nwbd-ws-mock-approval
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/mock-approval"]
+    environment:
+      MOCK_ADDR: ":8788"
+      MOCK_CONTRACT_INSTANCE: ${MOCK_CONTRACT_INSTANCE:-okeiHcI-RTukhrsTmLcIpw05041796116798}
+      MOCK_CONTRACT_DRAFT_URL: ${MOCK_CONTRACT_DRAFT_URL:-https://files.nwbd.net/projects/01M8REEQVX5NTY6EZT9N1VX2FE}
+    ports:
+      - "0.0.0.0:8788:8788"
     networks:
       - nwbd-dev-workstation-net
     logging:

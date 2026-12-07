@@ -56,7 +56,7 @@ func (c *ApprovalClient) accessToken(ctx context.Context) (string, error) {
 		"appKey": c.cfg.ApprovalClientID, "appSecret": c.cfg.ApprovalClientSecret,
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.cfg.DingTalkAPIBase+"/v1.0/oauth2/accessToken", bytes.NewReader(body))
+		c.cfg.ApprovalAPIBase+"/v1.0/oauth2/accessToken", bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
@@ -154,7 +154,7 @@ func (c *ApprovalClient) doRaw(ctx context.Context, method, path string, body an
 		}
 		reader = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.cfg.DingTalkAPIBase+path, reader)
+	req, err := http.NewRequestWithContext(ctx, method, c.cfg.ApprovalAPIBase+path, reader)
 	if err != nil {
 		return nil, err
 	}
