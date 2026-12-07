@@ -49,7 +49,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
 import { useAuth } from "@/store/auth";
-import { PROJECT_STATUSES, RISK_FLAGS, TYPE_SHORT, fmtDate, fmtWan, riskTone, statusTone } from "@/utils/project";
+import { PROJECT_STATUSES, RISK_FLAGS, fmtDate, fmtWan, riskTone, statusTone } from "@/utils/project";
 
 const route = useRoute();
 const router = useRouter();
@@ -722,7 +722,7 @@ onMounted(load);
                         <div class="flex flex-wrap items-center gap-2">
                             <h2 class="font-display text-[24px] leading-tight tracking-tight text-ink">{{ project.name }}</h2>
                             <span class="rounded border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft">
-                                {{ TYPE_SHORT[project.type] || project.type }}
+                                {{ project.type }}
                             </span>
                             <span class="rounded border border-line bg-white px-2 py-0.5 text-[10.5px] text-ink-faint">
                                 {{ project.source || "平台自建" }}
