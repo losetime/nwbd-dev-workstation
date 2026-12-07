@@ -875,7 +875,7 @@ onUnmounted(() => {
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="min-w-0 flex-1 truncate text-ink">{{ a.name }}</span>
                                     <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(a.size) }}</span>
-                                    <span v-if="a.confirm_status" class="rounded border px-1.5 py-0.5 text-[10px]" :class="confirmStatusTone(a)">
+                                    <span v-if="a.confirm_status && a.confirm_status !== '待确认'" class="rounded border px-1.5 py-0.5 text-[10px]" :class="confirmStatusTone(a)">
                                         {{ confirmStatusText(a) }}
                                     </span>
                                     <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openPreview(a)">预览</button>
