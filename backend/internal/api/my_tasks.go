@@ -41,15 +41,6 @@ func taskView(t *store.BoardTask) map[string]any {
 			"finished_at": t.FinishedAt,
 		}
 	}
-	// 进行中但长时间没有新事件 → 可能已中断
-	stalled := false
-	if t.Status == "进行中" {
-		ref := t.UpdatedAt
-		if t.LastEventAt != nil && t.LastEventAt.After(ref) {
-			ref = *t.LastEventAt
-		}
-		stalled = time.Since(ref) > 15*time.Minute
-	}
 	return map[string]any{
 		"id":                   t.ID,
 		"project_id":           t.ProjectID,
@@ -75,7 +66,6 @@ func taskView(t *store.BoardTask) map[string]any {
 		"skills":               skillsView(t),
 		"attempt_count":        t.AttemptCount,
 		"last_event_at":        t.LastEventAt,
-		"stalled":              stalled,
 		"updated_at":           t.UpdatedAt,
 		"created_at":           t.CreatedAt,
 		"created_by":           t.CreatedBy,

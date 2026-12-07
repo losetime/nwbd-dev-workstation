@@ -43,7 +43,6 @@ export interface BoardTask {
     skills: TaskSkill[];
     attempt_count: number;
     last_event_at: string | null;
-    stalled: boolean;
     updated_at: string;
     created_at: string;
     created_by: string;

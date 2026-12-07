@@ -148,9 +148,6 @@ onUnmounted(() => {
                     <span class="text-[11px] text-ink-faint">{{ t.project_name }}</span>
                     <span v-if="t.stage" class="text-[11px] text-ink-faint">· {{ t.stage }}</span>
                     <span v-if="t.overdue" class="ml-auto text-[11px] text-danger">已逾期</span>
-                    <span v-else-if="t.stalled" class="rounded ml-auto border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">
-                        可能已中断
-                    </span>
                 </div>
 
                 <h3 class="mt-2 font-display text-[16px] leading-snug text-ink">{{ t.name }}</h3>

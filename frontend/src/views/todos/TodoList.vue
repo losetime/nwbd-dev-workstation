@@ -1,19 +1,19 @@
 <script setup lang="ts">
 /** 我的待办：待处理（例外）+ 执行监控。 */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import {
     decideProjectDecision,
     listTodos,
-    type ExecutionRow,
     type PendingItem,
     type PendingKind,
+    type RunningExecution,
     type TodoCounts,
 } from "@/@api/todos";
 import { retryTaskArchive } from "@/@api/agents";
 import { dismissTaskRestart, restartTask } from "@/@api/tasks";
-import LedgerList from "@/components/ledger/LedgerList.vue";
+import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
 import { fmtDate } from "@/utils/project";
 
@@ -23,12 +23,14 @@ const toast = useToast();
 const loading = ref(true);
 const error = ref("");
 const pending = ref<PendingItem[]>([]);
-const executions = ref<ExecutionRow[]>([]);
+const running = ref<RunningExecution[]>([]);
 const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
 const filter = ref<"all" | PendingKind>("all");
 const deciding = ref("");
 const retrying = ref("");
 const restarting = ref("");
+const monitorOpen = ref(false);
+let monitorTimer: number | undefined;
 
 function fmtTime(value: string): string {
     if (!value) return "";
@@ -42,10 +44,6 @@ function fmtTime(value: string): string {
         hour12: false,
     });
 }
-
-const executionRows = computed(() =>
-    executions.value.map((row) => ({ ...row, at: fmtTime(row.at) })),
-);
 
 const KINDS: { key: PendingKind; label: string }[] = [
     { key: "decision", label: "待确认提议" },
@@ -68,18 +66,18 @@ const visible = computed(() =>
     filter.value === "all" ? pending.value : pending.value.filter((i) => i.kind === filter.value),
 );
 
-async function load(): Promise<void> {
-    loading.value = true;
+async function load(silent = false): Promise<void> {
+    if (!silent) loading.value = true;
     error.value = "";
     try {
         const data = await listTodos();
         pending.value = data.pending ?? [];
-        executions.value = data.executions ?? [];
+        running.value = data.running ?? [];
         counts.value = data.counts;
     } catch (err) {
         error.value = err instanceof Error ? err.message : "加载失败";
     } finally {
-        loading.value = false;
+        if (!silent) loading.value = false;
     }
 }
 
@@ -164,6 +162,48 @@ function kindTone(kind: string): string {
     return "border-line bg-paper text-ink-soft";
 }
 
+function openMonitor(): void {
+    monitorOpen.value = true;
+    void load(true);
+    if (monitorTimer) window.clearInterval(monitorTimer);
+    monitorTimer = window.setInterval(() => void load(true), 10000);
+}
+
+function closeMonitor(): void {
+    monitorOpen.value = false;
+    if (monitorTimer) {
+        window.clearInterval(monitorTimer);
+        monitorTimer = undefined;
+    }
+}
+
+onUnmounted(closeMonitor);
+
+function heartbeatMinutes(row: RunningExecution): number {
+    const ref = row.heartbeat_at || row.started_at;
+    const time = new Date(ref).getTime();
+    if (Number.isNaN(time)) return 0;
+    return Math.max(0, Math.floor((Date.now() - time) / 60000));
+}
+
+function heartbeatText(row: RunningExecution): string {
+    const minutes = heartbeatMinutes(row);
+    return minutes < 1 ? "刚刚" : `${minutes} 分钟前`;
+}
+
+function heartbeatLabel(row: RunningExecution): string {
+    return heartbeatMinutes(row) >= 10 ? "可能已中断" : "心跳正常";
+}
+
+function heartbeatTone(row: RunningExecution): string {
+    return heartbeatMinutes(row) >= 10 ? "text-danger" : "text-emerald-700";
+}
+
+function openRunningTask(row: RunningExecution): void {
+    closeMonitor();
+    void router.push(`/tasks/${row.task_id}`);
+}
+
 onMounted(() => {
     void load();
 });
@@ -178,19 +218,19 @@ onMounted(() => {
                     需要我处理的事项（按我参与的项目过滤）和平台执行中的任务。
                 </p>
             </div>
-            <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="load">刷新</button>
+            <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="load()">刷新</button>
         </header>
 
         <div class="mt-4 flex flex-wrap items-center gap-3 text-[11.5px] text-ink-soft">
             <span class="rounded border border-line bg-white px-2 py-1">
                 待处理 <b class="ml-1 text-[13px] text-ink">{{ counts.pending }}</b>
             </span>
-            <span class="rounded border border-line bg-white px-2 py-1">
+            <button class="rounded border border-line bg-white px-2 py-1 hover:border-accent" type="button" @click="openMonitor">
                 运行中 <b class="ml-1 text-[13px] text-ink">{{ counts.running }}</b>
-            </span>
+            </button>
         </div>
 
-        <div class="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div class="mt-4">
             <!-- 左：待处理 -->
             <div class="min-w-0">
                 <div class="flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-line">
@@ -290,18 +330,40 @@ onMounted(() => {
                     </li>
                 </ul>
             </div>
-
-            <!-- 右：执行监控 -->
-            <aside class="min-w-0 lg:sticky lg:top-4">
-                <header class="flex items-center justify-between">
-                    <h2 class="font-display text-[15px] text-ink">执行监控</h2>
-                    <span class="text-[10px] text-ink-faint">最近 10 条</span>
-                </header>
-                <div v-if="!executions.length" class="rounded-lg mt-2 border border-line bg-white px-4 py-10 text-center text-[11.5px] text-ink-faint">
-                    还没有执行记录
-                </div>
-                <LedgerList v-else class="mt-2" :rows="executionRows" />
-            </aside>
         </div>
+
+        <Modal :open="monitorOpen" title="执行监控" width="760px" @close="closeMonitor">
+            <div class="max-h-[60vh] overflow-y-auto">
+                <p v-if="!running.length" class="rounded-lg border border-line bg-paper px-4 py-10 text-center text-[12px] text-ink-faint">
+                    当前没有运行中的执行
+                </p>
+                <ul v-else class="divide-y divide-line">
+                    <li v-for="row in running" :key="row.run_id" class="py-3 text-[12px]">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button class="min-w-0 flex-1 truncate text-left text-ink hover:text-accent" type="button" @click="openRunningTask(row)">
+                                {{ row.task_name }}
+                            </button>
+                            <span class="shrink-0 text-[10.5px] text-ink-faint">{{ row.project_name }}</span>
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-faint">
+                            <span>{{ row.actor || "—" }}</span>
+                            <span v-if="row.skill">· {{ row.skill }}</span>
+                            <span v-if="row.model">· {{ row.model }}</span>
+                            <span>· 第 {{ row.attempt }} 次</span>
+                            <span>· 开始 {{ fmtTime(row.started_at) }}</span>
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span :class="heartbeatTone(row)">{{ heartbeatLabel(row) }} · {{ heartbeatText(row) }}</span>
+                            <span v-if="row.progress" class="min-w-0 flex-1 truncate text-ink-soft">{{ row.progress }}</span>
+                        </div>
+                        <p v-if="row.error" class="mt-1 text-[11px] text-danger">{{ row.error }}</p>
+                    </li>
+                </ul>
+            </div>
+            <template #footer>
+                <span class="mr-auto self-center text-[11px] text-ink-faint">每 10 秒自动刷新</span>
+                <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="load(true)">刷新</button>
+            </template>
+        </Modal>
     </section>
 </template>

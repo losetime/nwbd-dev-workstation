@@ -34,6 +34,24 @@ export interface ExecutionRow {
     at: string;
 }
 
+export interface RunningExecution {
+    run_id: string;
+    task_id: string;
+    task_name: string;
+    project_id: string;
+    project_name: string;
+    status: string;
+    actor: string;
+    model: string;
+    skill: string;
+    progress: string;
+    log_tail: string;
+    error: string;
+    attempt: number;
+    started_at: string;
+    heartbeat_at: string | null;
+}
+
 export interface TodoCounts {
     pending: number;
     running: number;
@@ -43,6 +61,7 @@ export interface TodoCounts {
 export interface TodosResult {
     pending: PendingItem[];
     executions: ExecutionRow[];
+    running: RunningExecution[];
     counts: TodoCounts;
 }
 

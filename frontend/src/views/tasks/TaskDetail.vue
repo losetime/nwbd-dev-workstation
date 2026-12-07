@@ -954,7 +954,6 @@ onUnmounted(() => {
                                 <dt class="text-ink-faint">状态</dt>
                                 <dd>
                                     <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="taskTone(task.status)">{{ task.status }}</span>
-                                    <span v-if="task.stalled" class="ml-1 text-[10.5px] text-amber-700">可能已中断</span>
                                     <span v-if="task.overdue" class="ml-1 text-[10.5px] text-danger">已逾期</span>
                                 </dd>
                             </div>
