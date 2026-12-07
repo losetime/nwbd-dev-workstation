@@ -489,51 +489,6 @@ func (s *server) ui(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(uiHTML2))
 }
 
-const uiHTML = `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>审批模拟控制台</title>
-<style>
-body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:24px;background:#f6f7f9;color:#1f2937}
-h1{font-size:20px;margin:0 0 16px}
-.card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px;margin-bottom:14px}
-.title{font-weight:600;margin-bottom:6px}
-.meta{color:#6b7280;font-size:12px;margin-bottom:8px}
-button{margin:0 6px 6px 0;padding:6px 12px;border:1px solid #d1d5db;border-radius:6px;background:#fff;cursor:pointer}
-button.primary{background:#2563eb;color:#fff;border-color:#2563eb}
-button.danger{color:#b91c1c;border-color:#fecaca;background:#fef2f2}
-pre{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:8px;font-size:11px;max-height:180px;overflow:auto}
-.empty{color:#6b7280}
-</style></head><body>
-<h1>审批模拟控制台</h1>
-<div style="margin-bottom:14px">
-  <button class="primary" onclick="seed()">种子 03 合同</button>
-  <button onclick="load()">刷新</button>
-  <span class="meta" id="msg"></span>
-</div>
-<div id="list" class="empty">加载中…</div>
-<script>
-async function api(url, opt){const r=await fetch(url,opt);if(!r.ok){document.getElementById('msg').textContent=await r.text();return null}return r.json()}
-async function seed(){const r=await api('/mock/seed-contract',{method:'POST'});if(r){document.getElementById('msg').textContent='已种子合同：'+r.instance_id;load()}}
-async function act(id,action){const r=await api('/mock/instances/'+encodeURIComponent(id)+'/'+action,{method:'POST'});if(r){document.getElementById('msg').textContent=action+' 成功';load()}}
-async function setForm(id){const name=prompt('表单字段名');if(!name)return;const value=prompt('新的值');if(value===null)return;const r=await api('/mock/instances/'+encodeURIComponent(id)+'/form',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,value})});if(r){document.getElementById('msg').textContent='表单已更新';load()}}
-async function load(){
-  const data=await api('/mock/instances');if(!data)return;
-  const list=document.getElementById('list');list.className='';
-  if(!data.instances.length){list.className='empty';list.textContent='还没有实例，先种子 03 合同。';return}
-  list.innerHTML=data.instances.map(i=>{
-    const form=(i.form||[]).filter(f=>f.name).map(f=>f.name+' = '+(f.value||'')).join('\n');
-    return '<div class="card"><div class="title">'+i.title+'</div>'+
-      '<div class="meta">'+i.id+' · '+i.status+' '+(i.result||'')+' · 当前：'+(i.node||'已结束')+'</div>'+
-      '<div><button class="primary" onclick="act(\''+i.id+'\',\'advance\')">同意当前节点</button>'+
-      '<button onclick="act(\''+i.id+'\',\'return\')">03 退回 02</button>'+
-      '<button class="danger" onclick="act(\''+i.id+'\',\'reject\')">拒绝</button>'+
-      '<button class="danger" onclick="act(\''+i.id+'\',\'terminate\')">撤销</button>'+
-      '<button onclick="setForm(\''+i.id+'\')">改表单</button></div>'+
-      '<pre>'+form+'</pre></div>';
-  }).join('');
-}
-load();
-</script></body></html>`
-
 func main() {
 	s := newServer()
 	mux := http.NewServeMux()
