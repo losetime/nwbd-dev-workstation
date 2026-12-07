@@ -119,7 +119,7 @@ services:
     environment:
       NWBD_WS_ENVIRONMENT: ${NWBD_WS_ENVIRONMENT:-local}
       NWBD_WS_LOG_LEVEL: ${NWBD_WS_LOG_LEVEL:-INFO}
-      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@host.docker.internal:5434/${POSTGRES_DB:-dev_workstation}
+      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@127.0.0.1:5434/${POSTGRES_DB:-dev_workstation}
       NWBD_WS_AGENT_ENABLED: ${AGENT_ENABLED:-true}
       NWBD_WS_AGENT_INTERVAL_SECONDS: ${AGENT_INTERVAL_SECONDS:-5}
       NWBD_WS_AUTONOMY_INTERVAL_SECONDS: ${AUTONOMY_INTERVAL_SECONDS:-300}
@@ -159,12 +159,14 @@ services:
     environment:
       NWBD_WS_ENVIRONMENT: ${NWBD_WS_ENVIRONMENT:-local}
       NWBD_WS_LOG_LEVEL: ${NWBD_WS_LOG_LEVEL:-INFO}
-      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@host.docker.internal:5434/${POSTGRES_DB:-dev_workstation}
+      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@127.0.0.1:5434/${POSTGRES_DB:-dev_workstation}
       NWBD_WS_RUNNER_ENABLED: ${RUNNER_ENABLED:-true}
       NWBD_WS_RUNNER_INTERVAL_SECONDS: ${RUNNER_INTERVAL_SECONDS:-5}
       NWBD_WS_MODEL_BASE: ${MODEL_BASE:-https://opencode.ai/inference/go}
       NWBD_WS_MODEL_NAME: ${MODEL_NAME:-deepseek-v4.1-flash}
       NWBD_WS_MODEL_TLS12: ${MODEL_TLS12:-false}
+      # 复核要先生成较多思考内容，4096 tokens 会被思考占满导致正文为空
+      NWBD_WS_MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-300}
       NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
       # runner 本地用 host 网络，文件管理走宿主机映射端口；生产用 bridge 可直连 nwbd-fm-api
       NWBD_WS_FILE_MANAGE_BASE: ${RUNNER_FILE_MANAGE_BASE:-http://127.0.0.1:8082}

@@ -152,7 +152,9 @@ const chatRouterPrompt = `你负责决定任务对话走哪条通道。只输出
 
 规则：
 - 需要查看或修改工作区文件、生成/改写交付文件、运行脚本、检查产出内容 → workspace。
-- 只根据给出的任务数据就能回答（状态、负责人、计划、进度、怎么操作、建议、讨论）→ chat，并在 reply 里直接回答；中文 Markdown，简洁，不编造。`
+- 任何询问文档或产出内容的问题（指标、条款、金额、人数、天数、进度、章节、原文表述、文档里有没有写等），即使问的是“当前”，都必须走 workspace，不得只看任务数据就回答。
+- 只根据给出的任务数据就能回答（状态、负责人、计划、进度、怎么操作、建议、讨论）→ chat，并在 reply 里直接回答；中文 Markdown，简洁，不编造。
+- 拿不准就走 workspace。`
 
 // decideChatRoute 让模型判断这条消息是否需要读写工作区：chat 直接回答，workspace 走沙箱。
 func decideChatRoute(ctx context.Context, st *store.Store, deps *skillDeps, task *store.BoardTask, message string) (string, string, error) {
@@ -286,22 +288,40 @@ func saveChatArtifact(ctx context.Context, st *store.Store, log *slog.Logger, ta
 	outDir := filepath.Join(dir, "output")
 	priority := map[string]int{".pptx": 0, ".docx": 1, ".pdf": 2, ".xlsx": 3, ".md": 4}
 	best := ""
-	bestRank := 99
+	bestClass := 99
+	bestDepth := 99
+	var bestMod time.Time
 	_ = filepath.Walk(outDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info == nil || info.IsDir() {
 			return nil
 		}
+		name := info.Name()
+		if info.Size() == 0 || strings.HasPrefix(name, "~$") || strings.HasPrefix(name, ".") {
+			return nil
+		}
 		ext := strings.ToLower(filepath.Ext(path))
-		rank, ok := priority[ext]
+		class, ok := priority[ext]
 		if !ok {
 			return nil
 		}
-		// 优先浅层文件，避免把临时目录里的中间产物当成交付物。
 		depth := strings.Count(strings.TrimPrefix(path, outDir), string(os.PathSeparator))
-		rank = rank*10 + depth
-		if rank < bestRank {
-			bestRank = rank
+		// 同类文件优先取最新修改的那份：对话里智能体可能把改动写到 output 的子目录，
+		// 不能因为那份更深就退回保存未改动的顶层原文件。
+		better := false
+		if class < bestClass {
+			better = true
+		} else if class == bestClass {
+			if info.ModTime().After(bestMod) {
+				better = true
+			} else if info.ModTime().Equal(bestMod) && depth < bestDepth {
+				better = true
+			}
+		}
+		if better {
 			best = path
+			bestClass = class
+			bestDepth = depth
+			bestMod = info.ModTime()
 		}
 		return nil
 	})

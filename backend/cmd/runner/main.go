@@ -626,7 +626,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 	result, err := client.Chat(ctx, runID, []model.Message{
 		{Role: "system", Content: reviewSystemPrompt},
 		{Role: "user", Content: reviewUserPrompt(task, content, checks, nil, hits, projectContext)},
-	}, 4096)
+	}, 16384)
 	if err != nil {
 		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, err.Error())
 		_ = st.DeferReview(ctx, task.ID)
