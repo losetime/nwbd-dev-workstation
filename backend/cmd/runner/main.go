@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -862,6 +863,17 @@ func isPlanArtifact(ctx context.Context, st *store.Store, task *store.BoardTask)
 	return strings.HasSuffix(name, ".docx") && !strings.HasSuffix(name, ".pptx")
 }
 
+// archiveFileName 给归档文件加时间戳，避免文件管理同名覆盖。
+// 例：项目策划.docx -> 项目策划_20261207143015.docx
+func archiveFileName(name string) string {
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	if strings.TrimSpace(base) == "" {
+		base = "项目策划"
+	}
+	return fmt.Sprintf("%s_%s%s", base, time.Now().Format("20060102150405"), ext)
+}
+
 func publishPlanTask(
 	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger,
 	fm *filemanage.PublicClient, agent store.Actor, task *store.BoardTask,
@@ -920,11 +932,12 @@ func publishPlanTask(
 	if err != nil {
 		return markArchiveFailed(ctx, st, log, task, "文件管理项目未就绪："+err.Error())
 	}
-	uploaded, err := fm.Upload(ctx, fmProject.ID, "立项与策划", art.Name, task.OwnerName, bytes.NewReader(art.Content))
+	archiveName := archiveFileName(art.Name)
+	uploaded, err := fm.Upload(ctx, fmProject.ID, "立项与策划", archiveName, task.OwnerName, bytes.NewReader(art.Content))
 	if err != nil {
 		return markArchiveFailed(ctx, st, log, task, "上传文件管理失败："+err.Error())
 	}
-	if err := st.SavePublishedPlan(ctx, task.ProjectID, task.ID, art.Name, art.ContentType,
+	if err := st.SavePublishedPlan(ctx, task.ProjectID, task.ID, archiveName, art.ContentType,
 		int64(len(art.Content)), parsed, uploaded.ID, task.OwnerID); err != nil {
 		return markArchiveFailed(ctx, st, log, task, "保存策划书台账失败："+err.Error())
 	}
@@ -944,7 +957,7 @@ func publishPlanTask(
 		"plan":           true, "file_id": uploaded.ID,
 	})
 	emit(ctx, st, log, "agent", agent.ID, "task.plan_published", "task", task.ID, task.ProjectID, map[string]any{
-		"file_id": uploaded.ID, "file_name": art.Name, "fm_project": fmProject.ID,
+		"file_id": uploaded.ID, "file_name": archiveName, "fm_project": fmProject.ID,
 	})
 	notifyArchiveResult(ctx, st, log, task, "已归档", "项目策划书已归档到文件管理")
 	log.Info("项目策划书已发布", "task", task.ID, "file", uploaded.ID)
