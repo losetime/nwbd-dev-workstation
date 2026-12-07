@@ -205,6 +205,7 @@ func (s *server) handleInstances(w http.ResponseWriter, r *http.Request) {
 			BusinessID: "MOCK-BIZ-" + strconv.FormatInt(time.Now().Unix(), 10),
 			OriginatorID: req.OriginatorUserID, CreateTime: time.Now(),
 			Form: req.FormComponentValues, Node: 0, ProcessCode: req.ProcessCode,
+			Operations: []operation{{UserID: req.OriginatorUserID, Date: cstNow(), Type: "START_PROCESS_INSTANCE", Result: "NONE", ShowName: "提交申请"}},
 		}
 		s.addTask(inst, 0)
 		s.instances[id] = inst
@@ -322,11 +323,32 @@ func (s *server) currentNode(inst *instance) string {
 }
 
 func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ProjectCode  string `json:"project_code"`
+		ContractName string `json:"contract_name"`
+		Customer     string `json:"customer"`
+		Amount       string `json:"amount"`
+		PMID         string `json:"pm_id"`
+		PMName       string `json:"pm_name"`
+		DraftURL     string `json:"draft_url"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	pick := func(value, envKey, def string) string {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+		return env(envKey, def)
+	}
+	projectCode := pick(req.ProjectCode, "MOCK_PROJECT_CODE", "26HT112-课程考核（测试）")
+	contractName := pick(req.ContractName, "MOCK_CONTRACT_NAME", "课程考核管理系统")
+	customer := pick(req.Customer, "MOCK_CUSTOMER", "陆军工程大学")
+	amount := pick(req.Amount, "MOCK_CONTRACT_AMOUNT", "996000")
+	pmID := pick(req.PMID, "MOCK_PM_ID", "17361269875072498")
+	pmName := pick(req.PMName, "MOCK_PM_NAME", "朱凯亮")
+	draft := pick(req.DraftURL, "MOCK_CONTRACT_DRAFT_URL", "https://files.nwbd.net/projects/01M8REEQVX5NTY6EZT9N1VX2FE")
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	draft := env("MOCK_CONTRACT_DRAFT_URL", "https://files.nwbd.net/projects/01M8REEQVX5NTY6EZT9N1VX2FE")
-	pmID := env("MOCK_PM_ID", "17361269875072498")
-	pmName := env("MOCK_PM_NAME", "朱凯亮")
 	now := time.Now()
 	inst := &instance{
 		ID: s.contract, Title: "刘玉婷提交的03_销售合同签订", Status: "COMPLETED", Result: "agree",
@@ -334,10 +356,10 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 		FinishTime: &now, Node: len(nodes),
 		ProcessCode: env("MOCK_CONTRACT_PROCESS_CODE", "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"),
 		Form: []formValue{
-			{Name: "项目代号", Value: env("MOCK_PROJECT_CODE", "26HT112-课程考核（测试）")},
-			{Name: "合同名称", Value: env("MOCK_CONTRACT_NAME", "课程考核管理系统")},
-			{Name: "甲方单位", Value: env("MOCK_CUSTOMER", "陆军工程大学")},
-			{Name: "合同金额（元）", Value: env("MOCK_CONTRACT_AMOUNT", "996000")},
+			{Name: "项目代号", Value: projectCode},
+			{Name: "合同名称", Value: contractName},
+			{Name: "甲方单位", Value: customer},
+			{Name: "合同金额（元）", Value: amount},
 			{Name: "项目经理（项目部经理指派）", Value: pmName,
 				ExtValue: fmt.Sprintf(`[{"emplId":"%s","name":"%s"}]`, pmID, pmName)},
 			{Name: "合同初稿文件存放位置", Value: draft},
@@ -349,6 +371,14 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 	}
 	s.instances[inst.ID] = inst
 	writeJSON(w, map[string]any{"ok": true, "instance_id": inst.ID})
+}
+
+// reset 清空全部实例，方便重新开始测试。
+func (s *server) reset(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.instances = map[string]*instance{}
+	writeJSON(w, map[string]any{"ok": true})
 }
 
 func (s *server) controlList(w http.ResponseWriter, r *http.Request) {
@@ -364,8 +394,9 @@ func (s *server) controlList(w http.ResponseWriter, r *http.Request) {
 		inst := s.instances[id]
 		out = append(out, map[string]any{
 			"id": inst.ID, "title": inst.Title, "status": inst.Status, "result": inst.Result,
-			"node": s.currentNode(inst), "form": inst.Form, "tasks": inst.Tasks,
-			"operations": inst.Operations,
+			"node": s.currentNode(inst), "node_index": inst.Node,
+			"create_time": inst.CreateTime.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02T15:04:05Z"),
+			"form": inst.Form, "tasks": inst.Tasks, "operations": inst.Operations,
 		})
 	}
 	writeJSON(w, map[string]any{"instances": out})
@@ -455,7 +486,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 func (s *server) ui(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(uiHTML))
+	_, _ = w.Write([]byte(uiHTML2))
 }
 
 const uiHTML = `<!doctype html>
@@ -512,6 +543,7 @@ func main() {
 	mux.HandleFunc("/v1.0/workflow/processes/instanceIds/query", s.handleInstanceIDs)
 	mux.HandleFunc("/v1.0/workflow/processInstances", s.handleInstances)
 	mux.HandleFunc("/mock/seed-contract", s.seedContract)
+	mux.HandleFunc("/mock/reset", s.reset)
 	mux.HandleFunc("/mock/instances/", s.controlAction)
 	mux.HandleFunc("/mock/instances", s.controlList)
 	mux.HandleFunc("/", s.ui)
