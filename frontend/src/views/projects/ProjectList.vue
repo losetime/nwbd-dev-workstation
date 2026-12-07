@@ -13,7 +13,6 @@ import {
     PROJECT_TYPES,
     RISK_FLAGS,
     STAGES,
-    TYPE_SHORT,
     fmtDate,
     fmtWan,
     riskTone,
@@ -211,7 +210,7 @@ onMounted(load);
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="font-display text-[17px] leading-snug text-ink">{{ p.name }}</h3>
                             <span class="rounded border border-line bg-paper px-2 py-0.5 text-[10.5px] text-ink-soft">
-                                {{ TYPE_SHORT[p.type] || p.type }}
+                                {{ p.type }}
                             </span>
                             <span class="rounded border border-line bg-white px-2 py-0.5 text-[10.5px] text-ink-faint">
                                 {{ p.source || "平台自建" }}
