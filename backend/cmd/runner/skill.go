@@ -96,6 +96,8 @@ func runSkillTask(
 		_ = st.DeferAgentTask(ctx, task.ID, "创建执行记录失败："+err.Error())
 		return
 	}
+	stopHeartbeat := startRunHeartbeat(ctx, st, runID)
+	defer stopHeartbeat()
 	_ = st.AddTaskEvent(ctx, task.ID, "run",
 		fmt.Sprintf("技能执行开始：%s v%d", pkg.Name, pkg.Version), agent.ID, agent.Name, "info", task.AttemptCount)
 	emit(ctx, st, log, "agent", agent.ID, "task.execution_started", "task", task.ID, task.ProjectID, map[string]any{

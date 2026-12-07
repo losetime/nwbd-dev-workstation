@@ -559,6 +559,8 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		_ = st.DeferReview(ctx, task.ID)
 		return
 	}
+	stopHeartbeat := startRunHeartbeat(ctx, st, runID)
+	defer stopHeartbeat()
 	art, err := st.LatestArtifact(ctx, task.ID, task.AttemptCount)
 	if err != nil {
 		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, "读取产出失败："+err.Error())

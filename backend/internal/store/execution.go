@@ -162,6 +162,14 @@ func (s *Store) UpdateRunProgress(ctx context.Context, id, text string) error {
 	return err
 }
 
+// TouchRun 只刷新运行心跳，不改进度文本。
+func (s *Store) TouchRun(ctx context.Context, id string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE run SET heartbeat_at = now()
+		WHERE id = $1 AND status = '运行中'`, id)
+	return err
+}
+
 // SaveRunLog 保存执行日志尾部，workspace 清理后仍可排查。
 func (s *Store) SaveRunLog(ctx context.Context, id, log string) error {
 	if len(log) > 8192 {

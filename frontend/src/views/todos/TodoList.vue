@@ -195,14 +195,18 @@ function heartbeatText(row: RunningExecution): string {
 
 function heartbeatLabel(row: RunningExecution): string {
     const minutes = heartbeatMinutes(row);
-    if (minutes < 0) return "等待心跳";
-    return minutes >= 10 ? "可能已中断" : "心跳正常";
+    if (minutes < 0) return "启动中";
+    if (minutes < 2) return "心跳正常";
+    if (minutes < 10) return "长时间无进展";
+    return "可能已中断";
 }
 
 function heartbeatTone(row: RunningExecution): string {
     const minutes = heartbeatMinutes(row);
     if (minutes < 0) return "text-ink-faint";
-    return minutes >= 10 ? "text-danger" : "text-emerald-700";
+    if (minutes < 2) return "text-emerald-700";
+    if (minutes < 10) return "text-amber-700";
+    return "text-danger";
 }
 
 function openRunningTask(row: RunningExecution): void {

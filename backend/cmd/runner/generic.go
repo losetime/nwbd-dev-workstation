@@ -32,6 +32,8 @@ func runGenericTask(
 		_ = st.DeferAgentTask(ctx, task.ID, "创建执行记录失败："+err.Error())
 		return
 	}
+	stopHeartbeat := startRunHeartbeat(ctx, st, runID)
+	defer stopHeartbeat()
 	_ = st.AddTaskEvent(ctx, task.ID, "run", "平台执行者开始处理任务", agent.ID, agent.Name, "info", task.AttemptCount)
 	_ = st.UpdateRunProgress(ctx, runID, "读取任务与项目数据")
 	emit(ctx, st, log, "agent", agent.ID, "task.execution_started", "task", task.ID, task.ProjectID, map[string]any{
