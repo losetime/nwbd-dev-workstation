@@ -1,7 +1,13 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
+	"sort"
+	"strings"
+
+	"nwbd-dev-workstation/internal/store"
 )
 
 // PATCH /api/projects/{id}/decisions/{decisionId} 项目经理 / 部门经理确认阶段推进提议。
@@ -60,6 +66,18 @@ func (a *API) decideProjectDecision(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_STATUS", "只能批准或拒绝", nil)
 		return
 	}
+	if payload.Status == "已批准" && decision.Action == "stage.tasks_generate" {
+		missing, err := a.missingStageRoles(r.Context(), projectID, decision)
+		if err != nil {
+			a.fail(w, "校验阶段任务岗位失败", err)
+			return
+		}
+		if len(missing) > 0 {
+			writeError(w, http.StatusUnprocessableEntity, "ROLE_UNASSIGNED",
+				"以下岗位还没有项目成员："+strings.Join(missing, "、")+"；请先在「项目人员」里添加后再批准", nil)
+			return
+		}
+	}
 	changed, err := a.store.SetDecisionStatus(r.Context(), decision.ID, payload.Status, user.ID)
 	if err != nil {
 		a.fail(w, "更新提议失败", err)
@@ -76,4 +94,50 @@ func (a *API) decideProjectDecision(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	writeOK(w, map[string]any{"ok": true})
+}
+
+// missingStageRoles 检查 stage.tasks_generate 提议里要生成的任务类型，返回没人负责的岗位。
+// 在批准前拦截，提议保持「提议」状态，补人后可以再次批准。
+func (a *API) missingStageRoles(ctx context.Context, projectID string, d *store.Decision) ([]string, error) {
+	var payload struct {
+		Codes []string `json:"codes"`
+	}
+	if len(d.Payload) > 0 {
+		_ = json.Unmarshal(d.Payload, &payload)
+	}
+	missing := map[string]bool{}
+	for _, code := range payload.Codes {
+		tt, err := a.store.GetTaskType(ctx, code)
+		if err != nil {
+			return nil, err
+		}
+		if tt == nil {
+			continue
+		}
+		if _, ruleOwner := a.store.ResolveTaskRule(ctx, projectID, d.TargetID, code); ruleOwner != "" {
+			member, err := a.store.IsProjectMember(ctx, projectID, ruleOwner)
+			if err != nil {
+				return nil, err
+			}
+			if member {
+				continue
+			}
+		}
+		if tt.DefaultProjectRole == "" {
+			continue
+		}
+		member, err := a.store.FirstMemberByRole(ctx, projectID, tt.DefaultProjectRole)
+		if err != nil {
+			return nil, err
+		}
+		if member == nil {
+			missing[tt.DefaultProjectRole] = true
+		}
+	}
+	out := make([]string, 0, len(missing))
+	for role := range missing {
+		out = append(out, role)
+	}
+	sort.Strings(out)
+	return out, nil
 }
