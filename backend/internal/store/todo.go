@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -119,4 +120,43 @@ func (s *Store) CompletePlanTodos(ctx context.Context, projectID string) error {
 		UPDATE todo SET status = '已完成', done_at = now()
 		WHERE project_id = $1 AND kind = 'project_plan' AND status = '待处理'`, projectID)
 	return err
+}
+
+// CreateArtifactUploadedTodo 产出上传成功后给负责人留一条「产出已上传」待办。
+// 同一项目复用同一条，标题刷新为最近一次上传。
+func (s *Store) CreateArtifactUploadedTodo(ctx context.Context, userID, projectID, title string) error {
+	if strings.TrimSpace(userID) == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO todo (id, user_id, project_id, kind, title)
+		VALUES ($1, $2, $3, 'artifact_uploaded', $4)
+		ON CONFLICT (user_id, kind, project_id) DO UPDATE SET
+			title = EXCLUDED.title, status = '待处理', done_at = NULL, created_at = now()`,
+		NewID(), userID, projectID, truncateText(title, 255))
+	return err
+}
+
+// ListSystemTodosByKind 取某人某类未处理的系统待办。
+func (s *Store) ListSystemTodosByKind(ctx context.Context, userID, kind string) ([]SystemTodo, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id, t.user_id, COALESCE(t.project_id, ''), COALESCE(p.name, ''),
+			t.kind, t.title, t.status, t.created_at
+		FROM todo t LEFT JOIN project p ON p.id = t.project_id
+		WHERE t.user_id = $1 AND t.kind = $2 AND t.status = '待处理'
+		ORDER BY t.created_at DESC`, userID, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]SystemTodo, 0, 8)
+	for rows.Next() {
+		var item SystemTodo
+		if err := rows.Scan(&item.ID, &item.UserID, &item.ProjectID, &item.ProjectName,
+			&item.Kind, &item.Title, &item.Status, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }

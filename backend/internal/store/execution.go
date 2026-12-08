@@ -259,6 +259,7 @@ func (s *Store) AddArtifactWithContent(
 	ctx context.Context, taskID string, attempt int, fmFileID, name, folder, contentType string,
 	size int64, content []byte, userID string, meta []byte,
 ) (*TaskArtifact, error) {
+	name = TimestampedArtifactName(name, time.Now())
 	art := TaskArtifact{
 		ID: NewID(), TaskID: taskID, FMFileID: fmFileID, Name: name, Folder: folder,
 		SizeBytes: size, ContentType: contentType, Attempt: attempt, CreatedAt: time.Now(),

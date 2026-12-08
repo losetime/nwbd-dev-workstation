@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -289,6 +291,30 @@ func ArtifactUploadName(name string, at time.Time) string {
 	}
 	if base == "" {
 		base = "产出"
+	}
+	return fmt.Sprintf("%s_%s%s", base, at.Format("20060102150405"), ext)
+}
+
+// TimestampedArtifactName 在产出创建时生成带时间戳的名字；已经带时间戳的不重复添加。
+func TimestampedArtifactName(name string, at time.Time) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "产出"
+	}
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	if len(base) >= 15 && base[len(base)-15] == '_' {
+		suffix := base[len(base)-14:]
+		digits := true
+		for _, r := range suffix {
+			if r < '0' || r > '9' {
+				digits = false
+				break
+			}
+		}
+		if digits {
+			return name
+		}
 	}
 	return fmt.Sprintf("%s_%s%s", base, at.Format("20060102150405"), ext)
 }

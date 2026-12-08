@@ -50,6 +50,7 @@ func (a *API) uploadPlanArtifact(
 			"项目策划书请上传 .docx（Word）文件", nil)
 		return
 	}
+	name = store.TimestampedArtifactName(name, time.Now())
 	doc, err := plandoc.ParseBytes(data)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "PLAN_PARSE_FAILED",

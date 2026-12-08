@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"strings"
-	"time"
 
 	"nwbd-dev-workstation/internal/store"
 )
@@ -50,7 +49,7 @@ func (a *API) confirmTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "ALREADY_CONFIRMED", "该产出已经归档", nil)
 		return
 	}
-	archiveName := store.ArtifactUploadName(art.Name, time.Now())
+	archiveName := art.Name
 	ok, err = a.store.ConfirmArtifact(r.Context(), art.ID, archiveName, user.ID)
 	if err != nil {
 		a.fail(w, "确认产出失败", err)
@@ -108,7 +107,7 @@ func (a *API) confirmAllTaskArtifacts(w http.ResponseWriter, r *http.Request) {
 		if art.ConfirmStatus != "待确认" && art.ConfirmStatus != "失败" {
 			continue
 		}
-		archiveName := store.ArtifactUploadName(art.Name, time.Now())
+		archiveName := art.Name
 		if ok, err := a.store.ConfirmArtifact(r.Context(), art.ID, archiveName, user.ID); err == nil && ok {
 			count++
 			_ = a.store.AddTaskEvent(r.Context(), task.ID, "artifact", "确认产出："+art.Name+"，等待归档", user.ID, user.Name, "info", task.AttemptCount)

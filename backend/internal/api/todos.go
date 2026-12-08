@@ -143,6 +143,16 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 			"task", row.TaskID, row.OccurredAt, ""))
 	}
 
+	uploadedTodos, err := a.store.ListSystemTodosByKind(ctx, user.ID, "artifact_uploaded")
+	if err != nil {
+		a.fail(w, "读取产出已上传待办失败", err)
+		return
+	}
+	for _, row := range uploadedTodos {
+		pending = append(pending, pendingView("artifact_uploaded", "产出已上传", row.Title,
+			"", row.ProjectID, row.ProjectName, "todo", row.ID, row.CreatedAt, ""))
+	}
+
 	sort.SliceStable(pending, func(i, j int) bool {
 		ti, _ := pending[i]["occurred_at"].(time.Time)
 		tj, _ := pending[j]["occurred_at"].(time.Time)

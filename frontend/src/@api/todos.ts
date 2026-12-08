@@ -9,6 +9,7 @@ export type PendingKind =
     | "decision"
     | "restart"
     | "artifact_confirm"
+    | "artifact_uploaded"
     | "needs_input";
 
 export interface PendingItem {
@@ -67,6 +68,11 @@ export interface TodosResult {
 
 export function listTodos(): Promise<TodosResult> {
     return request<TodosResult>("/api/todos");
+}
+
+/** 标记系统待办已处理。 */
+export function markTodoDone(id: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/todos/${id}/done`, { method: "PATCH" });
 }
 
 /** 侧边栏徽章用：只取计数，不取条目。 */

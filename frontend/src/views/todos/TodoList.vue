@@ -6,6 +6,7 @@ import { useRouter } from "vue-router";
 import {
     decideProjectDecision,
     listTodos,
+    markTodoDone,
     type PendingItem,
     type PendingKind,
     type RunningExecution,
@@ -27,6 +28,7 @@ const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
 const filter = ref<"all" | PendingKind>("all");
 const deciding = ref("");
 const restarting = ref("");
+const dismissingTodo = ref("");
 const monitorOpen = ref(false);
 let monitorTimer: number | undefined;
 
@@ -51,6 +53,7 @@ const KINDS: { key: PendingKind; label: string }[] = [
     { key: "gate", label: "门禁驳回" },
     { key: "restart", label: "任务重启" },
     { key: "artifact_confirm", label: "产出待确认" },
+    { key: "artifact_uploaded", label: "产出已上传" },
     { key: "overdue", label: "逾期" },
 ];
 
@@ -131,6 +134,21 @@ async function dismissRestart(item: PendingItem): Promise<void> {
     }
 }
 
+/** 标记「产出已上传」待办已处理。 */
+async function dismissUploaded(item: PendingItem): Promise<void> {
+    if (!item.target_id || dismissingTodo.value) return;
+    dismissingTodo.value = item.target_id;
+    try {
+        await markTodoDone(item.target_id);
+        toast.success("已标记为已处理");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "操作失败");
+    } finally {
+        dismissingTodo.value = "";
+    }
+}
+
 /** 待处理标签按类型着色。 */
 function kindTone(kind: string): string {
     if (kind === "execution" || kind === "gate" || kind === "overdue") {
@@ -138,6 +156,9 @@ function kindTone(kind: string): string {
     }
     if (kind === "decision" || kind === "needs_input" || kind === "artifact_confirm") {
         return "border-amber-500/40 bg-amber-50 text-amber-700";
+    }
+    if (kind === "artifact_uploaded") {
+        return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     }
     if (kind === "review") {
         return "border-sky-500/30 bg-sky-50 text-sky-700";
@@ -315,6 +336,16 @@ onMounted(() => {
                                     @click.stop="open(item)"
                                 >
                                     去确认
+                                </button>
+                            </template>
+                            <template v-else-if="item.kind === 'artifact_uploaded'">
+                                <button
+                                    class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="dismissingTodo === item.target_id"
+                                    @click.stop="dismissUploaded(item)"
+                                >
+                                    {{ dismissingTodo === item.target_id ? "处理中…" : "知道了" }}
                                 </button>
                             </template>
                             <span v-else class="cursor-pointer hover:text-ink" @click="open(item)">查看 →</span>

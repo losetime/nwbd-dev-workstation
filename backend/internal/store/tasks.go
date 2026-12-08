@@ -633,6 +633,7 @@ func scanArtifact(row pgx.Row) (*TaskArtifact, error) {
 // AddArtifact 保存产出物元数据（文件已在文件管理上传成功）。
 // attempt 是上传时任务正处于第几次执行，完成任务时据此只收本次执行的产出。
 func (s *Store) AddArtifact(ctx context.Context, taskID string, attempt int, fmFileID, name, folder, contentType string, size int64, userID string) (*TaskArtifact, error) {
+	name = TimestampedArtifactName(name, time.Now())
 	art := TaskArtifact{
 		ID: NewID(), TaskID: taskID, FMFileID: fmFileID, Name: name, Folder: folder,
 		SizeBytes: size, ContentType: contentType, Attempt: attempt, CreatedAt: time.Now(),
