@@ -9,6 +9,8 @@ export const STAGES: Record<string, string[]> = {
 
 export const PROJECT_TYPES = ["合同实施项目", "售前项目", "自研项目", "售后项目"];
 export const PROJECT_STATUSES = ["未开始", "进行中", "暂停中", "已结束", "已取消", "售后中"];
+/** 项目岗位。通讯录岗位只作参考，项目里以这里为准。 */
+export const PROJECT_ROLES = ["项目经理", "UI", "研发", "测试", "质量"];
 export const PROJECT_SOURCES = ["平台自建", "钉钉审批"];
 export const RISK_FLAGS = ["高风险", "低风险", "正常"];
 

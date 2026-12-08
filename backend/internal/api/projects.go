@@ -353,6 +353,7 @@ func memberViews(items []store.Member) []map[string]any {
 			"project_role": m.ProjectRole,
 			"allocation":   m.Allocation,
 			"status":       m.Status,
+			"is_primary":   m.IsPrimary,
 			"joined_at":    m.JoinedAt,
 			"left_at":      m.LeftAt,
 		})

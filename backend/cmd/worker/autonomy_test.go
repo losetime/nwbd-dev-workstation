@@ -1,4 +1,4 @@
-package main
+﻿package main
 
 import (
 	"testing"
@@ -9,8 +9,8 @@ import (
 func TestChooseAssignee(t *testing.T) {
 	members := []store.AssignableMember{
 		{UserID: "pm", Name: "项目经理", ProjectRole: "项目经理", OpenTasks: 0},
-		{UserID: "dev-a", Name: "开发甲", ProjectRole: "软件开发", OpenTasks: 3},
-		{UserID: "dev-b", Name: "开发乙", ProjectRole: "软件开发", OpenTasks: 1},
+		{UserID: "dev-a", Name: "开发甲", ProjectRole: "研发", OpenTasks: 3},
+		{UserID: "dev-b", Name: "开发乙", ProjectRole: "研发", OpenTasks: 1},
 		{UserID: "test-a", Name: "测试甲", ProjectRole: "测试", OpenTasks: 2},
 	}
 	if got, ok := chooseAssignee(members, "impl"); !ok || got.UserID != "dev-b" {

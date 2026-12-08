@@ -32,7 +32,7 @@ func chooseAssignee(members []store.AssignableMember, capability string) (*store
 	var roles []string
 	switch capability {
 	case "impl":
-		roles = []string{"软件开发", "硬件开发"}
+		roles = []string{"研发"}
 	case "review":
 		roles = []string{"测试"}
 	default:

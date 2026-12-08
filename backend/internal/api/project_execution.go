@@ -9,14 +9,18 @@ import (
 )
 
 type executionConfigItem struct {
-	Code      string   `json:"code"`
-	Name      string   `json:"name"`
-	StageKey  string   `json:"stage_key"`
-	StageName string   `json:"stage_name"`
-	Mode      string   `json:"mode"`
-	OwnerID   string   `json:"owner_id"`
-	Skip      bool     `json:"skip"`
-	Skills    []string `json:"skills"`
+	Code               string   `json:"code"`
+	Name               string   `json:"name"`
+	StageKey           string   `json:"stage_key"`
+	StageName          string   `json:"stage_name"`
+	Mode               string   `json:"mode"`
+	OwnerID            string   `json:"owner_id"`
+	DefaultProjectRole string   `json:"default_project_role"`
+	AutoOwnerID        string   `json:"auto_owner_id"`
+	AutoOwnerName      string   `json:"auto_owner_name"`
+	RoleMissing        bool     `json:"role_missing"`
+	Skip               bool     `json:"skip"`
+	Skills             []string `json:"skills"`
 }
 
 // GET /api/projects/{id}/execution-config 项目执行配置：按里程碑列出项目任务类型的执行方式与负责人。
@@ -83,6 +87,13 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		stageName[stage.Key] = stage.Name
 	}
 
+	members, err := a.store.ListMembers(r.Context(), projectID)
+	if err != nil {
+		a.fail(w, "读取项目成员失败", err)
+		return
+	}
+	roleFirst := firstMemberByRole(members)
+
 	items := make([]executionConfigItem, 0, len(types))
 	for _, t := range types {
 		if t.GroupName != "项目任务" {
@@ -102,10 +113,18 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		for _, sk := range t.Skills {
 			skills = append(skills, sk.Name)
 		}
-		items = append(items, executionConfigItem{
+		item := executionConfigItem{
 			Code: t.Code, Name: t.Name, StageKey: stageKey, StageName: name,
 			Mode: mode, OwnerID: rule.OwnerID, Skip: rule.Skip, Skills: skills,
-		})
+			DefaultProjectRole: t.DefaultProjectRole,
+		}
+		if auto := roleFirst[t.DefaultProjectRole]; auto != nil {
+			item.AutoOwnerID = auto.UserID
+			item.AutoOwnerName = auto.Name
+		} else if t.DefaultProjectRole != "" {
+			item.RoleMissing = true
+		}
+		items = append(items, item)
 	}
 	sort.SliceStable(items, func(i, j int) bool {
 		ri, rj := stageSort[items[i].StageKey], stageSort[items[j].StageKey]
@@ -121,11 +140,6 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		return items[i].Code < items[j].Code
 	})
 
-	members, err := a.store.ListMembers(r.Context(), projectID)
-	if err != nil {
-		a.fail(w, "读取项目成员失败", err)
-		return
-	}
 	memberItems := make([]map[string]any, 0, len(members))
 	for _, m := range members {
 		if m.Status != "参与中" {
@@ -133,10 +147,40 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		}
 		memberItems = append(memberItems, map[string]any{
 			"id": m.UserID, "name": m.Name, "project_role": m.ProjectRole, "job_type": m.JobType,
+			"is_primary": m.IsPrimary,
 		})
 	}
 
 	writeOK(w, map[string]any{"items": items, "members": memberItems})
+}
+
+// firstMemberByRole 按岗位找加入最早的参与中成员；同一时间按姓名排序。
+func firstMemberByRole(members []store.Member) map[string]*store.Member {
+	out := map[string]*store.Member{}
+	for i := range members {
+		m := &members[i]
+		if m.Status != "参与中" || m.ProjectRole == "" {
+			continue
+		}
+		current := out[m.ProjectRole]
+		if current == nil || memberEarlier(m, current) {
+			out[m.ProjectRole] = m
+		}
+	}
+	return out
+}
+
+func memberEarlier(a, b *store.Member) bool {
+	if a.JoinedAt == nil {
+		return false
+	}
+	if b.JoinedAt == nil {
+		return true
+	}
+	if a.JoinedAt.Equal(*b.JoinedAt) {
+		return a.Name < b.Name
+	}
+	return a.JoinedAt.Before(*b.JoinedAt)
 }
 
 // PUT /api/projects/{id}/execution-config 保存执行配置（仅项目经理 / 部门经理）。

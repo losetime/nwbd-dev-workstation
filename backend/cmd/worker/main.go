@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -1058,7 +1059,7 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		wanted[code] = true
 	}
 
-	ownerID, ownerJobType, ownerName, err := pickOwner(ctx, st, project.ID, d.DecidedBy)
+	ownerID, ownerJobType, _, err := pickOwner(ctx, st, project.ID, d.DecidedBy)
 	if err != nil {
 		var ve decisionError
 		if errors.As(err, &ve) {
@@ -1077,6 +1078,42 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			log.Warn("读取项目成员负载失败，本轮不自动派单", "project", project.ID, "error", listErr)
 			autoAssign = false
 		}
+	}
+
+	// 先生成前校验岗位：缺人的岗位直接阻止，不创建半套任务，也不静默回退给项目经理。
+	missingRoles := map[string]bool{}
+	for _, tpl := range templates {
+		if st.TaskRuleSkipped(ctx, project.ID, stage, tpl.TaskTypeCode) {
+			continue
+		}
+		if len(wanted) > 0 && !wanted[tpl.TaskTypeCode] {
+			continue
+		}
+		tt, err := st.GetTaskType(ctx, tpl.TaskTypeCode)
+		if err != nil {
+			return err
+		}
+		if tt == nil {
+			return decisionError{"任务类型不存在：" + tpl.TaskTypeCode}
+		}
+		_, _, _, role, missing, err := resolveTaskAssignment(
+			ctx, st, project.ID, stage, tt, tpl.Capability,
+			ownerID, ownerJobType, "", autoAssign, members)
+		if err != nil {
+			return err
+		}
+		if missing {
+			missingRoles[role] = true
+		}
+	}
+	if len(missingRoles) > 0 {
+		roles := make([]string, 0, len(missingRoles))
+		for role := range missingRoles {
+			roles = append(roles, role)
+		}
+		sort.Strings(roles)
+		return decisionError{"以下岗位还没有项目成员：" + strings.Join(roles, "、") +
+			"；请先在「项目人员」里添加该岗位的人，再生成任务"}
 	}
 
 	today := time.Now()
@@ -1119,29 +1156,17 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		if len(wanted) > 0 && !wanted[tt.Code] {
 			continue
 		}
-		assignID, assignJob := ownerID, ownerJobType
-		var assignee *store.AssignableMember
-		if autoAssign {
-			if candidate, ok := chooseAssignee(members, tpl.Capability); ok {
-				assignee = candidate
-				assignID, assignJob = candidate.UserID, candidate.JobType
-			}
+		assignID, assignJob, assignName, assignRole, missing, err := resolveTaskAssignment(
+			ctx, st, project.ID, stage, tt, tpl.Capability,
+			ownerID, ownerJobType, "", autoAssign, members)
+		if err != nil {
+			return err
+		}
+		if missing {
+			return decisionError{"岗位「" + assignRole + "」还没有项目成员，请先在「项目人员」里添加"}
 		}
 		start := today
-		execMode, ruleOwner := st.ResolveTaskRule(ctx, project.ID, stage, tt.Code)
-		if ruleOwner != "" {
-			if person, err := st.GetPerson(ctx, ruleOwner); err == nil && person != nil {
-				assignID, assignJob = person.ID, person.JobType
-			}
-		}
-		// 执行配置指定的负责人必须是参与中的项目成员，否则回退到项目经理。
-		if assignID != ownerID {
-			if member, memberErr := st.IsProjectMember(ctx, project.ID, assignID); memberErr != nil || !member {
-				log.Warn("执行配置的负责人不是参与中的项目成员，回退项目经理",
-					"task_type", tt.Code, "owner", assignID)
-				assignID, assignJob = ownerID, ownerJobType
-			}
-		}
+		execMode, _ := st.ResolveTaskRule(ctx, project.ID, stage, tt.Code)
 		id, err := st.CreateTask(ctx, project.ID, store.TaskInput{
 			Name: tpl.Name, Stage: stage, OwnerID: assignID, JobType: assignJob,
 			PlanStart: &start, PlanDue: &due, EstimateHours: tpl.EstimateHours,
@@ -1173,35 +1198,10 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			}
 		}
 
-		if assignee != nil {
-			before, _ := json.Marshal(map[string]any{
-				"owner_id": ownerID, "owner_name": ownerName, "job_type": ownerJobType,
-			})
-			after, _ := json.Marshal(map[string]any{
-				"owner_id": assignee.UserID, "owner_name": assignee.Name,
-				"job_type": assignee.JobType, "capability": tpl.Capability,
-				"open_tasks": assignee.OpenTasks,
-			})
-			_, inserted, err := st.RecordAutonomyAction(ctx, store.AutonomyActionInput{
-				ProjectID: project.ID, Action: autonomyTaskAutoAssign,
-				TargetType: "task", TargetID: id,
-				Summary: "任务「" + tpl.Name + "」按能力与负载自动派给 " + assignee.Name,
-				Before:  before, After: after, Reversible: true,
-			})
-			if err != nil {
-				log.Warn("记录自动派单失败", "task", id, "error", err)
-			} else if inserted {
-				_ = st.AddTaskEvent(ctx, id, "autonomy",
-					"按能力（"+tpl.Capability+"）与当前负载自动派给 "+assignee.Name,
-					d.AgentID, "流程管家", "info", 0)
-				emit(ctx, st, log, "agent", d.AgentID, "autonomy.task_assigned", "task", id, project.ID, map[string]any{
-					"from": ownerID, "to": assignee.UserID, "capability": tpl.Capability,
-					"open_tasks": assignee.OpenTasks, "name": tpl.Name,
-				})
-				notifyAssigned(ctx, st, log, assignee.UserID, id, tpl.Name, project.Name, stage,
-					due.Format("2006-01-02"))
-				log.Info("自动派单", "task", id, "owner", assignee.Name, "capability", tpl.Capability)
-			}
+		if assignRole != "" {
+			_ = st.AddTaskEvent(ctx, id, "assign",
+				"按岗位「"+assignRole+"」自动派给 "+assignName,
+				"", "system", "info", 0)
 		}
 
 		if autoSplit {
@@ -1273,11 +1273,16 @@ func proposalRiskLevel(project *store.Project, book *store.Playbook) string {
 	return "L2"
 }
 
-// pickOwner 选项目在任项目经理；没有则回退到批准人。
+// pickOwner 选项目在任项目经理：优先主项目经理，其次任意项目经理，最后回退批准人。
 func pickOwner(ctx context.Context, st *store.Store, projectID, fallback string) (id, jobType, name string, err error) {
 	members, err := st.ListMembers(ctx, projectID)
 	if err != nil {
 		return "", "", "", err
+	}
+	for _, m := range members {
+		if m.ProjectRole == "项目经理" && m.Status == "参与中" && m.IsPrimary {
+			return m.UserID, m.JobType, m.Name, nil
+		}
 	}
 	for _, m := range members {
 		if m.ProjectRole == "项目经理" && m.Status == "参与中" {
@@ -1294,6 +1299,53 @@ func pickOwner(ctx context.Context, st *store.Store, projectID, fallback string)
 		}
 	}
 	return "", "", "", decisionError{"项目没有在任项目经理，无法自动派单"}
+}
+
+// resolveTaskAssignment 解析新建任务的负责人：
+// 1. 执行配置手动指定的人；2. 任务类型默认岗位的第一个成员；3. 旧逻辑（能力/项目经理）。
+// 岗位存在但没有成员时返回 missing=true，由调用方阻止生成。
+func resolveTaskAssignment(
+	ctx context.Context, st *store.Store, projectID, stage string,
+	tt *store.TaskType, capability, fallbackID, fallbackJob, fallbackName string,
+	autoAssign bool, members []store.AssignableMember,
+) (ownerID, jobType, ownerName, role string, missing bool, err error) {
+	if tt == nil {
+		return fallbackID, fallbackJob, fallbackName, "", false, nil
+	}
+	role = tt.DefaultProjectRole
+	_, ruleOwner := st.ResolveTaskRule(ctx, projectID, stage, tt.Code)
+	if ruleOwner != "" {
+		person, err := st.GetPerson(ctx, ruleOwner)
+		if err != nil {
+			return "", "", "", role, false, err
+		}
+		if person != nil {
+			ok, err := st.IsProjectMember(ctx, projectID, person.ID)
+			if err != nil {
+				return "", "", "", role, false, err
+			}
+			if ok {
+				// 手动指定的人优先，不再记“按岗位自动派单”。
+				return person.ID, person.JobType, person.Name, "", false, nil
+			}
+		}
+	}
+	if role != "" {
+		member, err := st.FirstMemberByRole(ctx, projectID, role)
+		if err != nil {
+			return "", "", "", role, false, err
+		}
+		if member == nil {
+			return "", "", "", role, true, nil
+		}
+		return member.UserID, member.JobType, member.Name, role, false, nil
+	}
+	if autoAssign {
+		if candidate, ok := chooseAssignee(members, capability); ok {
+			return candidate.UserID, candidate.JobType, candidate.Name, "", false, nil
+		}
+	}
+	return fallbackID, fallbackJob, fallbackName, "", false, nil
 }
 
 func failDecision(ctx context.Context, st *store.Store, log *slog.Logger, d *store.Decision, message string) error {

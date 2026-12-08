@@ -461,7 +461,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 负责人和执行方式：表单优先，留空时取项目执行配置。
+	// 负责人和执行方式：表单优先，留空时取项目执行配置；执行配置也没人时按任务类型岗位找。
 	execMode := payload.ExecutionMode
 	ruleMode, ruleOwner := a.store.ResolveTaskRule(r.Context(), projectID, payload.Stage, taskType.Code)
 	if execMode == "" {
@@ -470,6 +470,19 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	ownerID := strings.TrimSpace(payload.OwnerID)
 	if ownerID == "" {
 		ownerID = ruleOwner
+	}
+	if ownerID == "" && taskType.DefaultProjectRole != "" {
+		member, err := a.store.FirstMemberByRole(r.Context(), projectID, taskType.DefaultProjectRole)
+		if err != nil {
+			a.fail(w, "按岗位读取项目成员失败", err)
+			return
+		}
+		if member == nil {
+			writeError(w, http.StatusUnprocessableEntity, "ROLE_UNASSIGNED",
+				"该任务类型由「"+taskType.DefaultProjectRole+"」岗位负责，请先在「项目人员」里添加该岗位的人", nil)
+			return
+		}
+		ownerID = member.UserID
 	}
 	if ownerID == "" {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_OWNER", "负责人必填（项目执行配置未指定默认负责人）", nil)
@@ -701,16 +714,11 @@ func (a *API) setMemberStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !isBoss(user) {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有部门经理可以调整项目人员", nil)
+		return
+	}
 	projectID := r.PathValue("id")
-	allowed, err := a.canManageProject(r, user, projectID)
-	if err != nil {
-		a.fail(w, "校验项目权限失败", err)
-		return
-	}
-	if !allowed {
-		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有部门经理或本项目的项目经理可以调整成员", nil)
-		return
-	}
 	var payload struct {
 		Status string `json:"status"`
 	}

@@ -178,6 +178,8 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/members", a.addMembers)
 	mux.HandleFunc("GET /api/projects/{id}/candidates", a.listMemberCandidates)
 	mux.HandleFunc("PATCH /api/projects/{id}/members/{userID}", a.setMemberStatus)
+	mux.HandleFunc("GET /api/projects/{id}/personnel-candidates", a.listPersonnelCandidates)
+	mux.HandleFunc("PUT /api/projects/{id}/personnel", a.saveProjectPersonnel)
 
 	return a.withRecover(a.withCORS(a.withLogging(a.withAuth(mux))))
 }

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"nwbd-dev-workstation/internal/domain"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -18,6 +19,7 @@ type taskTypePayload struct {
 	ArchiveNote         string                `json:"archive_note"`
 	RecommendedPlatform string                `json:"recommended_platform"`
 	RecommendedModel    string                `json:"recommended_model"`
+	DefaultProjectRole  string                `json:"default_project_role"`
 	ExecutorActorID     string                `json:"executor_actor_id"`
 	SortOrder           int                   `json:"sort_order"`
 	Skills              []store.TaskTypeSkill `json:"skills"`
@@ -34,6 +36,7 @@ func (p taskTypePayload) input() (store.TaskTypeInput, string) {
 		ArchiveNote:         strings.TrimSpace(p.ArchiveNote),
 		RecommendedPlatform: strings.TrimSpace(p.RecommendedPlatform),
 		RecommendedModel:    strings.TrimSpace(p.RecommendedModel),
+		DefaultProjectRole:  strings.TrimSpace(p.DefaultProjectRole),
 		ExecutorActorID:     strings.TrimSpace(p.ExecutorActorID),
 		SortOrder:           p.SortOrder,
 	}
@@ -57,6 +60,9 @@ func (p taskTypePayload) input() (store.TaskTypeInput, string) {
 	}
 	if len(in.RecommendedModel) > 64 {
 		return in, "推荐模型名称过长"
+	}
+	if in.DefaultProjectRole != "" && !domain.IsValid(domain.ProjectRoles, in.DefaultProjectRole) {
+		return in, "默认岗位不合法"
 	}
 	if in.SortOrder <= 0 {
 		in.SortOrder = 999

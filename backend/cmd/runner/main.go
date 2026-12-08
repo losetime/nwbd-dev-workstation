@@ -411,11 +411,11 @@ func normalizePlan(doc *plandoc.Document, project *store.Project, milestones []s
 		switch m.ProjectRole {
 		case "项目经理":
 			memberCount["项目经理"]++
-		case "软件开发", "硬件开发":
+		case "研发":
 			memberCount["开发"]++
 		case "测试":
 			memberCount["测试"]++
-		case "UI设计":
+		case "UI":
 			memberCount["UI"]++
 		default:
 			memberCount["其他"]++

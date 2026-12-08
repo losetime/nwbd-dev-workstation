@@ -47,8 +47,8 @@ var JobTypes = []string{"部门经理", "项目经理", "开发", "测试", "UI"
 // Levels 级别。
 var Levels = []string{"初级", "中级", "高级", "专家"}
 
-// ProjectRoles 项目成员的项目角色（原型口径，硬件开发保留但不再写入新数据）。
-var ProjectRoles = []string{"项目经理", "软件开发", "硬件开发", "测试", "UI设计"}
+// ProjectRoles 项目成员的岗位。通讯录岗位只做参考，项目里以这里为准。
+var ProjectRoles = []string{"项目经理", "UI", "研发", "测试", "质量"}
 
 // ChangeTypes 变更类型（本期只保留枚举，变更模块后续接钉钉审批）。
 var ChangeTypes = []string{"里程碑变更", "任务计划变更", "预算变更", "范围变更", "放弃跟进"}

@@ -17,6 +17,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
 import SkillMultiSelect from "@/components/ui/SkillMultiSelect.vue";
 import { useToast } from "@/composables/useToast";
+import { PROJECT_ROLES } from "@/utils/project";
 
 const toast = useToast();
 
@@ -80,7 +81,7 @@ const filtered = computed(() => {
     const q = query.value.trim().toLowerCase();
     if (!q) return items.value;
     return items.value.filter((t) =>
-        [t.code, t.name, t.group_name, t.archive_stage, t.archive_folder, t.recommended_platform, t.recommended_model].some((v) =>
+        [t.code, t.name, t.group_name, t.default_project_role || "", t.archive_stage, t.archive_folder, t.recommended_platform, t.recommended_model].some((v) =>
             v.toLowerCase().includes(q),
         ),
     );
@@ -106,6 +107,7 @@ function emptyForm(): TaskTypePayload {
         archive_note: "",
         recommended_platform: "",
         recommended_model: "",
+        default_project_role: "",
         sort_order: 999,
         skills: [],
     };
@@ -142,6 +144,7 @@ function openEdit(t: TaskTypeOption): void {
         archive_note: t.archive_note,
         recommended_platform: t.recommended_platform,
         recommended_model: t.recommended_model,
+        default_project_role: t.default_project_role || "",
         sort_order: t.sort_order,
         skills: t.skills.map((s) => ({ name: s.name, version: s.version })),
     };
@@ -254,6 +257,7 @@ onMounted(() => {
                         <tr>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">编号</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">组别</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">默认岗位</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">类型名称</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">任务说明</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">归档阶段 / 目录</th>
@@ -270,6 +274,13 @@ onMounted(() => {
                             <td class="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-ink-faint">{{ t.code }}</td>
                             <td class="whitespace-nowrap px-3 py-2">
                                 <span class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ t.group_name }}</span>
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2">
+                                <span
+                                    v-if="t.default_project_role"
+                                    class="rounded border border-line bg-white px-1.5 py-0.5 text-[10.5px] text-ink-soft"
+                                >{{ t.default_project_role }}</span>
+                                <span v-else class="text-[11px] text-ink-faint">—</span>
                             </td>
                             <td class="max-w-[145px] truncate px-3 py-2 text-ink" :title="t.name">{{ t.name }}</td>
                             <td class="w-[122px] min-w-[122px] px-3 py-2 text-ink-soft">
@@ -336,6 +347,13 @@ onMounted(() => {
                 <label class="flex flex-col gap-1">
                     <span class="label !mb-0">类型名称 <b class="text-danger">*</b></span>
                     <input v-model="form.name" class="field" placeholder="如 需求规格说明书文档" />
+                </label>
+                <label class="flex flex-col gap-1">
+                    <span class="label !mb-0">默认岗位</span>
+                    <select v-model="form.default_project_role" class="field">
+                        <option value="">未配置</option>
+                        <option v-for="role in PROJECT_ROLES" :key="role" :value="role">{{ role }}</option>
+                    </select>
                 </label>
                 <label class="flex flex-col gap-1 sm:col-span-2">
                     <span class="label !mb-0">任务说明</span>

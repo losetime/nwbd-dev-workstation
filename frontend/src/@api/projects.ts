@@ -81,6 +81,7 @@ export interface Member {
     project_role: string;
     allocation: number;
     status: string;
+    is_primary: boolean;
     joined_at: string | null;
     left_at: string | null;
 }
@@ -376,6 +377,36 @@ export function setMemberStatus(id: string, userId: string, status: string): Pro
     });
 }
 
+/** 项目人员候选人：全部在职人员 + 当前项目岗位。 */
+export interface PersonnelCandidate {
+    id: string;
+    name: string;
+    job_type: string;
+    dept: string;
+    title: string;
+    project_role: string;
+    status: string;
+}
+
+export async function listPersonnelCandidates(id: string): Promise<PersonnelCandidate[]> {
+    const data = await request<{ items: PersonnelCandidate[]; total: number }>(
+        `/api/projects/${id}/personnel-candidates`,
+    );
+    return data.items;
+}
+
+/** 批量保存项目人员；退出的人有未完成任务时接口返回 409。 */
+export function saveProjectPersonnel(
+    id: string,
+    members: { user_id: string; project_role: string }[],
+    primary_manager_id: string,
+): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/projects/${id}/personnel`, {
+        method: "PUT",
+        body: JSON.stringify({ members, primary_manager_id }),
+    });
+}
+
 /** 项目执行配置：按里程碑的任务类型 → 执行方式与默认负责人。 */
 export interface ProjectExecutionItem {
     code: string;
@@ -384,6 +415,10 @@ export interface ProjectExecutionItem {
     stage_name: string;
     mode: "agent" | "human";
     owner_id: string;
+    default_project_role: string;
+    auto_owner_id: string;
+    auto_owner_name: string;
+    role_missing: boolean;
     skip: boolean;
     skills: string[];
 }
@@ -393,6 +428,7 @@ export interface ProjectExecutionMember {
     name: string;
     project_role: string;
     job_type: string;
+    is_primary?: boolean;
 }
 
 export function getExecutionConfig(

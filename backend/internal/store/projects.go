@@ -214,12 +214,12 @@ func (s *Store) CreateProject(ctx context.Context, in ProjectInput, stages []str
 		}
 	}
 
-	for _, uid := range in.ManagerIDs {
+	for i, uid := range in.ManagerIDs {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO project_member (id, project_id, user_id, project_role, status)
-			VALUES ($1, $2, $3, '项目经理', '参与中')
-			ON CONFLICT (project_id, user_id) DO NOTHING`,
-			NewID(), id, uid,
+			INSERT INTO project_member (id, project_id, user_id, project_role, status, is_primary)
+			VALUES ($1, $2, $3, '项目经理', '参与中', $4)
+			ON CONFLICT (project_id, user_id) DO UPDATE SET is_primary = EXCLUDED.is_primary`,
+			NewID(), id, uid, i == 0,
 		); err != nil {
 			return nil, err
 		}
@@ -358,6 +358,7 @@ type Member struct {
 	ProjectRole string
 	Allocation  int
 	Status      string
+	IsPrimary   bool
 	JoinedAt    *time.Time
 	LeftAt      *time.Time
 }
@@ -366,10 +367,11 @@ type Member struct {
 func (s *Store) ListMembers(ctx context.Context, projectID string) ([]Member, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT m.id, m.user_id, u.name, u.job_type, COALESCE(u.title, ''),
-		       m.project_role, m.allocation, m.status, m.joined_at, m.left_at
+		       m.project_role, m.allocation, m.status, m.is_primary, m.joined_at, m.left_at
 		FROM project_member m JOIN app_user u ON u.id = m.user_id
 		WHERE m.project_id = $1
-		ORDER BY (m.status = '参与中') DESC, (m.project_role = '项目经理') DESC, u.name`, projectID)
+		ORDER BY (m.status = '参与中') DESC, (m.project_role = '项目经理') DESC,
+		         m.is_primary DESC, u.name`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -379,12 +381,33 @@ func (s *Store) ListMembers(ctx context.Context, projectID string) ([]Member, er
 	for rows.Next() {
 		var m Member
 		if err := rows.Scan(&m.ID, &m.UserID, &m.Name, &m.JobType, &m.Title,
-			&m.ProjectRole, &m.Allocation, &m.Status, &m.JoinedAt, &m.LeftAt); err != nil {
+			&m.ProjectRole, &m.Allocation, &m.Status, &m.IsPrimary, &m.JoinedAt, &m.LeftAt); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// FirstMemberByRole 返回项目某岗位加入最早的在岗成员；同一天按姓名排序。
+func (s *Store) FirstMemberByRole(ctx context.Context, projectID, role string) (*Member, error) {
+	row := s.pool.QueryRow(ctx, `
+		SELECT m.id, m.user_id, u.name, u.job_type, COALESCE(u.title, ''),
+		       m.project_role, m.allocation, m.status, m.is_primary, m.joined_at, m.left_at
+		FROM project_member m JOIN app_user u ON u.id = m.user_id
+		WHERE m.project_id = $1 AND m.status = '参与中' AND m.project_role = $2
+		ORDER BY m.joined_at NULLS LAST, u.name
+		LIMIT 1`, projectID, role)
+	var m Member
+	err := row.Scan(&m.ID, &m.UserID, &m.Name, &m.JobType, &m.Title,
+		&m.ProjectRole, &m.Allocation, &m.Status, &m.IsPrimary, &m.JoinedAt, &m.LeftAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &m, nil
 }
 
 // Risk 风险。
@@ -572,18 +595,24 @@ func (s *Store) ReplaceManagers(ctx context.Context, projectID string, userIDs [
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `
-		UPDATE project_member SET status = '已退出', left_at = CURRENT_DATE
+		UPDATE project_member SET status = '已退出', left_at = CURRENT_DATE, is_primary = false
 		WHERE project_id = $1 AND project_role = '项目经理' AND status = '参与中'
 		  AND NOT (user_id = ANY($2::text[]))`, projectID, userIDs); err != nil {
 		return err
 	}
-	for _, uid := range userIDs {
+	if _, err := tx.Exec(ctx, `
+		UPDATE project_member SET is_primary = false
+		WHERE project_id = $1 AND project_role = '项目经理'`, projectID); err != nil {
+		return err
+	}
+	for i, uid := range userIDs {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO project_member (id, project_id, user_id, project_role, status)
-			VALUES ($1, $2, $3, '项目经理', '参与中')
+			INSERT INTO project_member (id, project_id, user_id, project_role, status, is_primary)
+			VALUES ($1, $2, $3, '项目经理', '参与中', $4)
 			ON CONFLICT (project_id, user_id) DO UPDATE SET
-				project_role = '项目经理', status = '参与中', left_at = NULL`,
-			NewID(), projectID, uid); err != nil {
+				project_role = '项目经理', status = '参与中', left_at = NULL,
+				is_primary = EXCLUDED.is_primary`,
+			NewID(), projectID, uid, i == 0); err != nil {
 			return err
 		}
 	}
@@ -803,10 +832,11 @@ func (s *Store) AddMembers(ctx context.Context, projectID string, userIDs []stri
 
 	for _, uid := range userIDs {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO project_member (id, project_id, user_id, project_role, status)
-			VALUES ($1, $2, $3, $4, '参与中')
+			INSERT INTO project_member (id, project_id, user_id, project_role, status, is_primary)
+			VALUES ($1, $2, $3, $4, '参与中', false)
 			ON CONFLICT (project_id, user_id) DO UPDATE SET
-				project_role = EXCLUDED.project_role, status = '参与中', left_at = NULL`,
+				project_role = EXCLUDED.project_role, status = '参与中', left_at = NULL,
+				is_primary = false`,
 			NewID(), projectID, uid, role); err != nil {
 			return err
 		}
@@ -821,7 +851,8 @@ func (s *Store) SetMemberStatus(ctx context.Context, projectID, userID, status s
 		leftAt = time.Now()
 	}
 	_, err := s.pool.Exec(ctx, `
-		UPDATE project_member SET status = $3, left_at = $4
+		UPDATE project_member SET status = $3, left_at = $4,
+			is_primary = CASE WHEN $3 = '已退出' THEN false ELSE is_primary END
 		WHERE project_id = $1 AND user_id = $2`, projectID, userID, status, leftAt)
 	return err
 }

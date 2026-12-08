@@ -170,6 +170,8 @@ export interface TaskTypeOption {
     description: string;
     recommended_platform: string;
     recommended_model: string;
+    /** 这类任务默认由哪个项目岗位负责（空 = 未配置）。 */
+    default_project_role: string;
     sort_order: number;
     enabled: boolean;
     updated_at: string;
@@ -196,6 +198,8 @@ export interface TaskTypePayload {
     recommended_platform: string;
     /** 推荐模型，如 deepseek / gpt / claude（空 = 不限制）。 */
     recommended_model: string;
+    /** 默认项目岗位（空 = 未配置）。 */
+    default_project_role: string;
     sort_order: number;
     skills: { name: string; version: number | null }[];
 }

@@ -4,29 +4,26 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import {
-    addMembers,
     createRisk,
     createTask,
     decideProjectDecision,
     deleteProject,
     getProject,
-    listCandidates,
+    listPersonnelCandidates,
     projectPlanURL,
-    replaceManagers,
     saveMilestonePlan,
-    setMemberStatus,
+    saveProjectPersonnel,
     updateMilestone,
     updateProject,
     updateProjectStatus,
     updateRisk,
     updateRiskFlag,
-    type Candidate,
     type GateInfo,
     type Milestone,
+    type PersonnelCandidate,
     type ProjectDetail,
     type Risk,
 } from "@/@api/projects";
-import { listManagers, type ManagerOption } from "@/@api/users";
 import type { DecisionItem } from "@/@api/agents";
 import { listSkills, listTaskTypes, type SkillItem, type TaskTypeOption } from "@/@api/tasks";
 import {
@@ -39,7 +36,6 @@ import { listContractApprovals, type ContractApproval } from "@/@api/approvals";
 import { listProjectChanges, type ChangeRecord } from "@/@api/changes";
 import ChangeCreateModal from "@/components/change/ChangeCreateModal.vue";
 import ChangeDetailModal from "@/components/change/ChangeDetailModal.vue";
-import { ApiError } from "@/@api/http";
 import RiskFormFields from "@/components/risk/RiskFormFields.vue";
 import { emptyRiskForm, type RiskFormModel } from "@/components/risk/types";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
@@ -49,7 +45,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
 import { useAuth } from "@/store/auth";
-import { PROJECT_STATUSES, RISK_FLAGS, fmtDate, fmtWan, riskTone, statusTone } from "@/utils/project";
+import { PROJECT_ROLES, PROJECT_STATUSES, RISK_FLAGS, fmtDate, fmtWan, riskTone, statusTone } from "@/utils/project";
 
 const route = useRoute();
 const router = useRouter();
@@ -285,29 +281,6 @@ function openRisk(): void {
     modal.value = "risk";
 }
 
-// ---------- 更换项目经理 ----------
-const managerOptions = ref<ManagerOption[]>([]);
-const managerIds = ref<string[]>([]);
-
-async function openManagers(): Promise<void> {
-    modal.value = "pm";
-    modalError.value = "";
-    managerIds.value = (detail.value?.members ?? [])
-        .filter((m) => m.project_role === "项目经理" && m.status === "参与中")
-        .map((m) => m.user_id);
-    try {
-        managerOptions.value = await listManagers();
-    } catch (err) {
-        modalError.value = err instanceof Error ? err.message : "读取项目经理失败";
-    }
-}
-
-function toggleManager(id: string): void {
-    const idx = managerIds.value.indexOf(id);
-    if (idx >= 0) managerIds.value.splice(idx, 1);
-    else managerIds.value.push(id);
-}
-
 // ---------- 节点计划 ----------
 interface PlanRow {
     id: string;
@@ -466,41 +439,129 @@ function openTaskDetail(taskId: string): void {
     void router.push(`/tasks/${taskId}`);
 }
 
-// ---------- 增加成员 ----------
-const candidates = ref<Candidate[]>([]);
-const memberIds = ref<string[]>([]);
-const memberRole = ref("软件开发");
+// ---------- 项目人员 ----------
+const personnel = ref<Record<string, string[]>>(emptyPersonnelGroups());
+const personnelCandidates = ref<PersonnelCandidate[]>([]);
+const personnelQuery = ref("");
+const personnelLoading = ref(false);
+const primaryManagerId = ref("");
+const deleteOpen = ref(false);
 
-async function openMembers(): Promise<void> {
-    modal.value = "member";
+function emptyPersonnelGroups(): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const role of PROJECT_ROLES) out[role] = [];
+    return out;
+}
+
+async function openPersonnel(): Promise<void> {
+    modal.value = "personnel";
     modalError.value = "";
-    memberIds.value = [];
-    memberRole.value = "软件开发";
+    personnelQuery.value = "";
+    personnelLoading.value = true;
     try {
-        candidates.value = await listCandidates(projectId.value);
+        personnelCandidates.value = await listPersonnelCandidates(projectId.value);
+        const groups = emptyPersonnelGroups();
+        for (const m of detail.value?.members ?? []) {
+            if (m.status !== "参与中") continue;
+            const role = groups[m.project_role] ? m.project_role : "研发";
+            groups[role].push(m.user_id);
+        }
+        personnel.value = groups;
+        const primary = (detail.value?.members ?? []).find(
+            (m) => m.status === "参与中" && m.project_role === "项目经理" && m.is_primary,
+        );
+        primaryManagerId.value = primary?.user_id || groups["项目经理"][0] || "";
     } catch (err) {
-        modalError.value = err instanceof Error ? err.message : "读取候选人失败";
+        modalError.value = err instanceof Error ? err.message : "读取项目人员失败";
+    } finally {
+        personnelLoading.value = false;
     }
 }
 
-function toggleMember(id: string): void {
-    const idx = memberIds.value.indexOf(id);
-    if (idx >= 0) memberIds.value.splice(idx, 1);
-    else memberIds.value.push(id);
+function candidateById(id: string): PersonnelCandidate | undefined {
+    return personnelCandidates.value.find((c) => c.id === id);
 }
 
-async function saveMembers(): Promise<void> {
-    if (!memberIds.value.length) {
-        modalError.value = "请选择要加入的成员";
+function personName(id: string): string {
+    return candidateById(id)?.name || id;
+}
+
+function candidateLabel(c: PersonnelCandidate): string {
+    const parts = [c.name];
+    if (c.dept) parts.push(c.dept);
+    if (c.title) parts.push(c.title);
+    if (c.status === "已退出") {
+        parts.push("已退出");
+    } else {
+        const current = PROJECT_ROLES.find((role) => personnel.value[role]?.includes(c.id));
+        if (current) parts.push("当前：" + current);
+    }
+    return parts.join(" · ");
+}
+
+/** 下拉排除当前岗位已选的人；选其他岗位的人会自动从原岗位移过来。 */
+function availableFor(role: string): PersonnelCandidate[] {
+    const q = personnelQuery.value.trim();
+    return personnelCandidates.value.filter((c) => {
+        if (personnel.value[role]?.includes(c.id)) return false;
+        if (!q) return true;
+        return `${c.name}${c.dept}${c.job_type}${c.title}`.includes(q);
+    });
+}
+
+function addPersonnel(role: string, event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const id = select.value;
+    select.value = "";
+    if (!id) return;
+    for (const r of PROJECT_ROLES) {
+        personnel.value[r] = personnel.value[r].filter((x) => x !== id);
+    }
+    personnel.value[role].push(id);
+    if (role === "项目经理" && !primaryManagerId.value) primaryManagerId.value = id;
+}
+
+function removePersonnel(role: string, id: string): void {
+    personnel.value[role] = personnel.value[role].filter((x) => x !== id);
+    if (primaryManagerId.value === id) {
+        primaryManagerId.value = personnel.value["项目经理"][0] || "";
+    }
+}
+
+function setPrimaryManager(id: string): void {
+    primaryManagerId.value = id;
+}
+
+async function savePersonnel(): Promise<void> {
+    const managers = personnel.value["项目经理"];
+    if (!managers.length) {
+        modalError.value = "至少选择一位项目经理";
         return;
     }
-    await run(() => addMembers(projectId.value, memberIds.value, memberRole.value), "成员已加入");
+    if (!primaryManagerId.value || !managers.includes(primaryManagerId.value)) {
+        modalError.value = "请指定主项目经理";
+        return;
+    }
+    const members = PROJECT_ROLES.flatMap((role) =>
+        personnel.value[role].map((userID) => ({ user_id: userID, project_role: role })),
+    );
+    if (!members.length) {
+        modalError.value = "请至少选择一位项目人员";
+        return;
+    }
+    saving.value = true;
+    modalError.value = "";
+    try {
+        await saveProjectPersonnel(projectId.value, members, primaryManagerId.value);
+        toast.success("项目人员已保存");
+        closeModal();
+        await load();
+    } catch (err) {
+        modalError.value = err instanceof Error ? err.message : "保存失败";
+    } finally {
+        saving.value = false;
+    }
 }
-
-/** 成员退出 / 恢复。有未完成任务时弹提示框，只告知、不可退出。 */
-const confirmOpen = ref(false);
-const confirmMessage = ref("");
-const deleteOpen = ref(false);
 
 async function confirmDeleteProject(): Promise<void> {
     deleteOpen.value = false;
@@ -510,27 +571,6 @@ async function confirmDeleteProject(): Promise<void> {
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "删除项目失败");
     }
-}
-
-async function toggleMemberStatus(userId: string, status: string): Promise<void> {
-    try {
-        await setMemberStatus(projectId.value, userId, status);
-        toast.success(status === "已退出" ? "成员已退出项目" : "成员已恢复参与");
-        await load();
-    } catch (err) {
-        if (err instanceof ApiError && err.code === "HAS_OPEN_TASKS") {
-            confirmMessage.value = err.message;
-            confirmOpen.value = true;
-            return;
-        }
-        // 其他业务拦截用提示条告知，不是系统故障
-        toast.error(err instanceof Error ? err.message : "更新成员失败");
-    }
-}
-
-/** 提示框：点「确定」只是关闭。 */
-function closeConfirm(): void {
-    confirmOpen.value = false;
 }
 
 // ---------- 汇总 ----------
@@ -765,8 +805,7 @@ onMounted(load);
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPlan">填写节点计划</button>
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openExecConfig">执行配置</button>
             <button v-if="canManage" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
-                    <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openMembers">+ 增加成员</button>
-                    <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openManagers">更换项目经理</button>
+                    <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPersonnel">项目人员</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRisk">标记风险</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px] !text-danger" type="button" @click="deleteOpen = true">
                         删除项目
@@ -1007,20 +1046,13 @@ onMounted(load);
                         :class="m.status === '已退出' ? 'text-ink-faint' : 'text-ink'"
                     >
                         <span class="w-20 shrink-0">{{ m.name }}</span>
-                        <span class="w-24 shrink-0 text-[11.5px] text-ink-soft">{{ m.project_role }}</span>
+                        <span class="w-24 shrink-0 text-[11.5px] text-ink-soft">
+                            {{ m.project_role }}
+                            <span v-if="m.project_role === '项目经理' && m.is_primary" class="ml-1 text-[10px] text-accent">主</span>
+                        </span>
                         <span class="w-16 shrink-0 text-[11.5px] text-ink-faint">{{ m.job_type }}</span>
                         <span class="text-[11.5px] text-ink-faint">{{ m.status }}</span>
-                        <span class="ml-auto flex items-center gap-3">
-                            <span class="text-[11px] text-ink-faint">投入 {{ m.allocation }}%</span>
-                            <button
-                                v-if="canManage"
-                                class="btn-ghost !py-0.5 text-[11px]"
-                                type="button"
-                                @click="toggleMemberStatus(m.user_id, m.status === '参与中' ? '已退出' : '参与中')"
-                            >
-                                {{ m.status === "参与中" ? "退出项目" : "恢复参与" }}
-                            </button>
-                        </span>
+                        <span class="ml-auto text-[11px] text-ink-faint">投入 {{ m.allocation }}%</span>
                     </li>
                 </ul>
             </section>
@@ -1227,31 +1259,6 @@ onMounted(load);
             </template>
         </Modal>
 
-        <Modal :open="modal === 'pm'" title="更换项目经理" width="520px" @close="closeModal">
-            <p class="text-[11px] leading-relaxed text-ink-faint">
-                项目经理可设多人、权限相同；移出名单的人会记为「已退出」。
-            </p>
-            <div class="mt-3 flex flex-wrap gap-2">
-                <button
-                    v-for="m in managerOptions"
-                    :key="m.id"
-                    class="border px-2.5 py-1 text-[12px] transition"
-                    :class="managerIds.includes(m.id) ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
-                    type="button"
-                    @click="toggleManager(m.id)"
-                >
-                    {{ m.name }}<span class="ml-1 text-[10px] opacity-60">{{ m.job_type }}</span>
-                </button>
-            </div>
-            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
-            <template #footer>
-                <button class="btn-quiet" type="button" @click="closeModal">取消</button>
-                <button class="btn-solid" type="button" :disabled="saving" @click="run(() => replaceManagers(projectId, managerIds), '项目经理已更新')">
-                    {{ saving ? "保存中…" : "保存" }}
-                </button>
-            </template>
-        </Modal>
-
         <Modal :open="modal === 'plan'" title="填写节点计划" width="640px" @close="closeModal">
             <p class="text-[11px] leading-relaxed text-ink-faint">
                 按阶段一次性填计划完成日和合同要求完成日；已锁定的阶段置灰，改动要走变更单。
@@ -1288,7 +1295,8 @@ onMounted(load);
 
         <Modal :open="modal === 'exec'" title="执行配置" width="680px" @close="closeModal">
             <p class="text-[11px] leading-relaxed text-ink-faint">
-                任务类型默认自动执行；改成人机协同后，该类型新建的任务默认交给负责人。只影响新建任务，已有任务可在任务详情单独切换。
+                负责人留空时按任务类型的默认岗位，自动取该岗位加入最早的成员；手动选人则优先用手动设置。
+                只影响新建任务，已有任务可在任务详情单独切换。
             </p>
             <p v-if="execLoading" class="mt-4 text-[12px] text-ink-faint">正在读取…</p>
             <p v-else-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
@@ -1305,6 +1313,24 @@ onMounted(load);
                                 <p class="mt-0.5 truncate text-[10.5px] text-ink-faint">
                                     {{ item.skills.length ? "技能：" + item.skills.join("、") : "未绑定技能：自动执行时按任务描述产出 Markdown" }}
                                 </p>
+                                <p class="mt-0.5 text-[10.5px]">
+                                    <span v-if="item.role_missing" class="text-danger">
+                                        岗位缺人：{{ item.default_project_role }}
+                                    </span>
+                                    <span v-else-if="item.default_project_role" class="text-ink-faint">
+                                        岗位：{{ item.default_project_role }}
+                                        <template v-if="item.auto_owner_name"> · 自动：{{ item.auto_owner_name }}</template>
+                                    </span>
+                                    <span v-else class="text-ink-faint">未配置默认岗位</span>
+                                    <button
+                                        v-if="item.role_missing && isBoss"
+                                        class="btn-ghost !px-1 !py-0 text-[10.5px] text-accent"
+                                        type="button"
+                                        @click="openPersonnel()"
+                                    >
+                                        去添加
+                                    </button>
+                                </p>
                             </div>
                             <label class="flex shrink-0 items-center gap-1 text-[11.5px] text-ink-soft">
                                 <input v-model="item.skip" type="checkbox" />
@@ -1315,7 +1341,13 @@ onMounted(load);
                                 <option value="human">人机协同</option>
                             </select>
                             <select v-model="item.owner_id" class="field !w-auto !py-1 !text-[12px]" :disabled="item.skip">
-                                <option value="">自动派单</option>
+                                <option value="">
+                                    {{ item.role_missing
+                                        ? `岗位缺人：${item.default_project_role}`
+                                        : item.default_project_role
+                                            ? `自动（${item.auto_owner_name || item.default_project_role}）`
+                                            : "自动派单" }}
+                                </option>
                                 <option v-for="m in execMembers" :key="m.id" :value="m.id">
                                     {{ m.name }}（{{ m.project_role }}）
                                 </option>
@@ -1395,32 +1427,69 @@ onMounted(load);
             </template>
         </Modal>
 
-        <Modal :open="modal === 'member'" title="增加成员" width="600px" @close="closeModal">
-            <label class="flex flex-col gap-1">
-                <span class="label !mb-0">项目角色</span>
-                <select v-model="memberRole" class="field">
-                    <option v-for="r in ['软件开发', '测试', 'UI设计']" :key="r" :value="r">{{ r }}</option>
-                </select>
-            </label>
-            <p class="mt-3 text-[10.5px] text-ink-faint">候选人只列出还没加入本项目的在职人员。</p>
-            <div class="mt-2 grid max-h-[300px] grid-cols-2 gap-1 overflow-y-auto sm:grid-cols-3">
-                <button
-                    v-for="c in candidates"
-                    :key="c.id"
-                    class="flex items-center justify-between border px-2.5 py-1.5 text-left text-[12px]"
-                    :class="memberIds.includes(c.id) ? 'border-ink bg-paper text-ink' : 'border-line bg-white text-ink-soft hover:border-accent/40'"
-                    type="button"
-                    @click="toggleMember(c.id)"
+        <Modal :open="modal === 'personnel'" title="项目人员" width="760px" @close="closeModal">
+            <p class="text-[11px] leading-relaxed text-ink-faint">
+                按岗位分配人员，一个人只能属于一个岗位。项目经理可多人，需要指定一位主项目经理。
+                移除还有未完成任务的人时，保存会被拒绝。
+            </p>
+            <input
+                v-model="personnelQuery"
+                class="field mt-3 !py-1.5 !text-[12.5px]"
+                placeholder="搜索姓名 / 部门 / 职位"
+                type="text"
+            />
+            <p v-if="personnelLoading" class="mt-4 text-[12px] text-ink-faint">正在读取…</p>
+            <div v-else class="mt-3 grid gap-3 sm:grid-cols-2">
+                <section
+                    v-for="role in PROJECT_ROLES"
+                    :key="role"
+                    class="rounded-lg border border-line bg-white p-3"
                 >
-                    <span>{{ c.name }}</span>
-                    <span class="text-[10px] text-ink-faint">{{ c.job_type }}</span>
-                </button>
+                    <header class="flex items-center justify-between">
+                        <h4 class="text-[12.5px] font-medium text-ink">{{ role }}</h4>
+                        <span class="text-[10.5px] text-ink-faint">{{ personnel[role].length }} 人</span>
+                    </header>
+                    <ul v-if="personnel[role].length" class="mt-2 flex flex-wrap gap-1.5">
+                        <li
+                            v-for="id in personnel[role]"
+                            :key="id"
+                            class="flex items-center gap-1 border border-line bg-paper px-1.5 py-0.5 text-[11.5px] text-ink-soft"
+                        >
+                            <span>{{ personName(id) }}</span>
+                            <label
+                                v-if="role === '项目经理'"
+                                class="flex items-center gap-0.5 text-[10px] text-ink-faint"
+                                title="主项目经理"
+                            >
+                                <input
+                                    :checked="primaryManagerId === id"
+                                    type="radio"
+                                    @change="setPrimaryManager(id)"
+                                />
+                                主
+                            </label>
+                            <button
+                                class="text-ink-faint hover:text-danger"
+                                type="button"
+                                @click="removePersonnel(role, id)"
+                            >×</button>
+                        </li>
+                    </ul>
+                    <p v-else class="mt-2 text-[11px] text-ink-faint">还没有人</p>
+                    <select class="field mt-2 !py-1 !text-[12px]" @change="addPersonnel(role, $event)">
+                        <option value="">+ 添加{{ role }}</option>
+                        <option v-for="c in availableFor(role)" :key="c.id" :value="c.id">
+                            {{ candidateLabel(c) }}
+                        </option>
+                    </select>
+                </section>
             </div>
-            <p v-if="!candidates.length" class="mt-2 text-[11.5px] text-ink-faint">没有可加入的人（都已在项目里）</p>
             <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="closeModal">取消</button>
-                <button class="btn-solid" type="button" :disabled="saving" @click="saveMembers">{{ saving ? "保存中…" : "加入项目" }}</button>
+                <button class="btn-solid" type="button" :disabled="saving || personnelLoading" @click="savePersonnel">
+                    {{ saving ? "保存中…" : "保存人员" }}
+                </button>
             </template>
         </Modal>
 
@@ -1452,17 +1521,6 @@ onMounted(load);
             :change="changeDetailItem"
             :show-project-link="false"
             @close="changeDetailOpen = false"
-        />
-
-        <ConfirmDialog
-            :open="confirmOpen"
-            title="提示"
-            :message="confirmMessage"
-            confirm-text="确定"
-            :show-cancel="false"
-            tone="warn"
-            @confirm="closeConfirm"
-            @cancel="closeConfirm"
         />
 
         <ConfirmDialog
