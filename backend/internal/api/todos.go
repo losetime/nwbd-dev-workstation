@@ -159,6 +159,19 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		pending = append(pending, view)
 	}
 
+	earlyTodos, err := a.store.ListSystemTodosByKind(ctx, user.ID, "early_start_blocked")
+	if err != nil {
+		a.fail(w, "读取提前启动待加人失败", err)
+		return
+	}
+	for _, row := range earlyTodos {
+		view := pendingView("early_start_blocked", "提前启动待加人", row.Title,
+			"前置任务已完成，岗位缺人，请到项目人员里补充", row.ProjectID, row.ProjectName,
+			"project", row.ProjectID, row.CreatedAt, "")
+		view["todo_id"] = row.ID
+		pending = append(pending, view)
+	}
+
 	sort.SliceStable(pending, func(i, j int) bool {
 		ti, _ := pending[i]["occurred_at"].(time.Time)
 		tj, _ := pending[j]["occurred_at"].(time.Time)

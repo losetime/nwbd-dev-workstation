@@ -78,6 +78,17 @@ func (a *API) decideProjectDecision(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if payload.Status == "已批准" && decision.Action == "task.early_start" {
+		reason, err := a.earlyStartNotReadyReason(r.Context(), projectID, decision)
+		if err != nil {
+			a.fail(w, "校验提前启动条件失败", err)
+			return
+		}
+		if reason != "" {
+			writeError(w, http.StatusUnprocessableEntity, "EARLY_START_NOT_READY", reason, nil)
+			return
+		}
+	}
 	changed, err := a.store.SetDecisionStatus(r.Context(), decision.ID, payload.Status, user.ID)
 	if err != nil {
 		a.fail(w, "更新提议失败", err)
@@ -140,4 +151,124 @@ func (a *API) missingStageRoles(ctx context.Context, projectID string, d *store.
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// earlyStartNotReadyReason 检查提前启动提议现在还能不能批准。
+// 返回空字符串表示可以批准；否则返回给用户看的原因，提议保持待处理。
+func (a *API) earlyStartNotReadyReason(ctx context.Context, projectID string, d *store.Decision) (string, error) {
+	var payload struct {
+		TaskTypeCode string `json:"task_type_code"`
+	}
+	if err := json.Unmarshal(d.Payload, &payload); err != nil || strings.TrimSpace(payload.TaskTypeCode) == "" {
+		return "提前启动提议缺少任务类型", nil
+	}
+	code := strings.TrimSpace(payload.TaskTypeCode)
+	tt, err := a.store.GetTaskType(ctx, code)
+	if err != nil {
+		return "", err
+	}
+	if tt == nil {
+		return "任务类型不存在", nil
+	}
+	if !tt.Enabled {
+		return "任务类型已停用", nil
+	}
+	exists, err := a.store.TaskTypeExistsInProject(ctx, projectID, code)
+	if err != nil {
+		return "", err
+	}
+	if exists {
+		// 任务可能已经由阶段启动或手工下发创建；批准这条提议只做关闭，不再重复建任务。
+		return "", nil
+	}
+	project, err := a.store.GetProject(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if project == nil {
+		return "项目不存在", nil
+	}
+	book, err := a.store.PlaybookForProjectType(ctx, project.Type)
+	if err != nil {
+		return "", err
+	}
+	if book == nil {
+		return "项目类型没有已发布的流程定义", nil
+	}
+	tpl, err := a.store.TaskTemplateByType(ctx, book.ID, code)
+	if err != nil {
+		return "", err
+	}
+	if tpl == nil {
+		return "任务类型不在当前项目流程里", nil
+	}
+	if a.store.TaskRuleSkipped(ctx, projectID, tpl.StageKey, code) {
+		return "该任务所在阶段已被执行配置跳过", nil
+	}
+	milestones, err := a.store.ListMilestones(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	for _, milestone := range milestones {
+		if milestone.Stage == tpl.StageKey && milestone.Status == "不适用" {
+			return "该任务所在阶段已标记为不适用", nil
+		}
+	}
+
+	types, err := a.store.ListTaskTypes(ctx, true)
+	if err != nil {
+		return "", err
+	}
+	typeByCode := make(map[string]*store.TaskType, len(types))
+	for i := range types {
+		typeByCode[types[i].Code] = &types[i]
+	}
+	for _, dep := range tt.DependsOn {
+		if typeByCode[dep] != nil {
+			depTpl, err := a.store.TaskTemplateByType(ctx, book.ID, dep)
+			if err != nil {
+				return "", err
+			}
+			if depTpl != nil && a.store.TaskRuleSkipped(ctx, projectID, depTpl.StageKey, dep) {
+				continue
+			}
+		}
+		ok, err := a.store.HasCompletedTaskType(ctx, projectID, dep)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "前置任务还没有全部完成：" + dep, nil
+		}
+	}
+
+	if _, ruleOwner := a.store.ResolveTaskRule(ctx, projectID, tpl.StageKey, code); ruleOwner != "" {
+		member, err := a.store.IsProjectMember(ctx, projectID, ruleOwner)
+		if err != nil {
+			return "", err
+		}
+		if member {
+			return "", nil
+		}
+	}
+	if tt.DefaultProjectRole != "" {
+		member, err := a.store.FirstMemberByRole(ctx, projectID, tt.DefaultProjectRole)
+		if err != nil {
+			return "", err
+		}
+		if member == nil {
+			return "岗位「" + tt.DefaultProjectRole + "」还没有项目成员，请先在「项目人员」里添加", nil
+		}
+		return "", nil
+	}
+	members, err := a.store.ListMembers(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	for _, member := range members {
+		if member.ProjectRole == "项目经理" && member.Status == "参与中" {
+			return "", nil
+		}
+	}
+	return "项目没有在任项目经理", nil
 }

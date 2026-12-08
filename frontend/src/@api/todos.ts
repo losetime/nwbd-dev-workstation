@@ -10,6 +10,7 @@ export type PendingKind =
     | "restart"
     | "artifact_confirm"
     | "artifact_uploaded"
+    | "early_start_blocked"
     | "needs_input";
 
 export interface PendingItem {

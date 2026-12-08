@@ -54,6 +54,7 @@ const KINDS: { key: PendingKind; label: string }[] = [
     { key: "restart", label: "任务重启" },
     { key: "artifact_confirm", label: "产出待确认" },
     { key: "artifact_uploaded", label: "产出已上传" },
+    { key: "early_start_blocked", label: "提前启动待加人" },
     { key: "overdue", label: "逾期" },
 ];
 
@@ -83,11 +84,21 @@ async function load(silent = false): Promise<void> {
 }
 
 function open(item: PendingItem): void {
+    if (item.kind === "early_start_blocked") {
+        goPersonnel(item);
+        return;
+    }
     if (item.target_type === "task" && item.target_id) {
         void router.push(`/tasks/${item.target_id}`);
         return;
     }
     if (item.project_id) void router.push(`/projects/${item.project_id}`);
+}
+
+/** 去项目详情并自动打开「项目人员」弹窗。 */
+function goPersonnel(item: PendingItem): void {
+    if (!item.project_id) return;
+    void router.push({ path: `/projects/${item.project_id}`, query: { focus: "personnel" } });
 }
 
 async function decide(item: PendingItem, status: "已批准" | "已拒绝"): Promise<void> {
@@ -155,7 +166,7 @@ function kindTone(kind: string): string {
     if (kind === "execution" || kind === "gate" || kind === "overdue") {
         return "border-danger/40 bg-danger-soft text-danger";
     }
-    if (kind === "decision" || kind === "needs_input" || kind === "artifact_confirm") {
+    if (kind === "decision" || kind === "needs_input" || kind === "artifact_confirm" || kind === "early_start_blocked") {
         return "border-amber-500/40 bg-amber-50 text-amber-700";
     }
     if (kind === "artifact_uploaded") {
@@ -347,6 +358,15 @@ onMounted(() => {
                                     @click.stop="dismissUploaded(item)"
                                 >
                                     {{ dismissingTodo === item.target_id ? "处理中…" : "知道了" }}
+                                </button>
+                            </template>
+                            <template v-else-if="item.kind === 'early_start_blocked'">
+                                <button
+                                    class="btn-solid !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    @click.stop="goPersonnel(item)"
+                                >
+                                    去加人
                                 </button>
                             </template>
                             <span v-else class="cursor-pointer hover:text-ink" @click="open(item)">查看 →</span>

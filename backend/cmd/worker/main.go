@@ -698,6 +698,15 @@ func handleDecisionApproved(
 			return err
 		}
 		return nil
+	case "task.early_start":
+		if err := executeEarlyStartDecision(ctx, st, log, d); err != nil {
+			var ve decisionError
+			if errors.As(err, &ve) {
+				return failDecision(ctx, st, log, d, ve.msg)
+			}
+			return err
+		}
+		return nil
 	default:
 		return failDecision(ctx, st, log, d, "不支持的动作："+d.Action)
 	}

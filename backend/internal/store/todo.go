@@ -139,6 +139,28 @@ func (s *Store) CreateArtifactUploadedTodo(ctx context.Context, userID, projectI
 	return err
 }
 
+// UpsertSystemTodo 写入或刷新一条系统待办；同一用户、类型、项目只保留一条。
+func (s *Store) UpsertSystemTodo(ctx context.Context, userID, projectID, kind, title string) error {
+	if strings.TrimSpace(userID) == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO todo (id, user_id, project_id, kind, title)
+		VALUES ($1, $2, NULLIF($3, ''), $4, $5)
+		ON CONFLICT (user_id, kind, project_id) DO UPDATE SET
+			title = EXCLUDED.title, status = '待处理', done_at = NULL, created_at = now()`,
+		NewID(), userID, projectID, kind, truncateText(title, 255))
+	return err
+}
+
+// CompleteSystemTodos 完成项目下某类系统待办。
+func (s *Store) CompleteSystemTodos(ctx context.Context, projectID, kind string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE todo SET status = '已完成', done_at = now()
+		WHERE project_id = $1 AND kind = $2 AND status = '待处理'`, projectID, kind)
+	return err
+}
+
 // ListSystemTodosByKind 取某人某类未处理的系统待办。
 func (s *Store) ListSystemTodosByKind(ctx context.Context, userID, kind string) ([]SystemTodo, error) {
 	rows, err := s.pool.Query(ctx, `

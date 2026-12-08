@@ -88,6 +88,14 @@ async function load(): Promise<void> {
         await nextTick();
         document.getElementById("risk-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
+    // 从「提前启动待加人」待办跳过来时，直接打开项目人员弹窗。
+    if (route.query.focus === "personnel" && isBoss.value) {
+        await nextTick();
+        await openPersonnel();
+        const query = { ...route.query };
+        delete query.focus;
+        void router.replace({ query });
+    }
 }
 
 const execItems = ref<ProjectExecutionItem[]>([]);
