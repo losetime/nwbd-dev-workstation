@@ -87,7 +87,7 @@ func uploadConfirmedArtifact(
 	}
 	_ = st.AddTaskEvent(ctx, up.TaskID, "artifact",
 		fmt.Sprintf("产出已归档：%s → %s", archiveName, folder), "", "system", "success", up.Attempt)
-	_ = st.CreateArtifactUploadedTodo(ctx, up.OwnerID, up.ProjectID,
+	_ = st.CreateArtifactUploadedTodo(ctx, up.OwnerID, up.ProjectID, up.TaskID,
 		fmt.Sprintf("产出已上传：%s（%s）", archiveName, folder))
 	emit(ctx, st, log, "system", "", "task.artifact_archived", "task", up.TaskID, up.ProjectID, map[string]any{
 		"artifact_id": up.ArtifactID, "file_id": uploaded.ID, "name": archiveName, "folder": folder,

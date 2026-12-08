@@ -117,6 +117,10 @@ async function loadTodoCount(): Promise<void> {
     }
 }
 
+function onTodosChanged(): void {
+    void loadTodoCount();
+}
+
 watch(
     () => auth.user.value?.id,
     () => {
@@ -179,6 +183,7 @@ function toggleMenu(): void {
 onUnmounted(() => {
     if (todoTimer) window.clearInterval(todoTimer);
     if (notifyTimer) window.clearInterval(notifyTimer);
+    window.removeEventListener("nwbd:todos-changed", onTodosChanged);
 });
 
 onMounted(() => {
@@ -186,6 +191,7 @@ onMounted(() => {
     void loadSwitchOptions();
     void loadTodoCount();
     void loadNotifications();
+    window.addEventListener("nwbd:todos-changed", onTodosChanged);
     todoTimer = window.setInterval(() => void loadTodoCount(), 60000);
     notifyTimer = window.setInterval(() => void loadNotifications(), 60000);
 });

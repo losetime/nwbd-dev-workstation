@@ -136,12 +136,14 @@ async function dismissRestart(item: PendingItem): Promise<void> {
 
 /** 标记「产出已上传」待办已处理。 */
 async function dismissUploaded(item: PendingItem): Promise<void> {
-    if (!item.target_id || dismissingTodo.value) return;
-    dismissingTodo.value = item.target_id;
+    const todoID = item.todo_id || item.target_id;
+    if (!todoID || dismissingTodo.value) return;
+    dismissingTodo.value = todoID;
     try {
-        await markTodoDone(item.target_id);
+        await markTodoDone(todoID);
         toast.success("已标记为已处理");
         await load();
+        window.dispatchEvent(new CustomEvent("nwbd:todos-changed"));
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "操作失败");
     } finally {

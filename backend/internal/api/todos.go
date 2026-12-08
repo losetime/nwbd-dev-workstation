@@ -149,8 +149,14 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, row := range uploadedTodos {
-		pending = append(pending, pendingView("artifact_uploaded", "产出已上传", row.Title,
-			"", row.ProjectID, row.ProjectName, "todo", row.ID, row.CreatedAt, ""))
+		targetType, targetID := "project", row.ProjectID
+		if row.TaskID != "" {
+			targetType, targetID = "task", row.TaskID
+		}
+		view := pendingView("artifact_uploaded", "产出已上传", row.Title, "",
+			row.ProjectID, row.ProjectName, targetType, targetID, row.CreatedAt, "")
+		view["todo_id"] = row.ID
+		pending = append(pending, view)
 	}
 
 	sort.SliceStable(pending, func(i, j int) bool {

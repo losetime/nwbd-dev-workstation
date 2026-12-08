@@ -23,6 +23,8 @@ export interface PendingItem {
     target_id: string;
     occurred_at: string;
     level: string;
+    /** 「产出已上传」对应的系统待办 ID。 */
+    todo_id?: string;
 }
 
 export interface ExecutionRow {
