@@ -143,7 +143,6 @@ async function dismissUploaded(item: PendingItem): Promise<void> {
         await markTodoDone(todoID);
         toast.success("已标记为已处理");
         await load();
-        window.dispatchEvent(new CustomEvent("nwbd:todos-changed"));
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "操作失败");
     } finally {

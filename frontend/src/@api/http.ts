@@ -56,6 +56,12 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
         throw new ApiError(code, message, payload?.details ?? []);
     }
 
+    // 任何写操作都可能改变待办数量，通知侧边栏刷新徽章。
+    const method = (init.method || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") {
+        window.dispatchEvent(new CustomEvent("nwbd:todos-changed"));
+    }
+
     return payload.data as T;
 }
 
