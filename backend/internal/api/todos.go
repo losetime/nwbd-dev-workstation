@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"sort"
 	"time"
@@ -131,6 +132,21 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		pending = append(pending, pendingView("restart", "任务重启", row.TaskName,
 			"04 评审退回，是否重启任务？", row.ProjectID, row.ProjectName,
 			"task", row.TaskID, row.RequestedAt, ""))
+	}
+
+	artifactOwner := user.ID
+	if boss {
+		artifactOwner = ""
+	}
+	artifactRows, err := a.store.ListArtifactConfirmTasks(ctx, artifactOwner, 100)
+	if err != nil {
+		a.fail(w, "读取产出待确认失败", err)
+		return
+	}
+	for _, row := range artifactRows {
+		pending = append(pending, pendingView("artifact_confirm", "产出待确认", row.TaskName,
+			fmt.Sprintf("%d 个产出等待确认", row.Count), row.ProjectID, row.ProjectName,
+			"task", row.TaskID, row.OccurredAt, ""))
 	}
 
 	sort.SliceStable(pending, func(i, j int) bool {

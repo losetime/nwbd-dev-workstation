@@ -53,6 +53,7 @@ const KINDS: { key: PendingKind; label: string }[] = [
     { key: "gate", label: "门禁驳回" },
     { key: "archive", label: "待归档" },
     { key: "restart", label: "任务重启" },
+    { key: "artifact_confirm", label: "产出待确认" },
     { key: "overdue", label: "逾期" },
 ];
 
@@ -153,7 +154,7 @@ function kindTone(kind: string): string {
     if (kind === "execution" || kind === "gate" || kind === "overdue") {
         return "border-danger/40 bg-danger-soft text-danger";
     }
-    if (kind === "decision" || kind === "needs_input") {
+    if (kind === "decision" || kind === "needs_input" || kind === "artifact_confirm") {
         return "border-amber-500/40 bg-amber-50 text-amber-700";
     }
     if (kind === "review") {
@@ -333,6 +334,15 @@ onMounted(() => {
                                     @click.stop="dismissRestart(item)"
                                 >
                                     暂不重启
+                                </button>
+                            </template>
+                            <template v-else-if="item.kind === 'artifact_confirm'">
+                                <button
+                                    class="btn-solid !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    @click.stop="open(item)"
+                                >
+                                    去确认
                                 </button>
                             </template>
                             <span v-else class="cursor-pointer hover:text-ink" @click="open(item)">查看 →</span>

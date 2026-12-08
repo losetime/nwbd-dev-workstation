@@ -189,6 +189,52 @@ func (s *Store) StartTaskRestart(ctx context.Context, taskID string) (int, error
 	return attempt, err
 }
 
+// ArtifactConfirmTaskRow 是按任务合并的产出待确认待办。
+type ArtifactConfirmTaskRow struct {
+	TaskID      string
+	ProjectID   string
+	ProjectName string
+	TaskName    string
+	OwnerID     string
+	Count       int
+	OccurredAt  time.Time
+}
+
+// ListArtifactConfirmTasks 当前轮次有待确认产出的任务，按任务合并。
+func (s *Store) ListArtifactConfirmTasks(ctx context.Context, ownerID string, limit int) ([]ArtifactConfirmTaskRow, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id, t.project_id, p.name, t.name, COALESCE(t.owner_id, ''),
+			count(a.id), max(a.created_at)
+		FROM task t
+		JOIN project p ON p.id = t.project_id
+		JOIN task_artifact a ON a.task_id = t.id
+		WHERE a.confirm_status = '待确认'
+		  AND a.attempt = t.attempt_count
+		  AND COALESCE(a.fm_file_id, '') = ''
+		  AND COALESCE(t.status, '') <> '已取消'
+		  AND ($1 = '' OR t.owner_id = $1)
+		GROUP BY t.id, t.project_id, p.name, t.name, t.owner_id
+		ORDER BY max(a.created_at) DESC
+		LIMIT $2`, ownerID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]ArtifactConfirmTaskRow, 0, 8)
+	for rows.Next() {
+		var r ArtifactConfirmTaskRow
+		if err := rows.Scan(&r.TaskID, &r.ProjectID, &r.ProjectName, &r.TaskName,
+			&r.OwnerID, &r.Count, &r.OccurredAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // RestartRequestRow 是负责人待处理的任务重启事项。
 type RestartRequestRow struct {
 	TaskID      string
