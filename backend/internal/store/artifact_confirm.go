@@ -54,6 +54,11 @@ func (s *Store) ConfirmArtifact(ctx context.Context, artifactID, archiveName, us
 
 // ClaimArtifactUpload 认领一条待上传产出。
 func (s *Store) ClaimArtifactUpload(ctx context.Context) (*ArtifactUpload, error) {
+	// 上传中长时间没有结果（runner 重启/网络挂起）时重新排队。
+	_, _ = s.pool.Exec(ctx, `
+		UPDATE task_artifact SET confirm_status = '待上传', updated_at = now()
+		WHERE confirm_status = '上传中' AND updated_at < now() - interval '10 minutes'`)
+
 	var id string
 	err := s.pool.QueryRow(ctx, `
 		WITH picked AS (
@@ -80,7 +85,7 @@ func (s *Store) ClaimArtifactUpload(ctx context.Context) (*ArtifactUpload, error
 		SELECT a.archive_name, a.name, COALESCE(a.content_type, ''), a.task_id, t.project_id,
 			a.attempt, COALESCE(t.owner_id, ''), COALESCE(u.name, ''),
 			COALESCE(t.archive_folder, ''), COALESCE(t.archive_target, 'project'),
-			COALESCE(p.contract_instance_id, ''), COALESCE(t.task_type_code, '')
+			COALESCE(p.dt_contract_instance_id, ''), COALESCE(t.task_type_code, '')
 		FROM task_artifact a
 		JOIN task t ON t.id = a.task_id
 		JOIN project p ON p.id = t.project_id
