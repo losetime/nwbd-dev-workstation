@@ -509,6 +509,34 @@ function availableFor(role: string): PersonnelCandidate[] {
     });
 }
 
+/** 搜索结果：直接在结果行里把某人放到某个岗位，或移出项目。 */
+const searchResults = computed(() => {
+    const q = personnelQuery.value.trim();
+    if (!q) return [];
+    return personnelCandidates.value
+        .filter((c) => `${c.name}${c.dept}${c.job_type}${c.title}`.includes(q))
+        .slice(0, 30);
+});
+
+function currentRoleOf(id: string): string {
+    return PROJECT_ROLES.find((role) => personnel.value[role]?.includes(id)) || "";
+}
+
+function assignFromSearch(id: string, event: Event): void {
+    const role = (event.target as HTMLSelectElement).value;
+    for (const r of PROJECT_ROLES) {
+        personnel.value[r] = personnel.value[r].filter((x) => x !== id);
+    }
+    if (!role) {
+        if (primaryManagerId.value === id) {
+            primaryManagerId.value = personnel.value["项目经理"][0] || "";
+        }
+        return;
+    }
+    personnel.value[role].push(id);
+    if (role === "项目经理" && !primaryManagerId.value) primaryManagerId.value = id;
+}
+
 function addPersonnel(role: string, event: Event): void {
     const select = event.target as HTMLSelectElement;
     const id = select.value;
@@ -1438,6 +1466,38 @@ onMounted(load);
                 placeholder="搜索姓名 / 部门 / 职位"
                 type="text"
             />
+            <div v-if="personnelQuery.trim()" class="rounded-lg mt-2 border border-line bg-paper/60 p-2">
+                <p class="text-[10.5px] text-ink-faint">
+                    搜索结果 {{ searchResults.length }} 人
+                    <span v-if="!searchResults.length">· 没有匹配的人</span>
+                </p>
+                <ul v-if="searchResults.length" class="mt-1 max-h-[220px] space-y-1 overflow-y-auto">
+                    <li
+                        v-for="c in searchResults"
+                        :key="c.id"
+                        class="flex items-center gap-2 rounded border border-line bg-white px-2 py-1"
+                    >
+                        <span class="min-w-0 flex-1 truncate text-[12px] text-ink">
+                            {{ c.name }}
+                            <span class="text-[10.5px] text-ink-faint">
+                                {{ c.dept }} · {{ c.title || c.job_type }}
+                            </span>
+                        </span>
+                        <span v-if="c.status === '已退出'" class="shrink-0 text-[10px] text-ink-faint">已退出</span>
+                        <span v-else-if="currentRoleOf(c.id)" class="shrink-0 text-[10px] text-accent">
+                            当前：{{ currentRoleOf(c.id) }}
+                        </span>
+                        <select
+                            class="field !w-[112px] !py-0.5 !text-[11px]"
+                            :value="currentRoleOf(c.id)"
+                            @change="assignFromSearch(c.id, $event)"
+                        >
+                            <option value="">不参与</option>
+                            <option v-for="role in PROJECT_ROLES" :key="role" :value="role">{{ role }}</option>
+                        </select>
+                    </li>
+                </ul>
+            </div>
             <p v-if="personnelLoading" class="mt-4 text-[12px] text-ink-faint">正在读取…</p>
             <div v-else class="mt-3 grid gap-3 sm:grid-cols-2">
                 <section
