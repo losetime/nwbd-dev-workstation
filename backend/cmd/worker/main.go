@@ -130,6 +130,8 @@ func processBatch(
 			return handleTaskCompleted(ctx, st, log, client, e)
 		case "task.plan_approved":
 			return handleTaskCompleted(ctx, st, log, client, e)
+		case "project.personnel_updated":
+			return releaseReadyEarlyTasks(ctx, st, log, e.ProjectID)
 		case "decision.approved":
 			return handleDecisionApproved(ctx, st, log, approval, cfg, e)
 		default:
@@ -171,9 +173,37 @@ func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger,
 		return nil
 	}
 
+	project, err := st.GetProject(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if project == nil {
+		return nil
+	}
+	book, err := st.PlaybookForProjectType(ctx, project.Type)
+	if err != nil {
+		return err
+	}
+
+	// 不论是不是当前阶段，都先检查有没有可以提前启动的下游任务。
+	if err := releaseReadyEarlyTasks(ctx, st, log, projectID); err != nil {
+		log.Warn("检查提前启动任务失败", "project", projectID, "error", err)
+	}
+
+	// 提前启动的任务或补做的历史任务，不属于当前阶段，不评估该阶段门禁。
+	if book != nil {
+		currentOrder, currentOK := stageOrderOf(book, project.CurrentStage)
+		taskOrder, taskOK := stageOrderOf(book, stage)
+		if currentOK && taskOK && taskOrder != currentOrder {
+			log.Info("任务不属于当前阶段，暂不评估阶段门禁",
+				"project", projectID, "task", e.AggregateID, "stage", stage,
+				"current_stage", project.CurrentStage)
+			return nil
+		}
+	}
+
 	if taskType == store.TaskTypeProjectPlanCode {
-		project, _ := st.GetProject(ctx, projectID)
-		contractProject := project != nil && strings.TrimSpace(project.ContractInstanceID) != ""
+		contractProject := strings.TrimSpace(project.ContractInstanceID) != ""
 		if t, err := st.GetBoardTask(ctx, e.AggregateID); err == nil && t != nil {
 			if contractProject && t.ApprovalStatus != "已通过" {
 				log.Info("项目策划任务已完成，但 04 尚未通过，暂不推进阶段", "task", e.AggregateID)

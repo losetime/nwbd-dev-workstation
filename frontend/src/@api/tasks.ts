@@ -172,6 +172,8 @@ export interface TaskTypeOption {
     recommended_model: string;
     /** 这类任务默认由哪个项目岗位负责（空 = 未配置）。 */
     default_project_role: string;
+    /** 前置任务类型编码：全部完成后可以提前启动。 */
+    depends_on: string[];
     sort_order: number;
     enabled: boolean;
     updated_at: string;
@@ -200,6 +202,8 @@ export interface TaskTypePayload {
     recommended_model: string;
     /** 默认项目岗位（空 = 未配置）。 */
     default_project_role: string;
+    /** 前置任务类型编码。 */
+    depends_on: string[];
     sort_order: number;
     skills: { name: string; version: number | null }[];
 }

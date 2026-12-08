@@ -23,6 +23,7 @@ import {
     type PersonnelCandidate,
     type ProjectDetail,
     type Risk,
+    type Task,
 } from "@/@api/projects";
 import type { DecisionItem } from "@/@api/agents";
 import { listSkills, listTaskTypes, type SkillItem, type TaskTypeOption } from "@/@api/tasks";
@@ -602,6 +603,14 @@ async function confirmDeleteProject(): Promise<void> {
 }
 
 // ---------- 汇总 ----------
+/** 任务所属阶段在当前阶段之后，说明是提前启动的任务。 */
+function isEarlyTask(t: Task): boolean {
+    const stages = (detail.value?.milestones ?? []).map((m) => m.stage);
+    const taskIdx = stages.indexOf(t.stage);
+    const currentIdx = stages.indexOf(project.value?.current_stage || "");
+    return taskIdx >= 0 && currentIdx >= 0 && taskIdx > currentIdx;
+}
+
 const taskSummary = computed(() => {
     const tasks = detail.value?.tasks ?? [];
     return {
@@ -1043,7 +1052,14 @@ onMounted(load);
                                 @click="canManage && openTaskDetail(t.id)"
                             >
                                 <td class="px-4 py-2 text-ink">{{ t.name }}</td>
-                                <td class="px-4 py-2 text-ink-soft">{{ t.stage || "—" }}</td>
+                                <td class="px-4 py-2 text-ink-soft">
+                                    {{ t.stage || "—" }}
+                                    <span
+                                        v-if="isEarlyTask(t)"
+                                        class="ml-1 rounded border border-amber-500/40 bg-amber-50 px-1 py-0.5 text-[9.5px] text-amber-700"
+                                        title="前置任务已完成，提前启动"
+                                    >提前</span>
+                                </td>
                                 <td class="px-4 py-2 text-ink-soft">{{ t.owner_name }}</td>
                                 <td class="px-4 py-2 text-ink-soft">
                                     {{ fmtDate(t.plan_start) || "—" }} ~ {{ fmtDate(t.plan_due) || "—" }}
@@ -1358,6 +1374,12 @@ onMounted(load);
                                     >
                                         去添加
                                     </button>
+                                </p>
+                                <p v-if="item.depends_on_names.length" class="mt-0.5 text-[10.5px] text-ink-faint">
+                                    前置：{{ item.depends_on_names.join("、") }}
+                                    <span class="ml-1 rounded border border-amber-500/40 bg-amber-50 px-1 py-0.5 text-[9.5px] text-amber-700">
+                                        可提前
+                                    </span>
                                 </p>
                             </div>
                             <label class="flex shrink-0 items-center gap-1 text-[11.5px] text-ink-soft">

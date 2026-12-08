@@ -19,6 +19,8 @@ type executionConfigItem struct {
 	AutoOwnerID        string   `json:"auto_owner_id"`
 	AutoOwnerName      string   `json:"auto_owner_name"`
 	RoleMissing        bool     `json:"role_missing"`
+	DependsOn          []string `json:"depends_on"`
+	DependsOnNames     []string `json:"depends_on_names"`
 	Skip               bool     `json:"skip"`
 	Skills             []string `json:"skills"`
 }
@@ -93,6 +95,10 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	roleFirst := firstMemberByRole(members)
+	typeName := make(map[string]string, len(types))
+	for _, t := range types {
+		typeName[t.Code] = t.Name
+	}
 
 	items := make([]executionConfigItem, 0, len(types))
 	for _, t := range types {
@@ -113,10 +119,19 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		for _, sk := range t.Skills {
 			skills = append(skills, sk.Name)
 		}
+		dependsNames := make([]string, 0, len(t.DependsOn))
+		for _, code := range t.DependsOn {
+			label := code
+			if depName := typeName[code]; depName != "" {
+				label = depName
+			}
+			dependsNames = append(dependsNames, label)
+		}
 		item := executionConfigItem{
 			Code: t.Code, Name: t.Name, StageKey: stageKey, StageName: name,
 			Mode: mode, OwnerID: rule.OwnerID, Skip: rule.Skip, Skills: skills,
 			DefaultProjectRole: t.DefaultProjectRole,
+			DependsOn:          t.DependsOn, DependsOnNames: dependsNames,
 		}
 		if auto := roleFirst[t.DefaultProjectRole]; auto != nil {
 			item.AutoOwnerID = auto.UserID

@@ -16,6 +16,7 @@ import {
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
 import SkillMultiSelect from "@/components/ui/SkillMultiSelect.vue";
+import TaskTypeMultiSelect from "@/components/ui/TaskTypeMultiSelect.vue";
 import { useToast } from "@/composables/useToast";
 import { PROJECT_ROLES } from "@/utils/project";
 
@@ -81,7 +82,7 @@ const filtered = computed(() => {
     const q = query.value.trim().toLowerCase();
     if (!q) return items.value;
     return items.value.filter((t) =>
-        [t.code, t.name, t.group_name, t.default_project_role || "", t.archive_stage, t.archive_folder, t.recommended_platform, t.recommended_model].some((v) =>
+        [t.code, t.name, t.group_name, t.default_project_role || "", (t.depends_on || []).join(" "), t.archive_stage, t.archive_folder, t.recommended_platform, t.recommended_model].some((v) =>
             v.toLowerCase().includes(q),
         ),
     );
@@ -92,6 +93,22 @@ const editing = ref<TaskTypeOption | null>(null);
 const saving = ref(false);
 const formError = ref("");
 const form = ref<TaskTypePayload>(emptyForm());
+
+/** 前置任务候选：只能是项目任务，且不能选自己。 */
+const dependencyOptions = computed(() =>
+    items.value
+        .filter((t) => t.group_name === "项目任务" && t.code !== editing.value?.code)
+        .map((t) => ({ code: t.code, name: t.name })),
+);
+
+function dependencyLabel(t: TaskTypeOption): string {
+    return (t.depends_on || [])
+        .map((code) => {
+            const item = items.value.find((x) => x.code === code);
+            return item ? `${code} ${item.name}` : code;
+        })
+        .join("、");
+}
 
 const deleteOpen = ref(false);
 const deleteTarget = ref<TaskTypeOption | null>(null);
@@ -108,6 +125,7 @@ function emptyForm(): TaskTypePayload {
         recommended_platform: "",
         recommended_model: "",
         default_project_role: "",
+        depends_on: [],
         sort_order: 999,
         skills: [],
     };
@@ -145,6 +163,7 @@ function openEdit(t: TaskTypeOption): void {
         recommended_platform: t.recommended_platform,
         recommended_model: t.recommended_model,
         default_project_role: t.default_project_role || "",
+        depends_on: [...(t.depends_on || [])],
         sort_order: t.sort_order,
         skills: t.skills.map((s) => ({ name: s.name, version: s.version })),
     };
@@ -228,7 +247,7 @@ onMounted(() => {
 </script>
 
 <template>
-    <section class="mx-auto max-w-[1180px]">
+    <section class="mx-auto max-w-[1480px]">
         <header class="flex flex-wrap items-end justify-between gap-3">
             <div>
                 <p class="text-[11.5px] text-ink-faint">
@@ -252,12 +271,13 @@ onMounted(() => {
             <div v-if="loading" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">正在加载…</div>
             <div v-else-if="!filtered.length" class="px-5 py-16 text-center text-[12.5px] text-ink-faint">没有匹配的任务类型</div>
             <div v-else class="overflow-x-auto">
-                <table class="w-full min-w-[1040px] text-[12px]">
+                <table class="w-full min-w-[1380px] text-[12px]">
                     <thead class="border-b border-line bg-[#f8fbfe] text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
                         <tr>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">编号</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">组别</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">默认岗位</th>
+                            <th class="whitespace-nowrap px-3 py-2 font-medium">前置任务</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">类型名称</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">任务说明</th>
                             <th class="whitespace-nowrap px-3 py-2 font-medium">归档阶段 / 目录</th>
@@ -281,6 +301,12 @@ onMounted(() => {
                                     class="rounded border border-line bg-white px-1.5 py-0.5 text-[10.5px] text-ink-soft"
                                 >{{ t.default_project_role }}</span>
                                 <span v-else class="text-[11px] text-ink-faint">—</span>
+                            </td>
+                            <td class="max-w-[210px] px-3 py-2 text-[11px] text-ink-soft">
+                                <span v-if="t.depends_on?.length" class="line-clamp-2" :title="dependencyLabel(t)">
+                                    {{ dependencyLabel(t) }}
+                                </span>
+                                <span v-else class="text-ink-faint">—</span>
                             </td>
                             <td class="max-w-[145px] truncate px-3 py-2 text-ink" :title="t.name">{{ t.name }}</td>
                             <td class="w-[122px] min-w-[122px] px-3 py-2 text-ink-soft">
@@ -335,7 +361,7 @@ onMounted(() => {
             </div>
         </div>
 
-        <Modal :open="formOpen" :title="editing ? `编辑 ${editing.code}` : '新增任务类型'" width="680px" @close="formOpen = false">
+        <Modal :open="formOpen" :title="editing ? `编辑 ${editing.code}` : '新增任务类型'" width="760px" @close="formOpen = false">
             <div class="grid gap-3 sm:grid-cols-2">
                 <label class="flex flex-col gap-1">
                     <span class="label !mb-0">组别</span>
@@ -355,6 +381,17 @@ onMounted(() => {
                         <option v-for="role in PROJECT_ROLES" :key="role" :value="role">{{ role }}</option>
                     </select>
                 </label>
+                <div v-if="form.group_name === '项目任务'" class="flex flex-col gap-1 sm:col-span-2">
+                    <span class="label !mb-0">前置任务</span>
+                    <TaskTypeMultiSelect
+                        v-model="form.depends_on"
+                        :options="dependencyOptions"
+                        placeholder="不设置（前置全部完成后可提前启动）"
+                    />
+                    <span class="text-[10px] text-ink-faint">
+                        前置任务全部完成、且本任务阶段在当前阶段之后时，会提前生成并通知负责人。
+                    </span>
+                </div>
                 <label class="flex flex-col gap-1 sm:col-span-2">
                     <span class="label !mb-0">任务说明</span>
                     <textarea v-model="form.description" class="field h-16 resize-none" placeholder="这类任务要做什么" />

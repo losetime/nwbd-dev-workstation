@@ -419,6 +419,9 @@ export interface ProjectExecutionItem {
     auto_owner_id: string;
     auto_owner_name: string;
     role_missing: boolean;
+    /** 前置任务类型编码与名称。 */
+    depends_on: string[];
+    depends_on_names: string[];
     skip: boolean;
     skills: string[];
 }

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -31,6 +32,7 @@ type TaskType struct {
 	RecommendedPlatform string          `json:"recommended_platform"`
 	RecommendedModel    string          `json:"recommended_model"`
 	DefaultProjectRole  string          `json:"default_project_role"`
+	DependsOn           []string        `json:"depends_on"`
 	ExecutorActorID     string          `json:"executor_actor_id"`
 	SortOrder           int             `json:"sort_order"`
 	Enabled             bool            `json:"enabled"`
@@ -40,18 +42,24 @@ type TaskType struct {
 
 const taskTypeColumns = `code, name, group_name, archive_stage, archive_folder, archive_target,
 	archive_note, description, recommended_platform, recommended_model,
-	COALESCE(default_project_role, ''), COALESCE(executor_actor_id, ''), sort_order, enabled, updated_at`
+	COALESCE(default_project_role, ''), COALESCE(depends_on, '[]'::jsonb),
+	COALESCE(executor_actor_id, ''), sort_order, enabled, updated_at`
 
 func scanTaskType(row pgx.Row) (*TaskType, error) {
 	var t TaskType
+	var dependsRaw []byte
 	err := row.Scan(&t.Code, &t.Name, &t.GroupName, &t.ArchiveStage, &t.ArchiveFolder,
 		&t.ArchiveTarget, &t.ArchiveNote, &t.Description, &t.RecommendedPlatform, &t.RecommendedModel,
-		&t.DefaultProjectRole, &t.ExecutorActorID, &t.SortOrder, &t.Enabled, &t.UpdatedAt)
+		&t.DefaultProjectRole, &dependsRaw, &t.ExecutorActorID, &t.SortOrder, &t.Enabled, &t.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	t.DependsOn = []string{}
+	if len(dependsRaw) > 0 {
+		_ = json.Unmarshal(dependsRaw, &t.DependsOn)
 	}
 	t.Skills = []TaskTypeSkill{}
 	return &t, nil
@@ -146,6 +154,7 @@ type TaskTypeInput struct {
 	RecommendedPlatform string
 	RecommendedModel    string
 	DefaultProjectRole  string
+	DependsOn           []string
 	ExecutorActorID     string
 	SortOrder           int
 }
@@ -163,14 +172,15 @@ func (s *Store) CreateTaskType(ctx context.Context, in TaskTypeInput) (*TaskType
 		return nil, err
 	}
 	code := fmt.Sprintf("%s%02d", prefix, next)
+	dependsOn, _ := json.Marshal(in.DependsOn)
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO task_type (code, name, group_name, archive_stage, archive_folder, archive_target,
 			archive_note, description, recommended_platform, recommended_model, default_project_role,
-			executor_actor_id, sort_order, enabled)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),$13,TRUE)`,
+			depends_on, executor_actor_id, sort_order, enabled)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),$12::jsonb,NULLIF($13,''),$14,TRUE)`,
 		code, in.Name, in.GroupName, in.ArchiveStage, in.ArchiveFolder, in.ArchiveTarget,
 		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel,
-		in.DefaultProjectRole, in.ExecutorActorID, in.SortOrder)
+		in.DefaultProjectRole, dependsOn, in.ExecutorActorID, in.SortOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -179,15 +189,16 @@ func (s *Store) CreateTaskType(ctx context.Context, in TaskTypeInput) (*TaskType
 
 // UpdateTaskType 编辑任务类型（编码不可改）。
 func (s *Store) UpdateTaskType(ctx context.Context, code string, in TaskTypeInput) (*TaskType, error) {
+	dependsOn, _ := json.Marshal(in.DependsOn)
 	_, err := s.pool.Exec(ctx, `
 		UPDATE task_type SET name = $2, group_name = $3, archive_stage = $4, archive_folder = $5,
 			archive_target = $6, archive_note = $7, description = $8,
 			recommended_platform = $9, recommended_model = $10, default_project_role = NULLIF($11,''),
-			executor_actor_id = NULLIF($12,''), sort_order = $13, updated_at = now()
+			depends_on = $12::jsonb, executor_actor_id = NULLIF($13,''), sort_order = $14, updated_at = now()
 		WHERE code = $1`,
 		code, in.Name, in.GroupName, in.ArchiveStage, in.ArchiveFolder, in.ArchiveTarget,
 		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel,
-		in.DefaultProjectRole, in.ExecutorActorID, in.SortOrder)
+		in.DefaultProjectRole, dependsOn, in.ExecutorActorID, in.SortOrder)
 	if err != nil {
 		return nil, err
 	}

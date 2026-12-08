@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"sort"
 	"strings"
 
 	"nwbd-dev-workstation/internal/domain"
@@ -20,6 +22,7 @@ type taskTypePayload struct {
 	RecommendedPlatform string                `json:"recommended_platform"`
 	RecommendedModel    string                `json:"recommended_model"`
 	DefaultProjectRole  string                `json:"default_project_role"`
+	DependsOn           []string              `json:"depends_on"`
 	ExecutorActorID     string                `json:"executor_actor_id"`
 	SortOrder           int                   `json:"sort_order"`
 	Skills              []store.TaskTypeSkill `json:"skills"`
@@ -37,6 +40,7 @@ func (p taskTypePayload) input() (store.TaskTypeInput, string) {
 		RecommendedPlatform: strings.TrimSpace(p.RecommendedPlatform),
 		RecommendedModel:    strings.TrimSpace(p.RecommendedModel),
 		DefaultProjectRole:  strings.TrimSpace(p.DefaultProjectRole),
+		DependsOn:           normalizeDependencyCodes(p.DependsOn),
 		ExecutorActorID:     strings.TrimSpace(p.ExecutorActorID),
 		SortOrder:           p.SortOrder,
 	}
@@ -84,6 +88,83 @@ func normalizeTypeSkills(in []store.TaskTypeSkill) []store.TaskTypeSkill {
 	return out
 }
 
+func normalizeDependencyCodes(in []string) []string {
+	out := make([]string, 0, len(in))
+	seen := map[string]bool{}
+	for _, code := range in {
+		code = strings.TrimSpace(code)
+		if code == "" || seen[code] {
+			continue
+		}
+		seen[code] = true
+		out = append(out, code)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// validateTaskDependencies 校验前置任务存在、不是自己、且不会形成循环。
+// code 为空表示新建任务类型（新编码还没有任何任务依赖它，不可能形成环）。
+func (a *API) validateTaskDependencies(ctx context.Context, code string, deps []string) string {
+	if len(deps) == 0 {
+		return ""
+	}
+	list, err := a.store.ListTaskTypes(ctx, true)
+	if err != nil {
+		return "读取任务类型失败"
+	}
+	exists := map[string]bool{}
+	groupByCode := map[string]string{}
+	graph := map[string][]string{}
+	for _, t := range list {
+		exists[t.Code] = true
+		groupByCode[t.Code] = t.GroupName
+		graph[t.Code] = t.DependsOn
+	}
+	for _, dep := range deps {
+		if dep == code {
+			return "前置任务不能是任务类型自己"
+		}
+		if !exists[dep] {
+			return "前置任务不存在：" + dep
+		}
+		if groupByCode[dep] != "项目任务" {
+			return "前置任务必须是项目任务：" + dep
+		}
+	}
+	if code != "" {
+		graph[code] = deps
+	}
+	const (
+		gray  = 1
+		black = 2
+	)
+	color := map[string]int{}
+	var visit func(string) bool
+	visit = func(node string) bool {
+		switch color[node] {
+		case gray:
+			return true
+		case black:
+			return false
+		}
+		color[node] = gray
+		for _, dep := range graph[node] {
+			if visit(dep) {
+				return true
+			}
+		}
+		color[node] = black
+		return false
+	}
+	for node := range graph {
+		if visit(node) {
+			return "前置任务不能形成循环依赖"
+		}
+	}
+	return ""
+}
+
 // POST /api/task-types 新建任务类型（sysadmin）。
 func (a *API) createTaskType(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
@@ -97,6 +178,10 @@ func (a *API) createTaskType(w http.ResponseWriter, r *http.Request) {
 	in, msg := payload.input()
 	if msg != "" {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", msg, nil)
+		return
+	}
+	if msg := a.validateTaskDependencies(r.Context(), "", in.DependsOn); msg != "" {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_DEPENDENCY", msg, nil)
 		return
 	}
 
@@ -138,6 +223,10 @@ func (a *API) updateTaskType(w http.ResponseWriter, r *http.Request) {
 	in, msg := payload.input()
 	if msg != "" {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", msg, nil)
+		return
+	}
+	if msg := a.validateTaskDependencies(r.Context(), code, in.DependsOn); msg != "" {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_DEPENDENCY", msg, nil)
 		return
 	}
 
