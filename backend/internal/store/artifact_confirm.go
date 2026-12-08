@@ -214,6 +214,7 @@ func (s *Store) ListArtifactConfirmTasks(ctx context.Context, ownerID string, li
 		WHERE a.confirm_status = '待确认'
 		  AND a.attempt = t.attempt_count
 		  AND COALESCE(a.fm_file_id, '') = ''
+		  AND t.review_status = '通过'
 		  AND COALESCE(t.status, '') <> '已取消'
 		  AND ($1 = '' OR t.owner_id = $1)
 		GROUP BY t.id, t.project_id, p.name, t.name, t.owner_id

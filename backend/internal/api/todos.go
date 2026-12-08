@@ -92,11 +92,6 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取待确认提议失败", err)
 		return
 	}
-	archives, err := a.store.ListArchivePending(ctx, 100)
-	if err != nil {
-		a.fail(w, "读取待归档任务失败", err)
-		return
-	}
 	needsInput, err := a.store.ListNeedsInputTasks(ctx, 100)
 	if err != nil {
 		a.fail(w, "读取待补充任务失败", err)
@@ -116,7 +111,6 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 	appendRows("review", "复核升级", reviews)
 	appendRows("execution", "执行失败", failures)
 	appendRows("decision", "待确认提议", decisions)
-	appendRows("archive", "待归档", archives)
 	appendRows("needs_input", "待补充输入", needsInput)
 
 	restartOwner := user.ID

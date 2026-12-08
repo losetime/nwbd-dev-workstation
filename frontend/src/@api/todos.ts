@@ -7,7 +7,6 @@ export type PendingKind =
     | "review"
     | "execution"
     | "decision"
-    | "archive"
     | "restart"
     | "artifact_confirm"
     | "needs_input";

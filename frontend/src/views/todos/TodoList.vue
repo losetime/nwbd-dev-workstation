@@ -11,7 +11,6 @@ import {
     type RunningExecution,
     type TodoCounts,
 } from "@/@api/todos";
-import { retryTaskArchive } from "@/@api/agents";
 import { dismissTaskRestart, restartTask } from "@/@api/tasks";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
@@ -27,7 +26,6 @@ const running = ref<RunningExecution[]>([]);
 const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
 const filter = ref<"all" | PendingKind>("all");
 const deciding = ref("");
-const retrying = ref("");
 const restarting = ref("");
 const monitorOpen = ref(false);
 let monitorTimer: number | undefined;
@@ -51,7 +49,6 @@ const KINDS: { key: PendingKind; label: string }[] = [
     { key: "needs_input", label: "待补充输入" },
     { key: "review", label: "复核升级" },
     { key: "gate", label: "门禁驳回" },
-    { key: "archive", label: "待归档" },
     { key: "restart", label: "任务重启" },
     { key: "artifact_confirm", label: "产出待确认" },
     { key: "overdue", label: "逾期" },
@@ -101,21 +98,6 @@ async function decide(item: PendingItem, status: "已批准" | "已拒绝"): Pro
         toast.error(err instanceof Error ? err.message : "处理失败");
     } finally {
         deciding.value = "";
-    }
-}
-
-/** 待归档任务：直接重新排队，交给 runner 认领。 */
-async function retryArchive(item: PendingItem): Promise<void> {
-    if (!item.target_id || retrying.value) return;
-    retrying.value = item.target_id;
-    try {
-        await retryTaskArchive(item.target_id);
-        toast.success("已重新排队归档");
-        await load();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "重新归档失败");
-    } finally {
-        retrying.value = "";
     }
 }
 
@@ -306,16 +288,6 @@ onMounted(() => {
                                     @click.stop="decide(item, '已拒绝')"
                                 >
                                     拒绝
-                                </button>
-                            </template>
-                            <template v-else-if="item.kind === 'archive'">
-                                <button
-                                    class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
-                                    type="button"
-                                    :disabled="retrying === item.target_id"
-                                    @click.stop="retryArchive(item)"
-                                >
-                                    {{ retrying === item.target_id ? "处理中…" : "重新归档" }}
                                 </button>
                             </template>
                             <template v-else-if="item.kind === 'restart'">
