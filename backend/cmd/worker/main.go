@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -131,7 +130,7 @@ func processBatch(
 		case "task.plan_approved":
 			return handleTaskCompleted(ctx, st, log, client, e)
 		case "project.personnel_updated":
-			return releaseReadyEarlyTasks(ctx, st, log, e.ProjectID)
+			return issueReadyTasks(ctx, st, log, e.ProjectID)
 		case "decision.approved":
 			return handleDecisionApproved(ctx, st, log, approval, cfg, e)
 		default:
@@ -185,12 +184,12 @@ func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger,
 		return err
 	}
 
-	// 不论是不是当前阶段，都先检查有没有可以提前启动的下游任务。
-	if err := releaseReadyEarlyTasks(ctx, st, log, projectID); err != nil {
-		log.Warn("检查提前启动任务失败", "project", projectID, "error", err)
+	// 不论是不是当前阶段，都先按前置依赖检查有没有可以下发的任务。
+	if err := issueReadyTasks(ctx, st, log, projectID); err != nil {
+		log.Warn("按依赖处理任务失败", "project", projectID, "error", err)
 	}
 
-	// 提前启动的任务或补做的历史任务，不属于当前阶段，不评估该阶段门禁。
+	// 跨阶段下发的任务或补做的历史任务，不属于当前阶段，不评估该阶段门禁。
 	if book != nil {
 		currentOrder, currentOK := stageOrderOf(book, project.CurrentStage)
 		taskOrder, taskOK := stageOrderOf(book, stage)
@@ -390,8 +389,17 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 	if err != nil {
 		return err
 	}
+	allTypes, err := st.ListTaskTypes(ctx, true)
+	if err != nil {
+		return err
+	}
+	typeByCode := make(map[string]*store.TaskType, len(allTypes))
+	for i := range allTypes {
+		typeByCode[allTypes[i].Code] = &allTypes[i]
+	}
 
 	missing := make([]string, 0, 4)
+	waiting := make([]string, 0, 4)
 	pending := make([]string, 0, 4)
 	noDelivery := make([]string, 0, 4)
 	pendingReview := make([]string, 0, 4)
@@ -419,6 +427,16 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 			}
 		}
 		if found == nil {
+			if tt := typeByCode[tpl.TaskTypeCode]; tt != nil && len(tt.DependsOn) > 0 {
+				satisfied, err := dependenciesSatisfied(ctx, st, project.ID, book, tt.DependsOn, typeByCode)
+				if err != nil {
+					return err
+				}
+				if !satisfied {
+					waiting = append(waiting, tpl.Name+"（等待 "+strings.Join(tt.DependsOn, "、")+"）")
+					continue
+				}
+			}
 			missing = append(missing, tpl.Name)
 			continue
 		}
@@ -435,7 +453,8 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		}
 	}
 
-	passed := len(missing) == 0 && len(pending) == 0 && len(noDelivery) == 0 && len(pendingReview) == 0
+	passed := len(missing) == 0 && len(waiting) == 0 && len(pending) == 0 &&
+		len(noDelivery) == 0 && len(pendingReview) == 0
 	risk := gateRiskLevel(project, book, nextStage)
 
 	// 回归用例未全绿时，L1 自动推进降级为项目经理确认；评测结果直接约束策略。
@@ -463,8 +482,9 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		"eval_failures": evalFailures,
 	})
 	result, _ := json.Marshal(map[string]any{
-		"passed": passed, "missing_tasks": missing, "pending_tasks": pending,
-		"pending_reviews": pendingReview, "missing_deliverables": noDelivery,
+		"passed": passed, "missing_tasks": missing, "waiting_tasks": waiting,
+		"pending_tasks": pending, "pending_reviews": pendingReview,
+		"missing_deliverables": noDelivery,
 	})
 	gateID, err := st.UpsertGate(ctx, projectID, stage, status, risk, criteria, result)
 	if err != nil {
@@ -477,7 +497,8 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 
 	if !passed {
 		log.Info("阶段门禁未通过", "project", projectID, "stage", stage,
-			"missing", len(missing), "pending", len(pending), "no_delivery", len(noDelivery), "pending_review", len(pendingReview))
+			"missing", len(missing), "waiting", len(waiting), "pending", len(pending),
+			"no_delivery", len(noDelivery), "pending_review", len(pendingReview))
 		deriveAndEmit(ctx, st, log, projectID)
 		return nil
 	}
@@ -698,8 +719,8 @@ func handleDecisionApproved(
 			return err
 		}
 		return nil
-	case "task.early_start":
-		if err := executeEarlyStartDecision(ctx, st, log, d); err != nil {
+	case "task.early_start", "task.cross_stage_issue":
+		if err := executeCrossStageIssueDecision(ctx, st, log, d); err != nil {
 			var ve decisionError
 			if errors.As(err, &ve) {
 				return failDecision(ctx, st, log, d, ve.msg)
@@ -1097,6 +1118,14 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 	for _, code := range only {
 		wanted[code] = true
 	}
+	allTypes, err := st.ListTaskTypes(ctx, true)
+	if err != nil {
+		return err
+	}
+	typeByCode := make(map[string]*store.TaskType, len(allTypes))
+	for i := range allTypes {
+		typeByCode[allTypes[i].Code] = &allTypes[i]
+	}
 
 	ownerID, ownerJobType, _, err := pickOwner(ctx, st, project.ID, d.DecidedBy)
 	if err != nil {
@@ -1117,42 +1146,6 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			log.Warn("读取项目成员负载失败，本轮不自动派单", "project", project.ID, "error", listErr)
 			autoAssign = false
 		}
-	}
-
-	// 先生成前校验岗位：缺人的岗位直接阻止，不创建半套任务，也不静默回退给项目经理。
-	missingRoles := map[string]bool{}
-	for _, tpl := range templates {
-		if st.TaskRuleSkipped(ctx, project.ID, stage, tpl.TaskTypeCode) {
-			continue
-		}
-		if len(wanted) > 0 && !wanted[tpl.TaskTypeCode] {
-			continue
-		}
-		tt, err := st.GetTaskType(ctx, tpl.TaskTypeCode)
-		if err != nil {
-			return err
-		}
-		if tt == nil {
-			return decisionError{"任务类型不存在：" + tpl.TaskTypeCode}
-		}
-		_, _, _, role, missing, err := resolveTaskAssignment(
-			ctx, st, project.ID, stage, tt, tpl.Capability,
-			ownerID, ownerJobType, "", autoAssign, members)
-		if err != nil {
-			return err
-		}
-		if missing {
-			missingRoles[role] = true
-		}
-	}
-	if len(missingRoles) > 0 {
-		roles := make([]string, 0, len(missingRoles))
-		for role := range missingRoles {
-			roles = append(roles, role)
-		}
-		sort.Strings(roles)
-		return decisionError{"以下岗位还没有项目成员：" + strings.Join(roles, "、") +
-			"；请先在「项目人员」里添加该岗位的人，再生成任务"}
 	}
 
 	today := time.Now()
@@ -1177,6 +1170,7 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		due = *target.PlanDue
 	}
 	created := 0
+	blocked := make([]blockedTaskOwner, 0, 4)
 	createdBy := d.DecidedBy
 	if createdBy == "" || createdBy == "system" {
 		createdBy = ownerID // L1 自动批准没有人类批准人，记在项目经理名下
@@ -1195,14 +1189,25 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 		if len(wanted) > 0 && !wanted[tt.Code] {
 			continue
 		}
+		if len(tt.DependsOn) > 0 {
+			satisfied, err := dependenciesSatisfied(ctx, st, project.ID, book, tt.DependsOn, typeByCode)
+			if err != nil {
+				return err
+			}
+			if !satisfied {
+				continue
+			}
+		}
 		assignID, assignJob, assignName, assignRole, missing, err := resolveTaskAssignment(
 			ctx, st, project.ID, stage, tt, tpl.Capability,
 			ownerID, ownerJobType, "", autoAssign, members)
 		if err != nil {
 			return err
 		}
-		if missing {
-			return decisionError{"岗位「" + assignRole + "」还没有项目成员，请先在「项目人员」里添加"}
+		if missing || assignID == "" {
+			// 缺人的任务先跳过，汇总成一条「任务缺少负责人」待办；补人后自动重试。
+			blocked = append(blocked, blockedTaskOwner{Name: tpl.Name, Role: assignRole})
+			continue
 		}
 		start := today
 		execMode, _ := st.ResolveTaskRule(ctx, project.ID, stage, tt.Code)
@@ -1281,6 +1286,14 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 	emit(ctx, st, log, "agent", d.AgentID, "stage.started", "project", project.ID, project.ID, map[string]any{
 		"stage": stage, "tasks": created, "decision_id": d.ID, "on_behalf_of": d.DecidedBy,
 	})
+	// 本阶段因缺人被跳过的任务直接进待办：项目策划阶段的任务由部门经理确认后生成，
+	// issueReadyTasks 不会补这一批，必须在这里汇总，避免任务静默丢失。
+	if len(blocked) > 0 {
+		syncMissingOwnerTodo(ctx, st, log, project, blocked)
+	}
+	if err := issueReadyTasks(ctx, st, log, project.ID); err != nil {
+		log.Warn("阶段启动后按依赖处理任务失败", "project", project.ID, "stage", stage, "error", err)
+	}
 	if err := st.MarkDecisionExecuted(ctx, d.ID); err != nil {
 		return err
 	}

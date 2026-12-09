@@ -64,13 +64,13 @@ func runNotificationScan(ctx context.Context, st *store.Store, log *slog.Logger)
 	}
 
 	// 系统待办：例如「为项目创建项目策划任务」，现在只走通知。
-	// 「产出已上传」「提前启动待加人」只进「我的待办」，不再复制到通知。
+	// 「产出已上传」「任务缺少负责人」只进「我的待办」，不再复制到通知。
 	systemTodos, err := st.ListPendingSystemTodos(ctx, 100)
 	if err != nil {
 		log.Warn("读取系统待办失败", "error", err)
 	} else {
 		for _, item := range systemTodos {
-			if item.Kind == "artifact_uploaded" || item.Kind == "early_start_blocked" {
+			if item.Kind == "artifact_uploaded" || item.Kind == "task_missing_owner" || item.Kind == "early_start_blocked" {
 				continue
 			}
 			notifyUsers(ctx, st, log, []string{item.UserID}, "system_todo",

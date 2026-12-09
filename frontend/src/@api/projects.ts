@@ -422,6 +422,7 @@ export interface ProjectExecutionItem {
     /** 前置任务类型编码与名称。 */
     depends_on: string[];
     depends_on_names: string[];
+    sort_order: number;
     skip: boolean;
     skills: string[];
 }

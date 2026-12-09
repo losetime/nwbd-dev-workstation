@@ -10,7 +10,7 @@ export type PendingKind =
     | "restart"
     | "artifact_confirm"
     | "artifact_uploaded"
-    | "early_start_blocked"
+    | "task_missing_owner"
     | "needs_input";
 
 export interface PendingItem {

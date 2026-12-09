@@ -179,6 +179,19 @@ func (s *Store) AutoApproveDecision(ctx context.Context, id, decidedBy string) e
 	return err
 }
 
+// StageBatchApproved 判断某阶段「生成其余任务」的提议是否已经批准（含已执行）。
+// 项目策划阶段的任务只在部门经理批准后生成；批准之后补人重试时不再拦截。
+func (s *Store) StageBatchApproved(ctx context.Context, projectID, stage string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM decision
+			WHERE project_id = $1 AND action = 'stage.tasks_generate'
+			  AND target_id = $2 AND status IN ('已批准', '已执行')
+		)`, projectID, stage).Scan(&ok)
+	return ok, err
+}
+
 // ListProjectDecisions 项目下的提议（空状态 = 全部）。
 func (s *Store) ListProjectDecisions(ctx context.Context, projectID, status string, limit int) ([]Decision, error) {
 	if limit <= 0 || limit > 100 {

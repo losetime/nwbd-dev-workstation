@@ -88,7 +88,7 @@ async function load(): Promise<void> {
         await nextTick();
         document.getElementById("risk-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    // 从「提前启动待加人」待办跳过来时，直接打开项目人员弹窗。
+    // 从「任务缺少负责人」待办跳过来时，直接打开项目人员弹窗。
     if (route.query.focus === "personnel" && isBoss.value) {
         await nextTick();
         await openPersonnel();
@@ -611,8 +611,8 @@ async function confirmDeleteProject(): Promise<void> {
 }
 
 // ---------- 汇总 ----------
-/** 任务所属阶段在当前阶段之后，说明是提前启动的任务。 */
-function isEarlyTask(t: Task): boolean {
+/** 任务所属阶段在当前阶段之后，说明是跨阶段下发的任务。 */
+function isCrossStageTask(t: Task): boolean {
     const stages = (detail.value?.milestones ?? []).map((m) => m.stage);
     const taskIdx = stages.indexOf(t.stage);
     const currentIdx = stages.indexOf(project.value?.current_stage || "");
@@ -771,6 +771,7 @@ function gateSummary(g?: GateInfo): string {
     if (!g) return "阶段门禁尚未评估";
     const result = g.result as {
         missing_tasks?: unknown;
+        waiting_tasks?: unknown;
         pending_tasks?: unknown;
         missing_deliverables?: unknown;
         pending_reviews?: unknown;
@@ -778,6 +779,7 @@ function gateSummary(g?: GateInfo): string {
     const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
     const parts: string[] = [];
     if (count(result.missing_tasks)) parts.push(`缺少任务 ${count(result.missing_tasks)} 项`);
+    if (count(result.waiting_tasks)) parts.push(`等待前置 ${count(result.waiting_tasks)} 项`);
     if (count(result.pending_tasks)) parts.push(`未完成任务 ${count(result.pending_tasks)} 项`);
     if (count(result.missing_deliverables)) parts.push(`缺少交付物 ${count(result.missing_deliverables)} 项`);
     if (count(result.pending_reviews)) parts.push(`待复核 ${count(result.pending_reviews)} 项`);
@@ -1063,10 +1065,10 @@ onMounted(load);
                                 <td class="px-4 py-2 text-ink-soft">
                                     {{ t.stage || "—" }}
                                     <span
-                                        v-if="isEarlyTask(t)"
+                                        v-if="isCrossStageTask(t)"
                                         class="ml-1 rounded border border-amber-500/40 bg-amber-50 px-1 py-0.5 text-[9.5px] text-amber-700"
-                                        title="前置任务已完成，提前启动"
-                                    >提前</span>
+                                        title="前置任务已完成，任务属于后续阶段"
+                                    >跨阶段</span>
                                 </td>
                                 <td class="px-4 py-2 text-ink-soft">{{ t.owner_name }}</td>
                                 <td class="px-4 py-2 text-ink-soft">
@@ -1345,14 +1347,14 @@ onMounted(load);
             </template>
         </Modal>
 
-        <Modal :open="modal === 'exec'" title="执行配置" width="680px" @close="closeModal">
+        <Modal :open="modal === 'exec'" title="执行配置" width="840px" @close="closeModal">
             <p class="text-[11px] leading-relaxed text-ink-faint">
                 负责人留空时按任务类型的默认岗位，自动取该岗位加入最早的成员；手动选人则优先用手动设置。
-                只影响新建任务，已有任务可在任务详情单独切换。
+                前置任务完成后，当前阶段直接下发，后续阶段会先生成待确认提议。只影响新建任务。
             </p>
             <p v-if="execLoading" class="mt-4 text-[12px] text-ink-faint">正在读取…</p>
             <p v-else-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
-            <div v-else class="mt-3 max-h-[420px] space-y-3 overflow-y-auto pr-1">
+            <div v-else class="mt-3 max-h-[520px] space-y-3 overflow-y-auto pr-1">
                 <section v-for="group in execGroups" :key="group.name">
                     <h4 class="text-[10.5px] tracking-[0.08em] text-ink-faint uppercase">{{ group.name }}</h4>
                     <ul class="rounded-lg mt-1 divide-y divide-line border border-line bg-white">
@@ -1386,7 +1388,7 @@ onMounted(load);
                                 <p v-if="item.depends_on_names.length" class="mt-0.5 text-[10.5px] text-ink-faint">
                                     前置：{{ item.depends_on_names.join("、") }}
                                     <span class="ml-1 rounded border border-amber-500/40 bg-amber-50 px-1 py-0.5 text-[9.5px] text-amber-700">
-                                        可提前
+                                        前置依赖
                                     </span>
                                 </p>
                             </div>

@@ -40,18 +40,20 @@ func stageOrderOf(book *store.Playbook, stage string) (int, bool) {
 	return order, ok
 }
 
-type blockedEarlyTask struct {
+type blockedTaskOwner struct {
 	Name string
 	Role string
 }
 
-// releaseReadyEarlyTasks 检查所有带前置任务的任务类型：
-// 前置全部完成、目标任务还没生成、目标阶段在当前阶段之后时：
-//   - 岗位有人：生成一条「提前启动」待确认提议，不直接建任务；
-//   - 岗位缺人：给部门经理生成「提前启动待加人」待办。
+// issueReadyTasks 按统一依赖规则检查所有任务：
+//   - 没有前置的任务在阶段启动时下发；
+//   - 有前置的任务等前置全部完成后处理；
+//   - 目标阶段在当前阶段或之前：有负责人直接下发；
+//   - 目标阶段在当前阶段之后：有负责人生成跨阶段下发提议；
+//   - 缺负责人：给部门经理生成「任务缺少负责人」待办。
 //
-// 幂等：已有任务、已有提议、阶段未到都会跳过。
-func releaseReadyEarlyTasks(ctx context.Context, st *store.Store, log *slog.Logger, projectID string) error {
+// 幂等：已有任务、已有提议、前置未完成都会跳过。
+func issueReadyTasks(ctx context.Context, st *store.Store, log *slog.Logger, projectID string) error {
 	project, err := st.GetProject(ctx, projectID)
 	if err != nil {
 		return err
@@ -70,15 +72,17 @@ func releaseReadyEarlyTasks(ctx context.Context, st *store.Store, log *slog.Logg
 	if !ok {
 		return nil
 	}
-
-	agent, err := st.AgentByRole(ctx, "orchestrator")
-	if err != nil {
-		return err
+	currentStageHasPlan := stageHasPlanTask(ctx, st, project, project.CurrentStage)
+	// 项目策划阶段的任务由部门经理确认后生成，批准之前不自动补；
+	// 批准之后（含已执行）补人重试要走正常依赖规则，避免任务被静默丢弃。
+	batchApproved := false
+	if currentStageHasPlan {
+		batchApproved, err = st.StageBatchApproved(ctx, projectID, project.CurrentStage)
+		if err != nil {
+			return err
+		}
 	}
-	if agent == nil {
-		log.Warn("没有启用的流程管家，跳过提前启动提议", "project", project.ID)
-		return nil
-	}
+	agent, _ := st.AgentByRole(ctx, "orchestrator")
 
 	milestones, err := st.ListMilestones(ctx, projectID)
 	if err != nil {
@@ -100,11 +104,17 @@ func releaseReadyEarlyTasks(ctx context.Context, st *store.Store, log *slog.Logg
 		typeByCode[types[i].Code] = &types[i]
 	}
 
-	blocked := make([]blockedEarlyTask, 0, 4)
-	proposed := 0
+	pmID, pmJob, _, ownerErr := pickOwner(ctx, st, projectID, "")
+	if ownerErr != nil {
+		log.Warn("项目没有在任项目经理，按依赖下发时仅使用岗位负责人", "project", projectID, "error", ownerErr)
+		pmID, pmJob = "", ""
+	}
+
+	blocked := make([]blockedTaskOwner, 0, 4)
+	created, proposed := 0, 0
 	for i := range types {
 		tt := &types[i]
-		if !tt.Enabled || len(tt.DependsOn) == 0 {
+		if !tt.Enabled {
 			continue
 		}
 		tpl, err := st.TaskTemplateByType(ctx, book.ID, tt.Code)
@@ -115,7 +125,7 @@ func releaseReadyEarlyTasks(ctx context.Context, st *store.Store, log *slog.Logg
 			continue
 		}
 		targetOrder, ok := stageOrderOf(book, tpl.StageKey)
-		if !ok || targetOrder <= currentOrder {
+		if !ok {
 			continue
 		}
 		if milestoneStatus[tpl.StageKey] == "不适用" {
@@ -131,44 +141,74 @@ func releaseReadyEarlyTasks(ctx context.Context, st *store.Store, log *slog.Logg
 		if exists {
 			continue
 		}
-		satisfied, err := dependenciesSatisfied(ctx, st, projectID, book, tt.DependsOn, typeByCode)
-		if err != nil {
-			return err
-		}
-		if !satisfied {
+		// 项目策划阶段的其余任务由部门经理确认后生成，不在这里补。
+		if targetOrder == currentOrder && currentStageHasPlan && !batchApproved &&
+			tt.Code != store.TaskTypeProjectPlanCode {
 			continue
 		}
 
-		pmID, pmJob, _, err := pickOwner(ctx, st, projectID, "")
-		if err != nil {
-			return err
+		if len(tt.DependsOn) > 0 {
+			satisfied, err := dependenciesSatisfied(ctx, st, projectID, book, tt.DependsOn, typeByCode)
+			if err != nil {
+				return err
+			}
+			if !satisfied {
+				continue
+			}
+		} else if targetOrder > currentOrder {
+			// 后续阶段的无前置任务，等阶段启动时统一下发。
+			continue
 		}
-		ownerID, _, ownerName, role, missing, err := resolveTaskAssignment(
+
+		ownerID, ownerJob, ownerName, role, missing, err := resolveTaskAssignment(
 			ctx, st, projectID, tpl.StageKey, tt, tpl.Capability, pmID, pmJob, "", false, nil)
 		if err != nil {
 			return err
 		}
-		if missing {
-			blocked = append(blocked, blockedEarlyTask{Name: tpl.Name, Role: role})
+		if missing || ownerID == "" {
+			blocked = append(blocked, blockedTaskOwner{Name: tpl.Name, Role: role})
 			continue
 		}
-		inserted, err := ensureEarlyStartProposal(ctx, st, log, project, agent, tt, tpl, ownerID, ownerName, role)
-		if err != nil {
+
+		if targetOrder > currentOrder {
+			if agent == nil {
+				log.Warn("没有启用的流程管家，跨阶段任务未生成提议", "project", projectID, "task_type", tt.Code)
+				continue
+			}
+			inserted, err := ensureCrossStageProposal(ctx, st, log, project, agent, tt, tpl, ownerID, ownerName, role)
+			if err != nil {
+				return err
+			}
+			if inserted {
+				proposed++
+			}
+			continue
+		}
+
+		start, due := taskWindow(tpl.StageKey, milestoneDue)
+		execMode, _ := st.ResolveTaskRule(ctx, projectID, tpl.StageKey, tt.Code)
+		createdBy := pmID
+		if createdBy == "" {
+			createdBy = ownerID
+		}
+		if _, err := createTaskFromTemplate(ctx, st, log, project, tt, tpl,
+			ownerID, ownerJob, ownerName, createdBy, execMode, start, due); err != nil {
+			if isDuplicateTaskError(err) {
+				continue
+			}
 			return err
 		}
-		if inserted {
-			proposed++
-		}
+		created++
 	}
 
-	syncEarlyStartBlockedTodo(ctx, st, log, project, blocked)
-	if proposed > 0 {
-		log.Info("生成提前启动提议", "project", project.ID, "count", proposed)
+	syncMissingOwnerTodo(ctx, st, log, project, blocked)
+	if created > 0 || proposed > 0 {
+		log.Info("按依赖处理任务完成", "project", projectID, "created", created, "proposed", proposed)
 	}
 	return nil
 }
 
-func ensureEarlyStartProposal(
+func ensureCrossStageProposal(
 	ctx context.Context, st *store.Store, log *slog.Logger,
 	project *store.Project, agent *store.Actor,
 	tt *store.TaskType, tpl *store.PlaybookTaskTemplate,
@@ -179,42 +219,42 @@ func ensureEarlyStartProposal(
 		"depends_on": tt.DependsOn, "owner_id": ownerID,
 		"owner_name": ownerName, "role": role,
 	})
-	reason := "前置任务已完成"
+	reason := "前置任务已完成，任务属于后续「" + tpl.StageKey + "」阶段"
 	if role != "" {
-		reason += "，「" + role + "」岗位已安排 " + ownerName
+		reason += "，将由「" + role + "」岗位的 " + ownerName + " 负责"
 	} else if ownerName != "" {
 		reason += "，默认负责人 " + ownerName
 	}
-	reason += "，是否提前启动？"
+	reason += "，是否现在下发？"
 
 	decisionID, inserted, err := st.CreateDecision(ctx, store.DecisionInput{
 		AgentID: agent.ID, ProjectID: project.ID,
-		Action: "task.early_start", TargetType: "project", TargetID: project.ID,
-		Title: "提前启动「" + tpl.Name + "」", Reason: reason,
+		Action: "task.cross_stage_issue", TargetType: "project", TargetID: project.ID,
+		Title: "跨阶段下发「" + tpl.Name + "」", Reason: reason,
 		Payload: payload, RiskLevel: "L2",
-		IdempotencyKey: "proposal:early_start:" + project.ID + ":" + tt.Code,
+		IdempotencyKey: "proposal:cross_stage_issue:" + project.ID + ":" + tt.Code,
 	})
 	if err != nil {
 		return false, err
 	}
 	if inserted {
-		emit(ctx, st, log, "agent", agent.ID, "task.early_start_proposed", "decision", decisionID, project.ID, map[string]any{
+		emit(ctx, st, log, "agent", agent.ID, "task.cross_stage_issue_proposed", "decision", decisionID, project.ID, map[string]any{
 			"decision_id": decisionID, "task_type_code": tt.Code, "stage": tpl.StageKey,
 			"owner_id": ownerID, "owner_name": ownerName,
 		})
-		log.Info("提前启动提议已生成", "project", project.ID, "task_type", tt.Code,
+		log.Info("跨阶段下发提议已生成", "project", project.ID, "task_type", tt.Code,
 			"stage", tpl.StageKey, "owner", ownerName)
 	}
 	return inserted, nil
 }
 
-func syncEarlyStartBlockedTodo(
+func syncMissingOwnerTodo(
 	ctx context.Context, st *store.Store, log *slog.Logger,
-	project *store.Project, blocked []blockedEarlyTask,
+	project *store.Project, blocked []blockedTaskOwner,
 ) {
 	if len(blocked) == 0 {
-		if err := st.CompleteSystemTodos(ctx, project.ID, "early_start_blocked"); err != nil {
-			log.Warn("完成提前启动待加人待办失败", "project", project.ID, "error", err)
+		if err := st.CompleteSystemTodos(ctx, project.ID, "task_missing_owner"); err != nil {
+			log.Warn("完成任务缺少负责人待办失败", "project", project.ID, "error", err)
 		}
 		return
 	}
@@ -230,39 +270,39 @@ func syncEarlyStartBlockedTodo(
 	}
 	sort.Strings(names)
 	sort.Strings(roles)
-	title := "提前启动待加人：" + strings.Join(names, "、")
+	title := "任务缺少负责人：" + strings.Join(names, "、")
 	if len(roles) > 0 {
 		title += "（缺「" + strings.Join(roles, "、") + "」岗位）"
 	}
 
 	bosses, err := st.DeptManagerIDs(ctx)
 	if err != nil {
-		log.Warn("读取部门经理失败，提前启动待办未生成", "project", project.ID, "error", err)
+		log.Warn("读取部门经理失败，任务缺少负责人待办未生成", "project", project.ID, "error", err)
 		return
 	}
 	for _, userID := range bosses {
-		if err := st.UpsertSystemTodo(ctx, userID, project.ID, "early_start_blocked", title); err != nil {
-			log.Warn("提前启动待办写入失败", "project", project.ID, "user", userID, "error", err)
+		if err := st.UpsertSystemTodo(ctx, userID, project.ID, "task_missing_owner", title); err != nil {
+			log.Warn("任务缺少负责人待办写入失败", "project", project.ID, "user", userID, "error", err)
 		}
 	}
-	emit(ctx, st, log, "system", "", "project.early_start_blocked", "project", project.ID, project.ID, map[string]any{
+	emit(ctx, st, log, "system", "", "project.task_missing_owner", "project", project.ID, project.ID, map[string]any{
 		"tasks": blocked, "title": title,
 	})
-	log.Warn("提前启动岗位缺人", "project", project.ID, "title", title)
+	log.Warn("任务缺少负责人", "project", project.ID, "title", title)
 }
 
-// executeEarlyStartDecision 部门经理/项目经理批准提前启动提议后创建任务。
-func executeEarlyStartDecision(ctx context.Context, st *store.Store, log *slog.Logger, d *store.Decision) error {
+// executeCrossStageIssueDecision 批准跨阶段下发提议后创建任务。
+func executeCrossStageIssueDecision(ctx context.Context, st *store.Store, log *slog.Logger, d *store.Decision) error {
 	var payload struct {
 		Stage        string `json:"stage"`
 		TaskTypeCode string `json:"task_type_code"`
 	}
 	if err := json.Unmarshal(d.Payload, &payload); err != nil {
-		return decisionError{"提前启动提议内容不合法"}
+		return decisionError{"跨阶段下发提议内容不合法"}
 	}
 	code := strings.TrimSpace(payload.TaskTypeCode)
 	if code == "" {
-		return decisionError{"提前启动提议缺少任务类型"}
+		return decisionError{"跨阶段下发提议缺少任务类型"}
 	}
 	project, err := st.GetProject(ctx, d.ProjectID)
 	if err != nil || project == nil {
@@ -328,7 +368,7 @@ func executeEarlyStartDecision(ctx context.Context, st *store.Store, log *slog.L
 		return err
 	}
 	if !satisfied {
-		return decisionError{"前置任务还没有全部完成，暂时不能提前启动"}
+		return decisionError{"前置任务还没有全部完成，暂时不能下发"}
 	}
 
 	pmID, pmJob, _, err := pickOwner(ctx, st, project.ID, "")
@@ -340,24 +380,18 @@ func executeEarlyStartDecision(ctx context.Context, st *store.Store, log *slog.L
 	if err != nil {
 		return err
 	}
-	if missing {
+	if missing || ownerID == "" {
 		return decisionError{"岗位「" + role + "」还没有项目成员，请先在「项目人员」里添加"}
 	}
 
-	start := time.Now()
-	due := start.AddDate(0, 0, 7)
-	if stageDue := milestoneDue[tpl.StageKey]; stageDue != nil {
-		due = *stageDue
-		if due.Before(start) {
-			due = start.AddDate(0, 0, 7)
-		}
-	}
+	start, due := taskWindow(tpl.StageKey, milestoneDue)
 	execMode, _ := st.ResolveTaskRule(ctx, project.ID, tpl.StageKey, tt.Code)
 	createdBy := d.DecidedBy
 	if createdBy == "" {
 		createdBy = ownerID
 	}
-	id, err := createEarlyTask(ctx, st, log, project, tt, tpl, ownerID, ownerJob, ownerName, createdBy, execMode, start, due)
+	id, err := createTaskFromTemplate(ctx, st, log, project, tt, tpl,
+		ownerID, ownerJob, ownerName, createdBy, execMode, start, due)
 	if err != nil {
 		if isDuplicateTaskError(err) {
 			_ = st.MarkDecisionExecuted(ctx, d.ID)
@@ -374,7 +408,7 @@ func executeEarlyStartDecision(ctx context.Context, st *store.Store, log *slog.L
 	return nil
 }
 
-func createEarlyTask(
+func createTaskFromTemplate(
 	ctx context.Context, st *store.Store, log *slog.Logger,
 	project *store.Project, tt *store.TaskType, tpl *store.PlaybookTaskTemplate,
 	ownerID, ownerJob, ownerName, createdBy, execMode string, start, due time.Time,
@@ -391,19 +425,31 @@ func createEarlyTask(
 	if err != nil {
 		return "", err
 	}
-	_ = st.AddTaskEvent(ctx, id, "early_start",
-		"提前启动：前置任务已完成，可先于「"+tpl.StageKey+"」阶段开始", "", "system", "info", 0)
+	_ = st.AddTaskEvent(ctx, id, "dependency",
+		"前置任务已完成，按依赖下发；阶段："+tpl.StageKey, "", "system", "info", 0)
 	_, _ = st.CreateNotification(ctx, ownerID, "task_assigned",
-		"提前任务："+tpl.Name,
-		"项目「"+project.Name+"」的前置任务已完成，可以提前开始。",
+		"任务已下发："+tpl.Name,
+		"项目「"+project.Name+"」的前置任务已完成，任务已下发。",
 		"/tasks/"+id, "task_assigned:"+id)
 	emit(ctx, st, log, "system", "", "task.created", "task", id, project.ID, map[string]any{
 		"name": tpl.Name, "stage": tpl.StageKey, "task_type_code": tt.Code,
-		"owner_id": ownerID, "early_start": true, "depends_on": tt.DependsOn,
+		"owner_id": ownerID, "depends_on": tt.DependsOn,
 	})
-	log.Info("提前启动任务", "project", project.ID, "task", id, "task_type", tt.Code,
+	log.Info("按依赖下发任务", "project", project.ID, "task", id, "task_type", tt.Code,
 		"stage", tpl.StageKey, "owner", ownerName)
 	return id, nil
+}
+
+func taskWindow(stage string, milestoneDue map[string]*time.Time) (time.Time, time.Time) {
+	now := time.Now()
+	due := now.AddDate(0, 0, 7)
+	if stageDue := milestoneDue[stage]; stageDue != nil {
+		due = *stageDue
+		if due.Before(now) {
+			due = now.AddDate(0, 0, 7)
+		}
+	}
+	return now, due
 }
 
 func isDuplicateTaskError(err error) bool {

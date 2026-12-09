@@ -159,14 +159,14 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		pending = append(pending, view)
 	}
 
-	earlyTodos, err := a.store.ListSystemTodosByKind(ctx, user.ID, "early_start_blocked")
+	missingOwnerTodos, err := a.store.ListSystemTodosByKind(ctx, user.ID, "task_missing_owner")
 	if err != nil {
-		a.fail(w, "读取提前启动待加人失败", err)
+		a.fail(w, "读取任务缺少负责人失败", err)
 		return
 	}
-	for _, row := range earlyTodos {
-		view := pendingView("early_start_blocked", "提前启动待加人", row.Title,
-			"前置任务已完成，岗位缺人，请到项目人员里补充", row.ProjectID, row.ProjectName,
+	for _, row := range missingOwnerTodos {
+		view := pendingView("task_missing_owner", "任务缺少负责人", row.Title,
+			"任务已具备下发条件，但岗位还没有人，请到项目人员里补充", row.ProjectID, row.ProjectName,
 			"project", row.ProjectID, row.CreatedAt, "")
 		view["todo_id"] = row.ID
 		pending = append(pending, view)

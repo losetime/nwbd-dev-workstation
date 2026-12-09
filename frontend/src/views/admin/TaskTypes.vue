@@ -386,10 +386,10 @@ onMounted(() => {
                     <TaskTypeMultiSelect
                         v-model="form.depends_on"
                         :options="dependencyOptions"
-                        placeholder="不设置（前置全部完成后可提前启动）"
+                        placeholder="不设置（前置全部完成后才下发）"
                     />
                     <span class="text-[10px] text-ink-faint">
-                        前置任务全部完成、且本任务阶段在当前阶段之后时，会提前生成并通知负责人。
+                        前置任务全部完成后才下发。当前阶段直接下发，后续阶段会先生成待确认提议。
                     </span>
                 </div>
                 <label class="flex flex-col gap-1 sm:col-span-2">

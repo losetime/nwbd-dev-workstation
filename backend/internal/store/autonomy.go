@@ -509,14 +509,18 @@ func (s *Store) ListGateRejections(ctx context.Context, limit int) ([]ExceptionR
 		}
 		var detail struct {
 			MissingTasks        []string `json:"missing_tasks"`
+			WaitingTasks        []string `json:"waiting_tasks"`
 			PendingTasks        []string `json:"pending_tasks"`
 			PendingReviews      []string `json:"pending_reviews"`
 			MissingDeliverables []string `json:"missing_deliverables"`
 		}
 		_ = json.Unmarshal(result, &detail)
-		parts := make([]string, 0, 4)
+		parts := make([]string, 0, 5)
 		if len(detail.MissingTasks) > 0 {
 			parts = append(parts, "缺任务："+joinShort(detail.MissingTasks))
+		}
+		if len(detail.WaitingTasks) > 0 {
+			parts = append(parts, "等待前置："+joinShort(detail.WaitingTasks))
 		}
 		if len(detail.PendingTasks) > 0 {
 			parts = append(parts, "未完成："+joinShort(detail.PendingTasks))

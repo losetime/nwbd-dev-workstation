@@ -21,6 +21,7 @@ type executionConfigItem struct {
 	RoleMissing        bool     `json:"role_missing"`
 	DependsOn          []string `json:"depends_on"`
 	DependsOnNames     []string `json:"depends_on_names"`
+	SortOrder          int      `json:"sort_order"`
 	Skip               bool     `json:"skip"`
 	Skills             []string `json:"skills"`
 }
@@ -68,6 +69,7 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 	}
 	var stages []stageInfo
 	templateStage := map[string]string{}
+	templateSort := map[string]int{}
 	stageSort := map[string]int{}
 	if book, err := a.store.PlaybookForProjectType(r.Context(), project.Type); err == nil && book != nil {
 		if list, err := a.store.ListPlaybookStages(r.Context(), book.ID); err == nil {
@@ -80,6 +82,7 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 			for _, tpl := range templates {
 				if _, exists := templateStage[tpl.TaskTypeCode]; !exists {
 					templateStage[tpl.TaskTypeCode] = tpl.StageKey
+					templateSort[tpl.TaskTypeCode] = tpl.SortOrder
 				}
 			}
 		}
@@ -132,6 +135,7 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 			Mode: mode, OwnerID: rule.OwnerID, Skip: rule.Skip, Skills: skills,
 			DefaultProjectRole: t.DefaultProjectRole,
 			DependsOn:          t.DependsOn, DependsOnNames: dependsNames,
+			SortOrder: templateSort[t.Code],
 		}
 		if auto := roleFirst[t.DefaultProjectRole]; auto != nil {
 			item.AutoOwnerID = auto.UserID
@@ -151,6 +155,16 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		}
 		if ri != rj {
 			return ri < rj
+		}
+		si, sj := items[i].SortOrder, items[j].SortOrder
+		if si == 0 {
+			si = 9999
+		}
+		if sj == 0 {
+			sj = 9999
+		}
+		if si != sj {
+			return si < sj
 		}
 		return items[i].Code < items[j].Code
 	})

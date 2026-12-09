@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"sort"
 	"strings"
 
 	"nwbd-dev-workstation/internal/store"
@@ -66,26 +65,17 @@ func (a *API) decideProjectDecision(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_STATUS", "只能批准或拒绝", nil)
 		return
 	}
-	if payload.Status == "已批准" && decision.Action == "stage.tasks_generate" {
-		missing, err := a.missingStageRoles(r.Context(), projectID, decision)
+	// 阶段任务不再整批校验岗位：生成的环节由 worker 逐条跳过缺人的任务并汇总成
+	// 「任务缺少负责人」待办，补人后自动重试，避免一个岗位缺人卡住整批任务。
+	if payload.Status == "已批准" &&
+		(decision.Action == "task.early_start" || decision.Action == "task.cross_stage_issue") {
+		reason, err := a.crossStageIssueNotReadyReason(r.Context(), projectID, decision)
 		if err != nil {
-			a.fail(w, "校验阶段任务岗位失败", err)
-			return
-		}
-		if len(missing) > 0 {
-			writeError(w, http.StatusUnprocessableEntity, "ROLE_UNASSIGNED",
-				"以下岗位还没有项目成员："+strings.Join(missing, "、")+"；请先在「项目人员」里添加后再批准", nil)
-			return
-		}
-	}
-	if payload.Status == "已批准" && decision.Action == "task.early_start" {
-		reason, err := a.earlyStartNotReadyReason(r.Context(), projectID, decision)
-		if err != nil {
-			a.fail(w, "校验提前启动条件失败", err)
+			a.fail(w, "校验跨阶段下发条件失败", err)
 			return
 		}
 		if reason != "" {
-			writeError(w, http.StatusUnprocessableEntity, "EARLY_START_NOT_READY", reason, nil)
+			writeError(w, http.StatusUnprocessableEntity, "CROSS_STAGE_ISSUE_NOT_READY", reason, nil)
 			return
 		}
 	}
@@ -107,60 +97,14 @@ func (a *API) decideProjectDecision(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{"ok": true})
 }
 
-// missingStageRoles 检查 stage.tasks_generate 提议里要生成的任务类型，返回没人负责的岗位。
-// 在批准前拦截，提议保持「提议」状态，补人后可以再次批准。
-func (a *API) missingStageRoles(ctx context.Context, projectID string, d *store.Decision) ([]string, error) {
-	var payload struct {
-		Codes []string `json:"codes"`
-	}
-	if len(d.Payload) > 0 {
-		_ = json.Unmarshal(d.Payload, &payload)
-	}
-	missing := map[string]bool{}
-	for _, code := range payload.Codes {
-		tt, err := a.store.GetTaskType(ctx, code)
-		if err != nil {
-			return nil, err
-		}
-		if tt == nil {
-			continue
-		}
-		if _, ruleOwner := a.store.ResolveTaskRule(ctx, projectID, d.TargetID, code); ruleOwner != "" {
-			member, err := a.store.IsProjectMember(ctx, projectID, ruleOwner)
-			if err != nil {
-				return nil, err
-			}
-			if member {
-				continue
-			}
-		}
-		if tt.DefaultProjectRole == "" {
-			continue
-		}
-		member, err := a.store.FirstMemberByRole(ctx, projectID, tt.DefaultProjectRole)
-		if err != nil {
-			return nil, err
-		}
-		if member == nil {
-			missing[tt.DefaultProjectRole] = true
-		}
-	}
-	out := make([]string, 0, len(missing))
-	for role := range missing {
-		out = append(out, role)
-	}
-	sort.Strings(out)
-	return out, nil
-}
-
-// earlyStartNotReadyReason 检查提前启动提议现在还能不能批准。
+// crossStageIssueNotReadyReason 检查跨阶段下发提议现在还能不能批准。
 // 返回空字符串表示可以批准；否则返回给用户看的原因，提议保持待处理。
-func (a *API) earlyStartNotReadyReason(ctx context.Context, projectID string, d *store.Decision) (string, error) {
+func (a *API) crossStageIssueNotReadyReason(ctx context.Context, projectID string, d *store.Decision) (string, error) {
 	var payload struct {
 		TaskTypeCode string `json:"task_type_code"`
 	}
 	if err := json.Unmarshal(d.Payload, &payload); err != nil || strings.TrimSpace(payload.TaskTypeCode) == "" {
-		return "提前启动提议缺少任务类型", nil
+		return "跨阶段下发提议缺少任务类型", nil
 	}
 	code := strings.TrimSpace(payload.TaskTypeCode)
 	tt, err := a.store.GetTaskType(ctx, code)

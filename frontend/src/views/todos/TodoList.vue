@@ -54,7 +54,7 @@ const KINDS: { key: PendingKind; label: string }[] = [
     { key: "restart", label: "任务重启" },
     { key: "artifact_confirm", label: "产出待确认" },
     { key: "artifact_uploaded", label: "产出已上传" },
-    { key: "early_start_blocked", label: "提前启动待加人" },
+    { key: "task_missing_owner", label: "任务缺少负责人" },
     { key: "overdue", label: "逾期" },
 ];
 
@@ -84,7 +84,7 @@ async function load(silent = false): Promise<void> {
 }
 
 function open(item: PendingItem): void {
-    if (item.kind === "early_start_blocked") {
+    if (item.kind === "task_missing_owner") {
         goPersonnel(item);
         return;
     }
@@ -166,7 +166,7 @@ function kindTone(kind: string): string {
     if (kind === "execution" || kind === "gate" || kind === "overdue") {
         return "border-danger/40 bg-danger-soft text-danger";
     }
-    if (kind === "decision" || kind === "needs_input" || kind === "artifact_confirm" || kind === "early_start_blocked") {
+    if (kind === "decision" || kind === "needs_input" || kind === "artifact_confirm" || kind === "task_missing_owner") {
         return "border-amber-500/40 bg-amber-50 text-amber-700";
     }
     if (kind === "artifact_uploaded") {
@@ -360,7 +360,7 @@ onMounted(() => {
                                     {{ dismissingTodo === item.target_id ? "处理中…" : "知道了" }}
                                 </button>
                             </template>
-                            <template v-else-if="item.kind === 'early_start_blocked'">
+                            <template v-else-if="item.kind === 'task_missing_owner'">
                                 <button
                                     class="btn-solid !px-2 !py-0.5 text-[10.5px]"
                                     type="button"
