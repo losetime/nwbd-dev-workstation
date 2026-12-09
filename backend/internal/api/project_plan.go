@@ -91,7 +91,7 @@ func (a *API) uploadPlanArtifact(
 	}
 
 	art, err := a.store.AddArtifactWithContent(r.Context(), task.ID, task.AttemptCount,
-		"", name, "", contentType, int64(len(data)), data, user.ID, nil)
+		name, "", contentType, int64(len(data)), data, user.ID, nil)
 	if err != nil {
 		a.fail(w, "保存产出信息失败", err)
 		return
@@ -280,8 +280,6 @@ func (a *API) downloadProjectPlan(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case file.FilePath != "" && a.dav != nil && a.dav.Enabled():
 		body, _, size, err = a.dav.Get(r.Context(), strings.Split(file.FilePath, "/")...)
-	case file.FMFileID != "" && a.files.Enabled():
-		body, _, size, err = a.files.Download(r.Context(), file.FMFileID)
 	default:
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "策划书文件不存在", nil)
 		return

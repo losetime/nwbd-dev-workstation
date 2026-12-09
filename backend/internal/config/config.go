@@ -62,14 +62,7 @@ type Config struct {
 	RoleSyncMinutes      int
 	DirectorySyncMinutes int
 
-	// 文件管理（nwbd-file-manage）内部接口：任务产出统一归档到那边
-	FileManageBase    string
-	FileManageToken   string
-	FileManageTimeout time.Duration
-	// 文件管理公开接口：合同初稿在线上，用用户令牌列目录 / 现场生成下载地址
-	FileManagePublicBase  string
-	FileManagePublicToken string
-	// MaxUploadMB 单文件上限，与服务端文件管理保持一致
+	// MaxUploadMB 单文件上限
 	MaxUploadMB int
 
 	// Nextcloud：项目文件的唯一存储（原 nwbd-file-manage 已合并进来）
@@ -168,12 +161,7 @@ func Load() (Config, error) {
 		RoleSyncMinutes:      envInt("NWBD_WS_ROLE_SYNC_MINUTES", 10),
 		DirectorySyncMinutes: envInt("NWBD_WS_DIRECTORY_SYNC_MINUTES", 30),
 
-		FileManageBase:        strings.TrimRight(env("NWBD_WS_FILE_MANAGE_BASE", "http://nwbd-fm-api:8000"), "/"),
-		FileManageToken:       env("NWBD_WS_FILE_MANAGE_TOKEN", ""),
-		FileManageTimeout:     time.Duration(envInt("NWBD_WS_FILE_MANAGE_TIMEOUT_SECONDS", 300)) * time.Second,
-		FileManagePublicBase:  strings.TrimRight(env("NWBD_WS_FILE_MANAGE_PUBLIC_BASE", "https://files.nwbd.net"), "/"),
-		FileManagePublicToken: env("NWBD_WS_FILE_MANAGE_PUBLIC_TOKEN", ""),
-		MaxUploadMB:           envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
+		MaxUploadMB: envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
 
 		NextcloudBase:      strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
 		NextcloudUser:      env("NWBD_WS_NEXTCLOUD_USER", ""),

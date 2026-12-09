@@ -17,7 +17,6 @@ type ProjectPlan struct {
 	SizeBytes    int64
 	Parsed       []byte
 	ParseError   string
-	FMFileID     string
 	FilePath     string
 	UploadedBy   string
 	UploaderName string
@@ -35,13 +34,13 @@ type ProjectPlanInput struct {
 	Content     []byte
 	Parsed      []byte
 	ParseError  string
-	FMFileID    string
+	FilePath    string
 	UploadedBy  string
 }
 
 const projectPlanColumns = `p.project_id, COALESCE(p.task_id, ''), p.file_name,
 	COALESCE(p.content_type, ''), p.size_bytes, p.parsed, COALESCE(p.parse_error, ''),
-	COALESCE(p.fm_file_id, ''), COALESCE(p.file_path, ''), COALESCE(p.uploaded_by, ''), COALESCE(u.name, ''),
+	COALESCE(p.file_path, ''), COALESCE(p.uploaded_by, ''), COALESCE(u.name, ''),
 	p.uploaded_at, p.applied_at`
 
 // SaveProjectPlan 保存/覆盖项目的策划书（一个项目一份，重传覆盖）。
@@ -52,8 +51,8 @@ func (s *Store) SaveProjectPlan(ctx context.Context, in ProjectPlanInput) error 
 	}
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO project_plan (project_id, task_id, file_name, content_type, size_bytes, content,
-			parsed, parse_error, fm_file_id, uploaded_by, uploaded_at, updated_at, applied_at)
-		VALUES ($1, NULLIF($2, ''), $3, NULLIF($4, ''), $5, $6, $7::jsonb, $8, $9, NULLIF($10, ''), now(), now(), NULL)
+			parsed, parse_error, file_path, uploaded_by, uploaded_at, updated_at, applied_at)
+		VALUES ($1, NULLIF($2, ''), $3, NULLIF($4, ''), $5, $6, $7::jsonb, $8, NULLIF($9, ''), NULLIF($10, ''), now(), now(), NULL)
 		ON CONFLICT (project_id) DO UPDATE SET
 			task_id = EXCLUDED.task_id,
 			file_name = EXCLUDED.file_name,
@@ -62,13 +61,13 @@ func (s *Store) SaveProjectPlan(ctx context.Context, in ProjectPlanInput) error 
 			content = EXCLUDED.content,
 			parsed = EXCLUDED.parsed,
 			parse_error = EXCLUDED.parse_error,
-			fm_file_id = EXCLUDED.fm_file_id,
+			file_path = EXCLUDED.file_path,
 			uploaded_by = EXCLUDED.uploaded_by,
 			uploaded_at = now(),
 			updated_at = now(),
 			applied_at = NULL`,
 		in.ProjectID, in.TaskID, in.FileName, in.ContentType, in.SizeBytes, in.Content,
-		string(parsed), in.ParseError, in.FMFileID, in.UploadedBy)
+		string(parsed), in.ParseError, in.FilePath, in.UploadedBy)
 	return err
 }
 
@@ -79,7 +78,7 @@ func (s *Store) GetProjectPlan(ctx context.Context, projectID string) (*ProjectP
 		WHERE p.project_id = $1`, projectID)
 	var p ProjectPlan
 	err := row.Scan(&p.ProjectID, &p.TaskID, &p.FileName, &p.ContentType, &p.SizeBytes,
-		&p.Parsed, &p.ParseError, &p.FMFileID, &p.FilePath, &p.UploadedBy, &p.UploaderName,
+		&p.Parsed, &p.ParseError, &p.FilePath, &p.UploadedBy, &p.UploaderName,
 		&p.UploadedAt, &p.AppliedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -96,7 +95,6 @@ type ProjectPlanFile struct {
 	ContentType string
 	SizeBytes   int64
 	Content     []byte
-	FMFileID    string
 	FilePath    string
 }
 
@@ -104,10 +102,9 @@ type ProjectPlanFile struct {
 func (s *Store) GetProjectPlanFile(ctx context.Context, projectID string) (*ProjectPlanFile, error) {
 	var f ProjectPlanFile
 	err := s.pool.QueryRow(ctx, `
-		SELECT file_name, COALESCE(content_type, ''), size_bytes, content,
-		       COALESCE(fm_file_id, ''), COALESCE(file_path, '')
+		SELECT file_name, COALESCE(content_type, ''), size_bytes, content, COALESCE(file_path, '')
 		FROM project_plan WHERE project_id = $1`, projectID).
-		Scan(&f.FileName, &f.ContentType, &f.SizeBytes, &f.Content, &f.FMFileID, &f.FilePath)
+		Scan(&f.FileName, &f.ContentType, &f.SizeBytes, &f.Content, &f.FilePath)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

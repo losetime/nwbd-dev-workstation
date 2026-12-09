@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,19 +18,17 @@ import (
 
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/deposit"
-	"nwbd-dev-workstation/internal/filemanage"
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/sandbox"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
 )
 
-// skillDeps 是技能执行需要的依赖：技能库、沙箱、文件管理。
+// skillDeps 是技能执行需要的依赖：技能库、沙箱、Nextcloud 归档。
 type skillDeps struct {
 	cfg     config.Config
 	skills  *skills.Client
 	sandbox *sandbox.Runner
-	fm      *filemanage.PublicClient
 }
 
 // runSkillTask 按任务绑定的技能执行：解析最新版技能包，在沙箱容器里跑，回收产出。
@@ -165,7 +162,7 @@ func runSkillTask(
 		"files": result.Files, "qa": qa, "sandbox_id": sandboxName(task.ID, runID),
 	})
 	fileName := safeFileName(task.Name) + filepath.Ext(primary.Name)
-	artifact, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", fileName, "",
+	artifact, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, fileName, "",
 		contentTypeFor(fileName), int64(len(primary.Content)), primary.Content, task.OwnerID, meta)
 	if err != nil {
 		finishSkillRun(ctx, st, log, runID, "失败", "保存产出失败："+err.Error())
@@ -252,134 +249,15 @@ func ensureContractDraftInput(
 	return true
 }
 
-// loadContractDraft 支持两种表单值：
-//   - 文件管理页面链接（/projects/<id>）：用公开接口列目录，挑合同初稿，现场生成下载地址；
-//   - 直接文件地址：直接下载。
-func loadContractDraft(ctx context.Context, deps *skillDeps, rawURL string) (string, string, []byte, error) {
-	if projectID, ok := pageProjectID(rawURL); ok {
-		if deps.fm == nil || !deps.fm.Enabled() {
-			return "", "", nil, fmt.Errorf("未配置文件管理公开访问令牌")
-		}
-		files, err := deps.fm.ListFiles(ctx, projectID)
-		if err != nil {
-			return "", "", nil, fmt.Errorf("读取文件管理目录失败：%w", err)
-		}
-		draft := pickContractDraft(files)
-		if draft == nil {
-			return "", "", nil, fmt.Errorf("文件管理里没有找到合同初稿（售前与合同签订）")
-		}
-		content, contentType, err := deps.fm.DownloadBytes(ctx, draft.ID, contractDraftMaxBytes)
-		if err != nil {
-			return "", "", nil, fmt.Errorf("下载合同初稿失败：%w", err)
-		}
-		name := safeFileName(draft.Name)
-		if name == "" {
-			name = "合同初稿.pdf"
-		}
-		return name, contentType, content, nil
-	}
-
+// loadContractDraft 下载审批表单里填写的合同初稿文件。
+//
+// 只接受文件直链或 Nextcloud 分享链接；旧文件管理页面链接已不再支持。
+func loadContractDraft(ctx context.Context, _ *skillDeps, rawURL string) (string, string, []byte, error) {
 	draft, err := downloadContractDraft(ctx, rawURL, contractDraftMaxBytes)
 	if err != nil {
 		return "", "", nil, err
 	}
 	return draft.Name, draft.ContentType, draft.Content, nil
-}
-
-// pageProjectID 从文件管理页面链接里取项目 ID；预签名/直链返回 false。
-func pageProjectID(rawURL string) (string, bool) {
-	parsed, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || parsed.Host == "" {
-		return "", false
-	}
-	path := parsed.Path
-	if strings.Contains(path, "/nwbd-file-manage/") || strings.Contains(path, "/api/files/") {
-		return "", false
-	}
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	for i, part := range parts {
-		if part != "projects" || i+1 >= len(parts) {
-			continue
-		}
-		id := strings.TrimSpace(parts[i+1])
-		if len(id) >= 20 {
-			return id, true
-		}
-	}
-	return "", false
-}
-
-// pickContractDraft 在项目文件里挑合同初稿：
-// 先限定售前/合同目录，再按名称（初稿 > 合同 > 协议）和上传时间排序。
-func pickContractDraft(files []filemanage.PublicFile) *filemanage.PublicFile {
-	candidates := make([]*filemanage.PublicFile, 0, len(files))
-	for i := range files {
-		file := &files[i]
-		ext := strings.ToLower(strings.TrimSpace(file.Ext))
-		if ext == "" {
-			ext = strings.ToLower(filepath.Ext(file.Name))
-		}
-		if ext != "" && !strings.HasPrefix(ext, ".") {
-			ext = "." + ext
-		}
-		switch ext {
-		case ".docx", ".doc", ".pdf":
-		default:
-			continue
-		}
-		if file.Source == "dev-workstation" {
-			continue
-		}
-		candidates = append(candidates, file)
-	}
-	if len(candidates) == 0 {
-		return nil
-	}
-
-	preferred := make([]*filemanage.PublicFile, 0, len(candidates))
-	for _, file := range candidates {
-		if strings.Contains(file.FolderPath, "售前") || strings.Contains(file.FolderPath, "合同") {
-			preferred = append(preferred, file)
-		}
-	}
-	if len(preferred) > 0 {
-		candidates = preferred
-	}
-
-	best := candidates[0]
-	bestScore := draftScore(best)
-	for _, file := range candidates[1:] {
-		score := draftScore(file)
-		if score > bestScore || (score == bestScore && newerFile(file, best)) {
-			best = file
-			bestScore = score
-		}
-	}
-	return best
-}
-
-func draftScore(file *filemanage.PublicFile) int {
-	score := 0
-	switch {
-	case strings.Contains(file.Name, "初稿"):
-		score += 4
-	case strings.Contains(file.Name, "合同"):
-		score += 2
-	}
-	if strings.Contains(file.Name, "协议") {
-		score += 1
-	}
-	return score
-}
-
-func newerFile(a, b *filemanage.PublicFile) bool {
-	if a.CreatedAt == nil {
-		return false
-	}
-	if b.CreatedAt == nil {
-		return true
-	}
-	return a.CreatedAt.After(*b.CreatedAt)
 }
 
 // requestSkillInput 把任务转为「待补充」，通知负责人和项目经理。

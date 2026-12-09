@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"nwbd-dev-workstation/internal/filemanage"
 	"nwbd-dev-workstation/internal/metrics"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
@@ -296,7 +295,7 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 	}
 	name := filepath.Base(header.Filename)
 	art, err := a.store.AddArtifactWithContent(r.Context(), task.ID, task.AttemptCount,
-		"", name, "", contentType, int64(len(data)), data, user.ID, nil)
+		name, "", contentType, int64(len(data)), data, user.ID, nil)
 	if err != nil {
 		a.fail(w, "保存产出失败", err)
 		return
@@ -335,7 +334,7 @@ func (a *API) downloadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "产出不存在", nil)
 		return
 	}
-	if art.FMFileID == "" && art.FilePath == "" {
+	if art.FilePath == "" {
 		content, err := a.store.GetArtifactContent(r.Context(), art.ID)
 		if err != nil {
 			a.fail(w, "读取产出失败", err)
@@ -369,8 +368,6 @@ func (a *API) downloadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case art.FilePath != "" && a.dav != nil && a.dav.Enabled():
 		body, contentType, size, err = a.dav.Get(r.Context(), strings.Split(art.FilePath, "/")...)
-	case art.FMFileID != "":
-		body, contentType, size, err = a.files.Download(r.Context(), art.FMFileID)
 	default:
 		writeError(w, http.StatusServiceUnavailable, "NEXTCLOUD_DISABLED",
 			"未配置 Nextcloud 服务账号，无法下载归档文件", nil)
@@ -398,43 +395,10 @@ func (a *API) downloadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// failArchive 把文件管理的错误翻译成前端能直接展示的提示。
+// failArchive 统一归档/下载失败提示。
 func (a *API) failArchive(w http.ResponseWriter, action string, err error) {
-	if errors.Is(err, filemanage.ErrDisabled) {
-		writeError(w, http.StatusServiceUnavailable, "FILE_MANAGE_DISABLED",
-			"未配置文件管理访问令牌，暂时不能归档产出", nil)
-		return
-	}
-	var apiErr *filemanage.APIError
-	if errors.As(err, &apiErr) {
-		switch apiErr.Code {
-		case "PROJECT_NOT_READY":
-			message := "文件管理项目目录尚未就绪，请稍后重试"
-			if apiErr.ProjectStatus == "failed" {
-				message = "文件管理项目目录创建失败，请联系管理员"
-			}
-			writeError(w, http.StatusConflict, "PROJECT_NOT_READY", message, nil)
-			return
-		case "NOT_FOUND":
-			writeError(w, http.StatusNotFound, "FILE_MANAGE_PROJECT_NOT_FOUND",
-				"文件管理中没有该合同对应的项目，可能合同审批尚未同步", nil)
-			return
-		case "INVALID_FOLDER":
-			writeError(w, http.StatusUnprocessableEntity, "INVALID_FOLDER",
-				"归档目录不存在，请联系管理员核对目录模板", nil)
-			return
-		case "FILE_TOO_LARGE":
-			writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE",
-				fmt.Sprintf("文件过大，上限 %d MB", a.cfg.MaxUploadMB), nil)
-			return
-		case "FORBIDDEN":
-			writeError(w, http.StatusBadGateway, "FILE_MANAGE_TOKEN_INVALID",
-				"文件管理内部令牌配置错误，请联系管理员", nil)
-			return
-		}
-	}
 	a.log.Error(action, "error", err)
-	writeError(w, http.StatusBadGateway, "FILE_MANAGE_FAILED", action+"："+err.Error(), nil)
+	writeError(w, http.StatusBadGateway, "ARCHIVE_FAILED", action+"："+err.Error(), nil)
 }
 
 // GET /api/my/tasks/{id}/timesheet 工时确认建议。
@@ -581,8 +545,6 @@ func artifactsView(items []store.TaskArtifact) []map[string]any {
 		storage := "platform"
 		if a.FilePath != "" {
 			storage = "nextcloud"
-		} else if a.FMFileID != "" {
-			storage = "filemanage"
 		}
 		out = append(out, map[string]any{
 			"id":             a.ID,

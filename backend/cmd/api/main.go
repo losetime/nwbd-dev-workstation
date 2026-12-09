@@ -19,7 +19,6 @@ import (
 	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/db"
 	"nwbd-dev-workstation/internal/dingtalk"
-	"nwbd-dev-workstation/internal/filemanage"
 	"nwbd-dev-workstation/internal/logging"
 	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/org"
@@ -68,12 +67,6 @@ func main() {
 		})
 	}
 
-	// 任务产出统一归档到文件管理（nwbd-file-manage），本项目不再使用 MinIO。
-	files := filemanage.NewPublicClient(cfg.FileManagePublicBase, cfg.FileManagePublicToken, cfg.FileManageTimeout)
-	if !files.Enabled() {
-		log.Warn("未配置文件管理公开访问令牌，任务产出暂不能归档", "base", cfg.FileManagePublicBase)
-	}
-
 	orgService := org.NewService(st, client, log)
 
 	// 角色以钉钉管理员列表为准：启动即同步，之后定时刷新。
@@ -81,7 +74,7 @@ func main() {
 	// 通讯录全量同步：保证没登录过的人也能被分配任务。
 	orgService.StartSync(ctx, time.Duration(cfg.DirectorySyncMinutes)*time.Minute)
 
-	handler := api.New(cfg, st, authService, orgService, files, dav, skillsClient, client, approvalClient, log).Router()
+	handler := api.New(cfg, st, authService, orgService, dav, skillsClient, client, approvalClient, log).Router()
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           handler,

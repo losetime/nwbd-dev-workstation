@@ -45,7 +45,7 @@ func (a *API) confirmTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "NOT_CURRENT_ATTEMPT", "只能确认当前执行轮次的产出", nil)
 		return
 	}
-	if art.FMFileID != "" || art.FilePath != "" {
+	if art.FilePath != "" {
 		writeError(w, http.StatusConflict, "ALREADY_CONFIRMED", "该产出已经归档", nil)
 		return
 	}
@@ -101,7 +101,7 @@ func (a *API) confirmAllTaskArtifacts(w http.ResponseWriter, r *http.Request) {
 	count := 0
 	for i := range arts {
 		art := arts[i]
-		if art.Attempt != task.AttemptCount || art.FMFileID != "" || art.FilePath != "" {
+		if art.Attempt != task.AttemptCount || art.FilePath != "" {
 			continue
 		}
 		if art.ConfirmStatus != "待确认" && art.ConfirmStatus != "失败" {

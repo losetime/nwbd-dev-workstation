@@ -333,7 +333,7 @@ func saveChatArtifact(ctx context.Context, st *store.Store, log *slog.Logger, ta
 	}
 	name := filepath.Base(best)
 	meta, _ := json.Marshal(map[string]any{"source": "chat", "session": task.ChatSessionID})
-	if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", name, "",
+	if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, name, "",
 		contentTypeFor(name), int64(len(content)), content, task.OwnerID, meta); err != nil {
 		_ = st.FinishChatJob(ctx, jobID, "失败", "保存产出失败："+err.Error(), "", nil)
 		log.Warn("对话产出保存失败", "task", task.ID, "error", err)

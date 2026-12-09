@@ -61,11 +61,6 @@ services:
       NWBD_WS_TOKEN_TTL_DAYS: ${TOKEN_TTL_DAYS:-30}
       NWBD_WS_ROLE_SYNC_MINUTES: ${ROLE_SYNC_MINUTES:-10}
       NWBD_WS_DIRECTORY_SYNC_MINUTES: ${DIRECTORY_SYNC_MINUTES:-30}
-      # 任务产出统一归档到文件管理（容器名直连，走 nwbd-link-files-dev 网络）
-      NWBD_WS_FILE_MANAGE_BASE: ${FILE_MANAGE_BASE:-http://nwbd-fm-api:8000}
-      NWBD_WS_FILE_MANAGE_TOKEN: ${FILE_MANAGE_TOKEN:-}
-      NWBD_WS_FILE_MANAGE_PUBLIC_BASE: ${FILE_MANAGE_PUBLIC_BASE:-https://files.nwbd.net}
-      NWBD_WS_FILE_MANAGE_PUBLIC_TOKEN: ${FILE_MANAGE_PUBLIC_TOKEN:-}
       NWBD_WS_MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
       # Nextcloud 项目目录与文件归档
       NWBD_WS_NEXTCLOUD_BASE: ${NEXTCLOUD_BASE:-https://files.workbench.nwbd.net}
@@ -84,7 +79,6 @@ services:
         condition: service_healthy
     networks:
       - nwbd-dev-workstation-net
-      - nwbd-link-files-dev
     logging:
       driver: json-file
       options:
@@ -210,13 +204,6 @@ services:
       # 复核要先生成较多思考内容，4096 tokens 会被思考占满导致正文为空
       NWBD_WS_MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-300}
       NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
-      # runner 本地用 host 网络，文件管理走宿主机映射端口；生产用 bridge 可直连 nwbd-fm-api
-      NWBD_WS_FILE_MANAGE_BASE: ${RUNNER_FILE_MANAGE_BASE:-http://127.0.0.1:8082}
-      NWBD_WS_FILE_MANAGE_TOKEN: ${FILE_MANAGE_TOKEN:-}
-      NWBD_WS_FILE_MANAGE_TIMEOUT_SECONDS: ${FILE_MANAGE_TIMEOUT_SECONDS:-300}
-      # 合同初稿在线上文件管理，用公开接口 + 用户令牌列目录、现场生成下载地址
-      NWBD_WS_FILE_MANAGE_PUBLIC_BASE: ${FILE_MANAGE_PUBLIC_BASE:-https://files.nwbd.net}
-      NWBD_WS_FILE_MANAGE_PUBLIC_TOKEN: ${FILE_MANAGE_PUBLIC_TOKEN:-}
       # Nextcloud 项目目录与文件归档
       NWBD_WS_NEXTCLOUD_BASE: ${NEXTCLOUD_BASE:-https://files.workbench.nwbd.net}
       NWBD_WS_NEXTCLOUD_USER: ${NEXTCLOUD_USER:-}
@@ -298,10 +285,6 @@ services:
 networks:
   nwbd-dev-workstation-net:
     name: nwbd-dev-workstation-net
-  # 点对点网络：只放研发系统 API 与文件管理 API，调用 /internal 走它
-  nwbd-link-files-dev:
-    name: nwbd-link-files-dev
-    external: true
 
 volumes:
   # 技能任务工作区：每任务一个子目录，run 完保留一段时间便于排查

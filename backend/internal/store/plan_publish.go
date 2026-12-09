@@ -117,23 +117,23 @@ func planWan(yuan float64) *float64 {
 // SavePublishedPlan 保存已归档的策划书；内容不再留本地，下载走 Nextcloud。
 func (s *Store) SavePublishedPlan(
 	ctx context.Context, projectID, taskID, fileName, contentType string,
-	size int64, parsed []byte, filePath, fmFileID, uploadedBy string,
+	size int64, parsed []byte, filePath, uploadedBy string,
 ) error {
 	if len(parsed) == 0 {
 		parsed = []byte("{}")
 	}
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO project_plan (project_id, task_id, file_name, content_type, size_bytes,
-			content, parsed, file_path, fm_file_id, uploaded_by)
-		VALUES ($1, NULLIF($2,''), $3, $4, $5, ''::bytea, $6::jsonb, NULLIF($7,''), NULLIF($8,''), NULLIF($9,''))
+			content, parsed, file_path, uploaded_by)
+		VALUES ($1, NULLIF($2,''), $3, $4, $5, ''::bytea, $6::jsonb, NULLIF($7,''), NULLIF($8,''))
 		ON CONFLICT (project_id) DO UPDATE SET
 			task_id = EXCLUDED.task_id, file_name = EXCLUDED.file_name,
 			content_type = EXCLUDED.content_type, size_bytes = EXCLUDED.size_bytes,
 			content = ''::bytea, parsed = EXCLUDED.parsed, parse_error = '',
-			file_path = EXCLUDED.file_path, fm_file_id = EXCLUDED.fm_file_id,
+			file_path = EXCLUDED.file_path,
 			uploaded_by = EXCLUDED.uploaded_by,
 			uploaded_at = now(), updated_at = now()`,
-		projectID, taskID, fileName, contentType, size, string(parsed), filePath, fmFileID, uploadedBy)
+		projectID, taskID, fileName, contentType, size, string(parsed), filePath, uploadedBy)
 	return err
 }
 
@@ -141,13 +141,6 @@ func (s *Store) SavePublishedPlan(
 func (s *Store) SetArtifactFilePath(ctx context.Context, artifactID, filePath, folder string) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE task_artifact SET file_path = $2, folder = $3 WHERE id = $1`, artifactID, filePath, folder)
-	return err
-}
-
-// SetArtifactFMFileID 产出归档到文件管理后回写文件 ID。
-func (s *Store) SetArtifactFMFileID(ctx context.Context, artifactID, fmFileID, folder string) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE task_artifact SET fm_file_id = $2, folder = $3 WHERE id = $1`, artifactID, fmFileID, folder)
 	return err
 }
 

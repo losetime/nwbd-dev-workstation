@@ -65,7 +65,7 @@ func uploadConfirmedArtifact(
 		if doc, perr := plandoc.ParseBytes(content); perr == nil {
 			parsed, _ := json.Marshal(doc)
 			if err := st.SavePublishedPlan(ctx, up.ProjectID, up.TaskID, archiveName,
-				up.ContentType, int64(len(content)), parsed, filePath, "", up.OwnerID); err != nil {
+				up.ContentType, int64(len(content)), parsed, filePath, up.OwnerID); err != nil {
 				log.Warn("保存项目策划书台账失败", "task", up.TaskID, "error", err)
 			}
 			if err := applyPlan(ctx, st, up.ProjectID, doc); err != nil {

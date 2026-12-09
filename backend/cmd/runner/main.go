@@ -22,7 +22,6 @@ import (
 
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/deposit"
-	"nwbd-dev-workstation/internal/filemanage"
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/plandoc"
@@ -74,7 +73,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	fm := filemanage.NewPublicClient(cfg.FileManagePublicBase, cfg.FileManagePublicToken, cfg.FileManageTimeout)
 	dav := nextcloud.New(nextcloud.Config{
 		BaseURL: cfg.NextcloudBase, User: cfg.NextcloudUser, Password: cfg.NextcloudPassword,
 		Root: cfg.NextcloudRoot, Timeout: cfg.NextcloudTimeout,
@@ -93,13 +91,13 @@ func main() {
 		Timeout:   cfg.SandboxTimeout,
 		ExtraHost: cfg.SandboxExtraHost,
 	})
-	deps := &skillDeps{cfg: cfg, skills: skillClient, sandbox: sandboxRunner, fm: fm}
+	deps := &skillDeps{cfg: cfg, skills: skillClient, sandbox: sandboxRunner}
 	interval := time.Duration(cfg.RunnerIntervalSeconds) * time.Second
 	if interval < time.Second {
 		interval = 5 * time.Second
 	}
 	log.Info("平台执行 runner 已启动", "executors", len(executors), "interval", interval,
-		"file_manage", fm.Enabled(), "skills", cfg.SkillsBase,
+		"skills", cfg.SkillsBase,
 		"sandbox", cfg.SandboxEnabled, "sandbox_image", cfg.SandboxImage)
 
 	var wg sync.WaitGroup
@@ -108,7 +106,7 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			executorLoop(ctx, st, cfg, log, fm, deps, agent, reviewer, interval)
+			executorLoop(ctx, st, cfg, log, deps, agent, reviewer, interval)
 		}()
 	}
 
@@ -127,7 +125,7 @@ func main() {
 			if task, err := st.ClaimReviewTask(ctx, reviewer.ID); err != nil {
 				log.Error("认领复核任务失败", "error", err)
 			} else if task != nil {
-				reviewTask(ctx, st, cfg, log, fm, deps, reviewer, task)
+				reviewTask(ctx, st, cfg, log, deps, reviewer, task)
 				continue
 			}
 		}
@@ -150,7 +148,7 @@ func main() {
 
 func executorLoop(
 	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger,
-	fm *filemanage.PublicClient, deps *skillDeps, agent store.Actor, reviewer *store.Actor, interval time.Duration,
+	deps *skillDeps, agent store.Actor, reviewer *store.Actor, interval time.Duration,
 ) {
 	modelName := agent.ModelName
 	if strings.TrimSpace(modelName) == "" {
@@ -557,7 +555,7 @@ func finishFailure(ctx context.Context, st *store.Store, log *slog.Logger, agent
 }
 
 // reviewTask 复核者对照验收标准和产出给结论。
-func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.PublicClient, deps *skillDeps, reviewer *store.Actor, task *store.BoardTask) {
+func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, deps *skillDeps, reviewer *store.Actor, task *store.BoardTask) {
 	runID, err := st.StartRun(ctx, store.RunInput{
 		TaskID: task.ID, Attempt: task.AttemptCount, ExecutorActorID: reviewer.ID,
 		ModelProvider: "opencode-go", ModelName: cfg.ModelName, Kind: "reviewer",
@@ -579,7 +577,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 	_ = st.UpdateRunProgress(ctx, runID, "复核产出中")
 	if art == nil || len(art.Content) == 0 {
 		evidence, _ := json.Marshal(map[string]any{"checks": []string{"没有找到可复核的产出"}})
-		applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
+		applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, "返工",
 			"没有找到可复核的产出，请执行者重新生成。", evidence, model.Usage{})
 		return
 	}
@@ -591,7 +589,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		doc, err := plandoc.ParseBytes(art.Content)
 		if err != nil {
 			evidence, _ := json.Marshal(map[string]any{"checks": []string{"项目策划书无法解析"}})
-			applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
+			applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, "返工",
 				"项目策划书无法被模板解析，请重新生成。", evidence, model.Usage{})
 			return
 		}
@@ -604,7 +602,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		text, err := pptxPlainText(art.Content)
 		if err != nil {
 			evidence, _ := json.Marshal(map[string]any{"checks": []string{"PPT 无法解析：" + err.Error()}})
-			applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
+			applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, "返工",
 				"PPT 文件无法解析，请重新生成。", evidence, model.Usage{})
 			return
 		}
@@ -619,7 +617,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 	}
 	if len(checks) > 0 {
 		evidence, _ := json.Marshal(map[string]any{"checks": checks})
-		applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, "返工",
+		applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, "返工",
 			"确定性检查未通过："+strings.Join(checks, "；")+"。", evidence, model.Usage{})
 		return
 	}
@@ -645,7 +643,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		return
 	}
 	verdict, comments, evidence := parseReview(result.Content)
-	applyReviewOutcome(ctx, st, cfg, log, fm, deps, reviewer, task, runID, verdict, comments, evidence, result.Usage)
+	applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, verdict, comments, evidence, result.Usage)
 }
 
 const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产出是否满足验收标准。
@@ -730,7 +728,7 @@ func parseReview(raw string) (string, string, []byte) {
 }
 
 func applyReviewOutcome(
-	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, fm *filemanage.PublicClient,
+	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger,
 	deps *skillDeps, reviewer *store.Actor, task *store.BoardTask, runID, verdict, comments string,
 	evidence []byte, usage model.Usage,
 ) {
@@ -819,7 +817,7 @@ func reviewRequiresPM(project *store.Project, book *store.Playbook, stage string
 // publishTask 按任务类型分派发布：项目策划走策划书发布，其余走通用产出归档。
 func publishTask(ctx context.Context, st *store.Store, deps *skillDeps, log *slog.Logger, agent store.Actor, task *store.BoardTask) {
 	if task.TaskTypeCode == store.TaskTypeProjectPlanCode && isPlanArtifact(ctx, st, task) {
-		if err := publishPlanTask(ctx, st, deps.cfg, log, deps.fm, agent, task); err != nil {
+		if err := publishPlanTask(ctx, st, deps.cfg, log, agent, task); err != nil {
 			log.Warn("项目策划书发布失败", "task", task.ID, "error", err)
 		}
 		return
@@ -852,7 +850,7 @@ func archiveFileName(name string) string {
 
 func publishPlanTask(
 	ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger,
-	fm *filemanage.PublicClient, agent store.Actor, task *store.BoardTask,
+	agent store.Actor, task *store.BoardTask,
 ) error {
 	project, err := st.GetProject(ctx, task.ProjectID)
 	if err != nil || project == nil {
@@ -911,7 +909,7 @@ func publishPlanTask(
 		return markArchiveFailed(ctx, st, log, task, "上传 Nextcloud 失败："+err.Error())
 	}
 	if err := st.SavePublishedPlan(ctx, task.ProjectID, task.ID, archiveName, art.ContentType,
-		int64(len(art.Content)), parsed, filePath, "", task.OwnerID); err != nil {
+		int64(len(art.Content)), parsed, filePath, task.OwnerID); err != nil {
 		return markArchiveFailed(ctx, st, log, task, "保存策划书台账失败："+err.Error())
 	}
 	if err := applyPlan(ctx, st, task.ProjectID, doc); err != nil {

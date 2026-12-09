@@ -611,7 +611,6 @@ func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor str
 type TaskArtifact struct {
 	ID            string     `json:"id"`
 	TaskID        string     `json:"task_id"`
-	FMFileID      string     `json:"-"`
 	FilePath      string     `json:"-"`
 	Name          string     `json:"name"`
 	Folder        string     `json:"folder"`
@@ -628,14 +627,14 @@ type TaskArtifact struct {
 	CreatedAt     time.Time  `json:"created_at"`
 }
 
-const artifactColumns = `a.id, a.task_id, a.fm_file_id, COALESCE(a.file_path, ''), a.name, a.folder, a.size_bytes,
+const artifactColumns = `a.id, a.task_id, COALESCE(a.file_path, ''), a.name, a.folder, a.size_bytes,
 	COALESCE(a.content_type, ''), COALESCE(a.uploaded_by, ''), COALESCE(u.name, ''), a.attempt,
 	COALESCE(a.confirm_status, ''), COALESCE(a.archive_name, ''), COALESCE(a.confirm_error, ''),
 	COALESCE(a.confirmed_by, ''), a.confirmed_at, a.created_at`
 
 func scanArtifact(row pgx.Row) (*TaskArtifact, error) {
 	var a TaskArtifact
-	err := row.Scan(&a.ID, &a.TaskID, &a.FMFileID, &a.FilePath, &a.Name, &a.Folder, &a.SizeBytes,
+	err := row.Scan(&a.ID, &a.TaskID, &a.FilePath, &a.Name, &a.Folder, &a.SizeBytes,
 		&a.ContentType, &a.UploadedBy, &a.UploaderName, &a.Attempt,
 		&a.ConfirmStatus, &a.ArchiveName, &a.ConfirmError, &a.ConfirmedBy, &a.ConfirmedAt, &a.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -649,16 +648,16 @@ func scanArtifact(row pgx.Row) (*TaskArtifact, error) {
 
 // AddArtifact 保存产出物元数据（文件已在文件管理上传成功）。
 // attempt 是上传时任务正处于第几次执行，完成任务时据此只收本次执行的产出。
-func (s *Store) AddArtifact(ctx context.Context, taskID string, attempt int, fmFileID, name, folder, contentType string, size int64, userID string) (*TaskArtifact, error) {
+func (s *Store) AddArtifact(ctx context.Context, taskID string, attempt int, name, folder, contentType string, size int64, userID string) (*TaskArtifact, error) {
 	name = TimestampedArtifactName(name, time.Now())
 	art := TaskArtifact{
-		ID: NewID(), TaskID: taskID, FMFileID: fmFileID, Name: name, Folder: folder,
+		ID: NewID(), TaskID: taskID, Name: name, Folder: folder,
 		SizeBytes: size, ContentType: contentType, Attempt: attempt, CreatedAt: time.Now(),
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO task_artifact (id, task_id, fm_file_id, name, folder, size_bytes, content_type, uploaded_by, attempt)
-		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''), $9)`,
-		art.ID, taskID, fmFileID, name, folder, size, contentType, userID, attempt)
+		INSERT INTO task_artifact (id, task_id, name, folder, size_bytes, content_type, uploaded_by, attempt)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8)`,
+		art.ID, taskID, name, folder, size, contentType, userID, attempt)
 	if err != nil {
 		return nil, err
 	}

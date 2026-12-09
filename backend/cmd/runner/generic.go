@@ -93,7 +93,7 @@ func runGenericTask(
 		meta["input_request_id"] = request.ID
 	}
 	rawMeta, _ := json.Marshal(meta)
-	if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, "", fileName, "",
+	if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, fileName, "",
 		"text/markdown; charset=utf-8", int64(len(content)), []byte(content), task.OwnerID, rawMeta); err != nil {
 		finishFailure(ctx, st, log, agent, task, runID, "保存产出失败："+err.Error())
 		return
