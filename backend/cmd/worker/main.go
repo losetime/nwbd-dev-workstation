@@ -72,14 +72,18 @@ func main() {
 	if notifyInterval < 10*time.Second {
 		notifyInterval = time.Minute
 	}
-	approvalInterval := 60 * time.Second
+	// 审批状态默认靠 Stream 事件回写；轮询默认关闭，避免耗尽企业的钉钉 API 月度额度。
+	approvalInterval := time.Duration(cfg.ApprovalSyncSeconds) * time.Second
+	if approvalInterval < 30*time.Second {
+		approvalInterval = 0
+	}
 	contractSyncInterval := time.Duration(cfg.ContractSyncSeconds) * time.Second
 	if contractSyncInterval < 5*time.Second {
 		contractSyncInterval = 0
 	}
 	log.Info("智能体 worker 已启动", "interval", interval,
 		"autonomy_interval", autonomyInterval, "notify_interval", notifyInterval,
-		"contract_sync_interval", contractSyncInterval)
+		"approval_sync_interval", approvalInterval, "contract_sync_interval", contractSyncInterval)
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -102,7 +106,7 @@ func main() {
 			lastNotify = time.Now()
 			runNotificationScan(ctx, st, log)
 		}
-		if time.Since(lastApprovalSync) >= approvalInterval {
+		if approvalInterval > 0 && time.Since(lastApprovalSync) >= approvalInterval {
 			lastApprovalSync = time.Now()
 			syncPendingApprovals(ctx, st, log, approval)
 		}

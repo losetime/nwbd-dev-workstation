@@ -38,6 +38,8 @@ type Config struct {
 	ContractProcessCode   string
 	ChangeProcessCode     string
 	ApprovalStreamEnabled bool
+	// ApprovalSyncSeconds 是审批状态兜底轮询间隔；0 = 关闭，靠 Stream 事件回写。
+	ApprovalSyncSeconds int
 	// 采购生产阶段：钉钉采购审批
 	ProcurementProcessCode string
 	ProcurementType        string
@@ -137,6 +139,8 @@ func Load() (Config, error) {
 		ContractProcessCode:   env("NWBD_WS_CONTRACT_PROCESS_CODE", "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"),
 		ChangeProcessCode:     env("NWBD_WS_CHANGE_PROCESS_CODE", "PROC-CA89833F-7725-4098-811D-9F52F3FDBA4D"),
 		ApprovalStreamEnabled: envBool("NWBD_WS_APPROVAL_STREAM_ENABLED", true),
+		// 默认关闭审批轮询：生产靠 Stream；本地没有事件流时按需临时开启。
+		ApprovalSyncSeconds: envInt("NWBD_WS_APPROVAL_SYNC_SECONDS", 0),
 
 		ProcurementProcessCode: env("NWBD_WS_PROCUREMENT_PROCESS_CODE", "PROC-RIYJB6OV-4J3MFJJ8O47C42WY07Q82-DMYF8F4J-2"),
 		ProcurementType:        env("NWBD_WS_PROCUREMENT_TYPE", "项目采购"),
