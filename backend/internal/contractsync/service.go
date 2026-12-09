@@ -129,6 +129,21 @@ func ApplyAssigned(
 	return syncFiles(ctx, project, inst, log)
 }
 
+// Rebuild 按当前审批状态补建/修复项目目录：已完成走 Apply，进行中走 Start。
+func Rebuild(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClient, log *slog.Logger, instanceID string) error {
+	inst, err := approval.GetInstance(ctx, instanceID)
+	if err != nil {
+		return fmt.Errorf("拉取审批详情失败: %w", err)
+	}
+	if isRejected(inst) {
+		return fmt.Errorf("审批已撤销或被拒绝，不能建目录")
+	}
+	if strings.EqualFold(inst.Status, "COMPLETED") {
+		return Apply(ctx, st, approval, log, instanceID)
+	}
+	return Start(ctx, st, approval, log, instanceID)
+}
+
 // isRejected 判断审批是否已撤销或被拒绝。
 func isRejected(inst *dingtalk.ProcessInstance) bool {
 	status := strings.ToUpper(inst.Status)

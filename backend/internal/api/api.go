@@ -103,10 +103,12 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/admin/insights", a.getInsights)
 	mux.HandleFunc("GET /api/admin/ledger", a.listLedger)
 	mux.HandleFunc("POST /api/admin/contracts/{instanceID}/sync", a.syncContractProject)
+	mux.HandleFunc("POST /api/admin/contracts/{instanceID}/rebuild-dir", a.rebuildContractDir)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)
 	mux.HandleFunc("GET /api/projects/{id}", a.getProject)
+	mux.HandleFunc("GET /api/projects/{id}/file-dir", a.getProjectFileDir)
 	mux.HandleFunc("GET /api/projects/{id}/plan/file", a.downloadProjectPlan)
 	mux.HandleFunc("DELETE /api/projects/{id}", a.deleteProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", a.updateProject)
