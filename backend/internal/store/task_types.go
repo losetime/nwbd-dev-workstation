@@ -13,6 +13,9 @@ import (
 // TaskTypeProjectPlanCode 是「项目策划」的字典编码：选它要发起 04 钉钉审批。
 const TaskTypeProjectPlanCode = "TT01"
 
+// TaskTypeProcurementListCode 是「项目硬件采购清单」的字典编码：采购生产阶段完成后发起采购审批。
+const TaskTypeProcurementListCode = "TT34"
+
 // TaskTypeSkill 是任务类型的默认技能。
 type TaskTypeSkill struct {
 	Name    string `json:"name"`

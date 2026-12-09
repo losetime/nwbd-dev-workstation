@@ -200,9 +200,13 @@ func (s *server) handleInstances(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id := fmt.Sprintf("MOCK-04-%d", time.Now().UnixNano())
+		title := "mock提交的04_项目策划流程"
+		if req.ProcessCode == env("MOCK_PROCUREMENT_PROCESS_CODE", "PROC-RIYJB6OV-4J3MFJJ8O47C42WY07Q82-DMYF8F4J-2") {
+			title = "mock提交的采购审批"
+		}
 		inst := &instance{
-			ID: id, Title: "mock提交的04_项目策划流程", Status: "RUNNING",
-			BusinessID: "MOCK-BIZ-" + strconv.FormatInt(time.Now().Unix(), 10),
+			ID: id, Title: title, Status: "RUNNING",
+			BusinessID:   "MOCK-BIZ-" + strconv.FormatInt(time.Now().Unix(), 10),
 			OriginatorID: req.OriginatorUserID, CreateTime: time.Now(),
 			Form: req.FormComponentValues, Node: 0, ProcessCode: req.ProcessCode,
 			Operations: []operation{{UserID: req.OriginatorUserID, Date: cstNow(), Type: "START_PROCESS_INSTANCE", Result: "NONE", ShowName: "提交申请"}},
@@ -305,8 +309,8 @@ func (s *server) detail(inst *instance) map[string]any {
 	out := map[string]any{
 		"instanceId": inst.ID, "title": inst.Title, "status": inst.Status,
 		"result": inst.Result, "businessId": inst.BusinessID,
-		"originatorUserId": inst.OriginatorID,
-		"createTime":       inst.CreateTime.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02T15:04:05Z"),
+		"originatorUserId":    inst.OriginatorID,
+		"createTime":          inst.CreateTime.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02T15:04:05Z"),
 		"formComponentValues": forms, "tasks": tasks, "operationRecords": ops,
 	}
 	if inst.FinishTime != nil {
@@ -401,7 +405,7 @@ func (s *server) controlList(w http.ResponseWriter, r *http.Request) {
 			"id": inst.ID, "title": inst.Title, "status": inst.Status, "result": inst.Result,
 			"node": s.currentNode(inst), "node_index": inst.Node,
 			"create_time": inst.CreateTime.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02T15:04:05Z"),
-			"form": inst.Form, "tasks": inst.Tasks, "operations": inst.Operations,
+			"form":        inst.Form, "tasks": inst.Tasks, "operations": inst.Operations,
 		})
 	}
 	writeJSON(w, map[string]any{"instances": out})

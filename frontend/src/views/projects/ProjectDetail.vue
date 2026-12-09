@@ -173,6 +173,16 @@ function decisionDrafts(d: DecisionItem): DecisionDraft[] {
         .slice(0, 12);
 }
 
+interface ProcurementSummary {
+    items?: number;
+    amount?: string;
+    link?: string;
+}
+
+function procurementSummary(d: DecisionItem): ProcurementSummary {
+    return (d.payload ?? {}) as ProcurementSummary;
+}
+
 function decisionRiskTone(level: string): string {
     if (level === "L1") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     if (level === "L2") return "border-amber-500/40 bg-amber-50 text-amber-700";
@@ -885,6 +895,24 @@ onMounted(load);
                                 {{ task.name }}<template v-if="task.estimate_hours"> · {{ task.estimate_hours }}h</template>
                             </li>
                         </ul>
+                        <div
+                            v-if="d.action === 'procurement.approval_start'"
+                            class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-soft"
+                        >
+                            <span class="border border-line bg-paper px-1.5 py-0.5">
+                                采购清单 {{ procurementSummary(d).items ?? 0 }} 项
+                            </span>
+                            <span class="border border-line bg-paper px-1.5 py-0.5">
+                                金额 {{ procurementSummary(d).amount || "0" }} 元
+                            </span>
+                            <a
+                                v-if="procurementSummary(d).link"
+                                :href="procurementSummary(d).link"
+                                target="_blank"
+                                rel="noreferrer"
+                                class="text-accent hover:underline"
+                            >查看清单</a>
+                        </div>
                         <div class="mt-3 flex flex-wrap items-center gap-2">
                             <template v-if="canDecideDecision(d)">
                                 <button
@@ -893,7 +921,7 @@ onMounted(load);
                                     :disabled="deciding === d.id"
                                     @click="decideStage(d, '已批准')"
                                 >
-                                    批准并执行
+                                    {{ d.action === "procurement.approval_start" ? "批准并发起" : "批准并执行" }}
                                 </button>
                                 <button
                                     class="btn-quiet !py-1.5 text-[12px]"

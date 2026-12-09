@@ -23,6 +23,8 @@ import (
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/planapproval"
+	"nwbd-dev-workstation/internal/plandoc"
+	"nwbd-dev-workstation/internal/procurement"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -126,9 +128,9 @@ func processBatch(
 		case "project.created":
 			return handleProjectCreated(ctx, st, log, e)
 		case "task.completed":
-			return handleTaskCompleted(ctx, st, log, client, e)
+			return handleTaskCompleted(ctx, st, log, client, approval, cfg, e)
 		case "task.plan_approved":
-			return handleTaskCompleted(ctx, st, log, client, e)
+			return handleTaskCompleted(ctx, st, log, client, approval, cfg, e)
 		case "project.personnel_updated":
 			return issueReadyTasks(ctx, st, log, e.ProjectID)
 		case "decision.approved":
@@ -143,7 +145,8 @@ func processBatch(
 //
 // 项目策划阶段特殊：TT01 完成后先不评估门禁，而是给部门经理一条 L3 提议，
 // 批准后再按执行配置生成 TT02–TT06，避免一建项目就把 6 个任务全压给项目经理。
-func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, e store.Event) error {
+func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
+	approval *dingtalk.ApprovalClient, cfg config.Config, e store.Event) error {
 	var payload struct {
 		Stage        string `json:"stage"`
 		TaskTypeCode string `json:"task_type_code"`
@@ -182,6 +185,18 @@ func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger,
 	book, err := st.PlaybookForProjectType(ctx, project.Type)
 	if err != nil {
 		return err
+	}
+
+	// 采购生产：硬件采购清单完成后先提「发起采购审批」，审批发起前不评估门禁。
+	// 审批发起后会再发一次 task.completed，那时任务已带审批实例，正常走门禁。
+	if taskType == store.TaskTypeProcurementListCode {
+		handled, err := handleProcurementListCompleted(ctx, st, log, approval, cfg, project, e.AggregateID)
+		if err != nil {
+			return err
+		}
+		if handled {
+			return nil
+		}
 	}
 
 	// 不论是不是当前阶段，都先按前置依赖检查有没有可以下发的任务。
@@ -728,6 +743,15 @@ func handleDecisionApproved(
 			return err
 		}
 		return nil
+	case "procurement.approval_start":
+		if err := executeProcurementApprovalStart(ctx, st, log, approval, cfg, d); err != nil {
+			var ve decisionError
+			if errors.As(err, &ve) {
+				return failDecision(ctx, st, log, d, ve.msg)
+			}
+			return err
+		}
+		return nil
 	default:
 		return failDecision(ctx, st, log, d, "不支持的动作："+d.Action)
 	}
@@ -953,6 +977,201 @@ func executePlanApprovalStart(
 	return nil
 }
 
+// ---------- 采购生产：钉钉采购审批 ----------
+
+// handleProcurementListCompleted 处理「项目硬件采购清单」任务完成：
+//   - 还没发起采购审批：生成 L2 提议，本次不评估门禁；
+//   - 已经发起过：返回 false，继续按正常任务完成流程评估门禁。
+func handleProcurementListCompleted(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	approval *dingtalk.ApprovalClient, cfg config.Config,
+	project *store.Project, taskID string,
+) (bool, error) {
+	task, err := st.GetBoardTask(ctx, taskID)
+	if err != nil {
+		return false, err
+	}
+	if task == nil || task.Status != "已完成" {
+		return false, nil
+	}
+	if strings.TrimSpace(task.ApprovalInstanceID) != "" {
+		return false, nil
+	}
+	return true, proposeProcurementApproval(ctx, st, log, approval, cfg, project, task)
+}
+
+// proposeProcurementApproval 为已完成采购清单的项目生成「发起采购审批」L2 提议。
+func proposeProcurementApproval(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	approval *dingtalk.ApprovalClient, cfg config.Config,
+	project *store.Project, task *store.BoardTask,
+) error {
+	if approval == nil || !approval.Enabled() {
+		notifyStageBlocked(ctx, st, log, project, "未配置审批应用凭据，无法发起采购审批。")
+		return nil
+	}
+	if strings.TrimSpace(cfg.ProcurementProcessCode) == "" {
+		notifyStageBlocked(ctx, st, log, project, "未配置采购审批流程编码（NWBD_WS_PROCUREMENT_PROCESS_CODE）。")
+		return nil
+	}
+	pmID, _, pmName, err := pickOwner(ctx, st, project.ID, "")
+	if err != nil || pmID == "" {
+		notifyStageBlocked(ctx, st, log, project, "项目没有在任项目经理，无法发起采购审批。")
+		return nil
+	}
+	pm, err := st.GetPerson(ctx, pmID)
+	if err != nil || pm == nil {
+		return err
+	}
+	if strings.TrimSpace(pm.DingTalkUserID) == "" {
+		notifyStageBlocked(ctx, st, log, project,
+			"项目经理「"+pmName+"」缺少钉钉账号，无法发起采购审批。")
+		return nil
+	}
+
+	doc, err := loadPlanDocument(ctx, st, project.ID)
+	if err != nil {
+		log.Warn("读取项目策划书失败，采购审批按空清单准备", "project", project.ID, "error", err)
+	}
+	items, amount := procurement.Summary(doc)
+	link := procurementTaskLink(cfg, task.ID)
+	payload, _ := json.Marshal(map[string]any{
+		"task_id": task.ID, "project_id": project.ID, "manager_id": pm.ID,
+		"items": items, "amount": amount, "link": link,
+	})
+
+	agentID := ""
+	if agent, err := st.AgentByRole(ctx, "orchestrator"); err == nil && agent != nil {
+		agentID = agent.ID
+	}
+	reason := "「" + task.Name + "」已完成：共 " + strconv.Itoa(items) + " 项，硬件费用 " +
+		amount + " 元。批准后以你的钉钉身份发起采购审批。"
+	_, inserted, err := st.CreateDecision(ctx, store.DecisionInput{
+		AgentID: agentID, ProjectID: project.ID,
+		Action: "procurement.approval_start", TargetType: "task", TargetID: task.ID,
+		Title: "为「" + project.Name + "」发起采购审批", Reason: reason,
+		Payload: payload, RiskLevel: "L2",
+		IdempotencyKey: "proposal:procurement_approval:" + task.ID,
+	})
+	if err != nil {
+		return err
+	}
+	if inserted {
+		notifyUsers(ctx, st, log, []string{pm.ID}, "procurement_approval", "采购审批待发起",
+			"「"+project.Name+"」的硬件采购清单已完成，批准后发起钉钉采购审批。",
+			"/projects/"+project.ID, "procurement_approval:"+task.ID)
+		emit(ctx, st, log, "agent", agentID, "procurement.approval_proposed", "task", task.ID, project.ID, map[string]any{
+			"items": items, "amount": amount, "manager": pm.Name,
+		})
+		log.Info("已生成采购审批提议", "project", project.ID, "task", task.ID, "manager", pm.Name)
+	}
+	return nil
+}
+
+// executeProcurementApprovalStart 项目经理批准后，以其钉钉身份发起采购审批。
+func executeProcurementApprovalStart(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	approval *dingtalk.ApprovalClient, cfg config.Config, d *store.Decision,
+) error {
+	if d.TargetType != "task" || strings.TrimSpace(d.TargetID) == "" {
+		return decisionError{"提议没有目标任务"}
+	}
+	task, err := st.GetBoardTask(ctx, d.TargetID)
+	if err != nil {
+		return err
+	}
+	if task == nil {
+		return decisionError{"采购清单任务不存在"}
+	}
+	if strings.TrimSpace(task.ApprovalInstanceID) != "" {
+		return st.MarkDecisionExecuted(ctx, d.ID)
+	}
+	if task.Status != "已完成" {
+		return decisionError{"采购清单任务还未完成，暂时不能发起审批"}
+	}
+	project, err := st.GetProject(ctx, task.ProjectID)
+	if err != nil || project == nil {
+		return decisionError{"项目不存在"}
+	}
+	user, err := st.GetPerson(ctx, d.DecidedBy)
+	if err != nil || user == nil {
+		return decisionError{"找不到批准人"}
+	}
+	if strings.TrimSpace(user.DingTalkUserID) == "" {
+		return decisionError{"批准人缺少钉钉账号，无法发起审批"}
+	}
+	deptID := int64(0)
+	if raw := strings.TrimSpace(user.DeptID); raw != "" {
+		if parsed, convErr := strconv.ParseInt(raw, 10, 64); convErr == nil {
+			deptID = parsed
+		}
+	}
+	if deptID == 0 {
+		return decisionError{"无法确定发起人的部门，无法发起审批"}
+	}
+
+	doc, err := loadPlanDocument(ctx, st, project.ID)
+	if err != nil {
+		log.Warn("读取项目策划书失败", "project", project.ID, "error", err)
+	}
+	instanceID, err := procurement.Start(ctx, approval, procurement.Input{
+		ProcessCode:   cfg.ProcurementProcessCode,
+		AgentID:       cfg.ApprovalAgentID,
+		DeptID:        deptID,
+		Manager:       user,
+		Project:       project,
+		Plan:          doc,
+		Link:          procurementTaskLink(cfg, task.ID),
+		Company:       cfg.ProcurementCompany,
+		Type:          cfg.ProcurementType,
+		ProjectNoMode: cfg.ProcurementProjectNo,
+		Labels:        procurement.Labels(cfg.ProcurementFields),
+	})
+	if err != nil {
+		return decisionError{err.Error()}
+	}
+	if err := st.SetTaskApprovalInstance(ctx, task.ID, instanceID, "审批中"); err != nil {
+		return err
+	}
+	_ = st.AddTaskEvent(ctx, task.ID, "approval",
+		"已发起采购审批（实例 "+instanceID+"）", user.ID, user.Name, "info", task.AttemptCount)
+	if err := st.MarkDecisionExecuted(ctx, d.ID); err != nil {
+		return err
+	}
+	// 发起成功即推进：再发一次完成事件，此时任务已带审批实例，门禁正常评估。
+	emit(ctx, st, log, "system", user.ID, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
+		"stage": task.Stage, "task_type_code": store.TaskTypeProcurementListCode,
+		"summary": "已发起采购审批：" + instanceID, "approval_instance": instanceID,
+	})
+	emit(ctx, st, log, "system", user.ID, "task.approval_started", "task", task.ID, task.ProjectID, map[string]any{
+		"approval_instance": instanceID, "originator": user.Name, "decision_id": d.ID,
+	})
+	log.Info("已发起采购审批", "task", task.ID, "instance", instanceID, "by", user.Name)
+	return nil
+}
+
+// loadPlanDocument 读取项目已归档策划书的解析结果。
+func loadPlanDocument(ctx context.Context, st *store.Store, projectID string) (*plandoc.Document, error) {
+	plan, err := st.GetProjectPlan(ctx, projectID)
+	if err != nil || plan == nil || len(plan.Parsed) == 0 {
+		return nil, err
+	}
+	var doc plandoc.Document
+	if err := json.Unmarshal(plan.Parsed, &doc); err != nil {
+		return nil, err
+	}
+	return &doc, nil
+}
+
+// procurementTaskLink 是写进采购清单控件的地址：平台任务详情页。
+func procurementTaskLink(cfg config.Config, taskID string) string {
+	base := strings.TrimRight(cfg.PublicBaseURL, "/")
+	if base == "" {
+		return ""
+	}
+	return base + "/tasks/" + taskID
+}
+
 // syncPendingApprovals 定时同步审批中的任务；本地和生产同时连 Stream 时也能拿到状态。
 func syncPendingApprovals(ctx context.Context, st *store.Store, log *slog.Logger, approval *dingtalk.ApprovalClient) {
 	if approval == nil || !approval.Enabled() {
@@ -1008,6 +1227,19 @@ func syncPendingApprovals(ctx context.Context, st *store.Store, log *slog.Logger
 				Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
 				ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
 			})
+		}
+		// 采购审批不阻塞流程：拒绝/撤销只通知项目经理和负责人，不回退阶段。
+		if task.TaskTypeCode == store.TaskTypeProcurementListCode &&
+			(status == "已拒绝" || status == "已撤销") {
+			ids := []string{task.OwnerID}
+			if managers, err := st.ProjectManagerIDs(ctx, task.ProjectID); err == nil {
+				ids = append(ids, managers...)
+			}
+			notifyUsers(ctx, st, log, ids, "procurement_approval",
+				"采购审批"+status, "采购审批"+status+"，采购生产阶段已推进，请线下跟进。",
+				"/tasks/"+task.ID, "procurement_approval:"+task.ApprovalInstanceID)
+			_ = st.AddTaskEvent(ctx, task.ID, "approval",
+				"采购审批"+status+"，采购生产阶段已推进，请线下跟进", "", "system", "warn", task.AttemptCount)
 		}
 	}
 }

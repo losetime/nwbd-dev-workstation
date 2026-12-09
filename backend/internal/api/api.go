@@ -125,6 +125,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/execution-config", a.getProjectExecutionConfig)
 	mux.HandleFunc("PUT /api/projects/{id}/execution-config", a.saveProjectExecutionConfig)
 	mux.HandleFunc("PATCH /api/projects/{id}/decisions/{decisionId}", a.decideProjectDecision)
+	mux.HandleFunc("GET /api/projects/{id}/procurement/preview", a.getProcurementPreview)
 	mux.HandleFunc("PATCH /api/tasks/{id}/status", a.updateTaskStatus)
 
 	mux.HandleFunc("GET /api/todos", a.listTodos)

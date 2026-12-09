@@ -400,6 +400,22 @@ func (s *Store) GetBoardTask(ctx context.Context, id string) (*BoardTask, error)
 	return &t, nil
 }
 
+// TaskByType 取项目下某个任务类型最近的一条任务。
+func (s *Store) TaskByType(ctx context.Context, projectID, taskTypeCode string) (*BoardTask, error) {
+	var id string
+	err := s.pool.QueryRow(ctx, `
+		SELECT id FROM task
+		WHERE project_id = $1 AND task_type_code = $2
+		ORDER BY created_at DESC LIMIT 1`, projectID, taskTypeCode).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.GetBoardTask(ctx, id)
+}
+
 // TaskEvent 是任务时间线上的一条。
 type TaskEvent struct {
 	ID        string    `json:"id"`

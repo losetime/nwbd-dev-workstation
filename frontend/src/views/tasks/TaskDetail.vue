@@ -145,6 +145,7 @@ const currentArtifacts = computed(() =>
 );
 
 const approvalLocked = computed(() => {
+    if (task.value?.task_type !== "项目策划") return false;
     const node = task.value?.approval_node_name || "";
     return node.startsWith("03") || node.startsWith("04") || node.startsWith("05");
 });
@@ -237,7 +238,7 @@ async function load(silent = false): Promise<void> {
             skillInputs.value = null;
         }
         if (data.can_operate && !silent) await loadTimesheet();
-        if (data.task.task_type === "项目策划" && data.task.approval_instance_id) {
+        if (data.task.approval_instance_id) {
             try {
                 approval.value = await getTaskApproval(taskId.value);
             } catch {
@@ -1004,9 +1005,11 @@ onUnmounted(() => {
                         </dl>
                     </section>
 
-                    <section v-if="task.task_type === '项目策划' && task.approval_instance_id" class="shell-card px-5 py-4">
+                    <section v-if="task.approval_instance_id" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-display text-[15px] text-ink">钉钉审批</h3>
+                            <h3 class="font-display text-[15px] text-ink">
+                                {{ task.task_type === "项目策划" ? "钉钉审批" : "采购审批" }}
+                            </h3>
                             <span
                                 class="rounded border px-2 py-0.5 text-[10.5px]"
                                 :class=" 

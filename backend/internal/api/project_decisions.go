@@ -79,6 +79,17 @@ func (a *API) decideProjectDecision(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if payload.Status == "已批准" && decision.Action == "procurement.approval_start" {
+		reason, err := a.procurementApprovalNotReadyReason(r.Context(), projectID, decision)
+		if err != nil {
+			a.fail(w, "校验采购审批条件失败", err)
+			return
+		}
+		if reason != "" {
+			writeError(w, http.StatusUnprocessableEntity, "PROCUREMENT_NOT_READY", reason, nil)
+			return
+		}
+	}
 	changed, err := a.store.SetDecisionStatus(r.Context(), decision.ID, payload.Status, user.ID)
 	if err != nil {
 		a.fail(w, "更新提议失败", err)

@@ -128,6 +128,9 @@ func handlerFor(
 			return handleContractApproval(ctx, st, approval, log, data, instanceID)
 		case cfg.ChangeProcessCode:
 			return handleChangeApproval(ctx, st, approval, log, instanceID)
+		case cfg.ProcurementProcessCode:
+			// 采购审批回写任务状态，与 04 项目策划审批共用同一套逻辑。
+			return handleTaskApproval(ctx, st, approval, log, data, instanceID)
 		default:
 			return dingevent.NewSuccessResponse()
 		}

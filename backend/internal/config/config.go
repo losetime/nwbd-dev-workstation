@@ -38,6 +38,14 @@ type Config struct {
 	ContractProcessCode   string
 	ChangeProcessCode     string
 	ApprovalStreamEnabled bool
+	// 采购生产阶段：钉钉采购审批
+	ProcurementProcessCode string
+	ProcurementType        string
+	ProcurementCompany     string
+	// ProcurementProjectNo 决定「项目编号」控件怎么填：relate=关联当前项目审批单，code=填项目代号
+	ProcurementProjectNo string
+	// ProcurementFields 是表单控件 label 的 JSON 覆盖，形如 {"company":"所属公司",...}
+	ProcurementFields string
 	// 合同审批里「项目部经理指派项目经理」节点名称，节点完成即建项目
 	ContractAssignNode string
 
@@ -129,7 +137,13 @@ func Load() (Config, error) {
 		ContractProcessCode:   env("NWBD_WS_CONTRACT_PROCESS_CODE", "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"),
 		ChangeProcessCode:     env("NWBD_WS_CHANGE_PROCESS_CODE", "PROC-CA89833F-7725-4098-811D-9F52F3FDBA4D"),
 		ApprovalStreamEnabled: envBool("NWBD_WS_APPROVAL_STREAM_ENABLED", true),
-		ContractAssignNode:    env("NWBD_WS_CONTRACT_ASSIGN_NODE", "项目部经理指派项目经理"),
+
+		ProcurementProcessCode: env("NWBD_WS_PROCUREMENT_PROCESS_CODE", "PROC-RIYJB6OV-4J3MFJJ8O47C42WY07Q82-DMYF8F4J-2"),
+		ProcurementType:        env("NWBD_WS_PROCUREMENT_TYPE", "项目采购"),
+		ProcurementCompany:     env("NWBD_WS_PROCUREMENT_COMPANY", "诺维北斗"),
+		ProcurementProjectNo:   env("NWBD_WS_PROCUREMENT_PROJECT_NO", "relate"),
+		ProcurementFields:      env("NWBD_WS_PROCUREMENT_FIELDS", ""),
+		ContractAssignNode:     env("NWBD_WS_CONTRACT_ASSIGN_NODE", "项目部经理指派项目经理"),
 
 		PublicBaseURL:        strings.TrimRight(env("NWBD_WS_PUBLIC_BASE_URL", "http://127.0.0.1:8090"), "/"),
 		LoginRedirect:        env("NWBD_WS_LOGIN_REDIRECT", ""),
