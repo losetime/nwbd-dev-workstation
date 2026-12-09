@@ -129,3 +129,36 @@ func TestLinkEncodesPath(t *testing.T) {
 		t.Fatalf("link=%q want=%q", link, want)
 	}
 }
+
+func TestListParsesMultiStatus(t *testing.T) {
+	raw := []byte(`<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/remote.php/dav/files/svc/%E9%A1%B9%E7%9B%AE/%E5%90%88%E5%90%8C.pdf</d:href>
+    <d:propstat><d:prop>
+      <d:getcontentlength>1024</d:getcontentlength>
+      <d:getcontenttype>application/pdf</d:getcontenttype>
+      <d:getlastmodified>Wed, 09 Dec 2026 08:00:00 GMT</d:getlastmodified>
+      <d:resourcetype/>
+    </d:prop></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/remote.php/dav/files/svc/%E9%A1%B9%E7%9B%AE/sub/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
+  </d:response>
+</d:multistatus>`)
+
+	items := parseMultiStatus(raw, "svc")
+	if len(items) != 2 {
+		t.Fatalf("解析出 %d 项", len(items))
+	}
+	if items[0].Name != "合同.pdf" || items[0].Size != 1024 || items[0].IsDir {
+		t.Fatalf("文件项不对: %+v", items[0])
+	}
+	if items[0].Modified.IsZero() {
+		t.Fatalf("修改时间未解析")
+	}
+	if !items[1].IsDir || items[1].Name != "sub" {
+		t.Fatalf("目录项不对: %+v", items[1])
+	}
+}

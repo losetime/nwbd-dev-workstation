@@ -6,11 +6,14 @@ package nextcloud
 
 import (
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"path"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -254,6 +257,87 @@ func (c *Client) Delete(ctx context.Context, segs ...string) error {
 	default:
 		return c.errorFrom("DELETE", resp)
 	}
+}
+
+// FileInfo 是列目录返回的一项。
+type FileInfo struct {
+	Name        string
+	Size        int64
+	ContentType string
+	Modified    time.Time
+	IsDir       bool
+}
+
+// List 列出目录下的直接子项（Depth 1）。
+func (c *Client) List(ctx context.Context, segs ...string) ([]FileInfo, error) {
+	req, err := c.newRequest(ctx, "PROPFIND", c.filesURL(segs...), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Depth", "1")
+
+	resp, err := c.do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusMultiStatus {
+		return nil, c.errorFrom("PROPFIND", resp)
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, err
+	}
+	return parseMultiStatus(raw, c.cfg.User), nil
+}
+
+func parseMultiStatus(raw []byte, user string) []FileInfo {
+	var doc struct {
+		Responses []struct {
+			Href     string `xml:"href"`
+			Propstat []struct {
+				Prop struct {
+					Length       string `xml:"getcontentlength"`
+					ContentType  string `xml:"getcontenttype"`
+					LastModified string `xml:"getlastmodified"`
+					ResourceType struct {
+						Collection *struct{} `xml:"collection"`
+					} `xml:"resourcetype"`
+				} `xml:"prop"`
+			} `xml:"propstat"`
+		} `xml:"response"`
+	}
+	if err := xml.Unmarshal(raw, &doc); err != nil {
+		return nil
+	}
+
+	prefix := "/remote.php/dav/files/" + user + "/"
+	out := make([]FileInfo, 0, len(doc.Responses))
+	for _, item := range doc.Responses {
+		href, err := url.PathUnescape(item.Href)
+		if err != nil || !strings.HasPrefix(href, prefix) {
+			continue
+		}
+		rel := strings.TrimSuffix(strings.TrimPrefix(href, prefix), "/")
+		if rel == "" {
+			continue // 目录自身
+		}
+
+		info := FileInfo{Name: path.Base(rel)}
+		for _, ps := range item.Propstat {
+			info.Size, _ = strconv.ParseInt(strings.TrimSpace(ps.Prop.Length), 10, 64)
+			if ps.Prop.ContentType != "" {
+				info.ContentType = ps.Prop.ContentType
+			}
+			info.IsDir = ps.Prop.ResourceType.Collection != nil
+			if t, err := http.ParseTime(ps.Prop.LastModified); err == nil {
+				info.Modified = t
+			}
+		}
+		out = append(out, info)
+	}
+	return out
 }
 
 // Link 返回可在浏览器打开的目录地址。

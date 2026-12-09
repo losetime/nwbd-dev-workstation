@@ -224,15 +224,10 @@ func ensureContractDraftInput(
 	task *store.BoardTask, agent *store.Actor, project *store.Project,
 ) bool {
 	rawURL := strings.TrimSpace(project.ContractDraftURL)
-	if rawURL == "" {
-		requestSkillInput(ctx, st, log, task,
-			"没有找到合同初稿下载地址（03 合同审批表单未填「合同初稿文件存放位置」），请手动上传合同初稿后点「保存并继续执行」。", agent)
-		return false
-	}
-	name, contentType, content, err := loadContractDraft(ctx, deps, rawURL)
+	name, contentType, content, err := loadContractDraft(ctx, deps, project, rawURL)
 	if err != nil {
 		requestSkillInput(ctx, st, log, task,
-			"合同初稿下载失败："+err.Error()+"。请手动上传合同初稿后点「保存并继续执行」。", agent)
+			"合同初稿获取失败："+err.Error()+"。可以在 03 审批表单填文件直链，或把初稿放到项目「售前与合同签订」目录后重试；也可以手动上传。", agent)
 		return false
 	}
 	if _, err := st.UpsertAutoSkillInput(ctx, task.ID,
@@ -249,12 +244,31 @@ func ensureContractDraftInput(
 	return true
 }
 
-// loadContractDraft 下载审批表单里填写的合同初稿文件。
-//
-// 只接受文件直链或 Nextcloud 分享链接；旧文件管理页面链接已不再支持。
-func loadContractDraft(ctx context.Context, _ *skillDeps, rawURL string) (string, string, []byte, error) {
+// loadContractDraft 取回合同初稿，支持三种来源：
+//   - 空值：从项目「售前与合同签订」目录里自动挑；
+//   - Nextcloud 页面/目录链接：用服务账号解析后下载；
+//   - 普通文件直链：直接下载。
+func loadContractDraft(
+	ctx context.Context, deps *skillDeps, project *store.Project, rawURL string,
+) (string, string, []byte, error) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" || isNextcloudURL(deps.cfg.NextcloudBase, rawURL) {
+		name, contentType, data, err := loadDraftFromNextcloud(ctx, deps, project, rawURL)
+		if err == nil {
+			return name, contentType, data, nil
+		}
+		if rawURL == "" {
+			return "", "", nil, err
+		}
+		// Nextcloud 页面链接解析失败时，继续按直链尝试（例如公开分享的 /download 地址）。
+	}
+
 	draft, err := downloadContractDraft(ctx, rawURL, contractDraftMaxBytes)
 	if err != nil {
+		// 链接失效（例如旧的页面地址、需要登录的页面）时，回退到项目目录里自动找。
+		if name, contentType, data, ferr := loadDraftFromNextcloud(ctx, deps, project, ""); ferr == nil {
+			return name, contentType, data, nil
+		}
 		return "", "", nil, err
 	}
 	return draft.Name, draft.ContentType, draft.Content, nil
