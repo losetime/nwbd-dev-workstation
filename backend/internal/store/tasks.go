@@ -612,6 +612,7 @@ type TaskArtifact struct {
 	ID            string     `json:"id"`
 	TaskID        string     `json:"task_id"`
 	FMFileID      string     `json:"-"`
+	FilePath      string     `json:"-"`
 	Name          string     `json:"name"`
 	Folder        string     `json:"folder"`
 	SizeBytes     int64      `json:"size"`
@@ -627,14 +628,14 @@ type TaskArtifact struct {
 	CreatedAt     time.Time  `json:"created_at"`
 }
 
-const artifactColumns = `a.id, a.task_id, a.fm_file_id, a.name, a.folder, a.size_bytes,
+const artifactColumns = `a.id, a.task_id, a.fm_file_id, COALESCE(a.file_path, ''), a.name, a.folder, a.size_bytes,
 	COALESCE(a.content_type, ''), COALESCE(a.uploaded_by, ''), COALESCE(u.name, ''), a.attempt,
 	COALESCE(a.confirm_status, ''), COALESCE(a.archive_name, ''), COALESCE(a.confirm_error, ''),
 	COALESCE(a.confirmed_by, ''), a.confirmed_at, a.created_at`
 
 func scanArtifact(row pgx.Row) (*TaskArtifact, error) {
 	var a TaskArtifact
-	err := row.Scan(&a.ID, &a.TaskID, &a.FMFileID, &a.Name, &a.Folder, &a.SizeBytes,
+	err := row.Scan(&a.ID, &a.TaskID, &a.FMFileID, &a.FilePath, &a.Name, &a.Folder, &a.SizeBytes,
 		&a.ContentType, &a.UploadedBy, &a.UploaderName, &a.Attempt,
 		&a.ConfirmStatus, &a.ArchiveName, &a.ConfirmError, &a.ConfirmedBy, &a.ConfirmedAt, &a.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {

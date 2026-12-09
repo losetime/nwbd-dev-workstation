@@ -5,7 +5,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -22,8 +21,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nwbd-dev-workstation/internal/config"
+	"nwbd-dev-workstation/internal/deposit"
 	"nwbd-dev-workstation/internal/filemanage"
 	"nwbd-dev-workstation/internal/model"
+	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/plandoc"
 	"nwbd-dev-workstation/internal/sandbox"
 	"nwbd-dev-workstation/internal/skills"
@@ -74,6 +75,13 @@ func main() {
 	}
 
 	fm := filemanage.NewPublicClient(cfg.FileManagePublicBase, cfg.FileManagePublicToken, cfg.FileManageTimeout)
+	dav := nextcloud.New(nextcloud.Config{
+		BaseURL: cfg.NextcloudBase, User: cfg.NextcloudUser, Password: cfg.NextcloudPassword,
+		Root: cfg.NextcloudRoot, Timeout: cfg.NextcloudTimeout,
+	})
+	if dav.Enabled() {
+		deposit.Configure(&deposit.Depositor{Store: st, DAV: dav, Cfg: cfg, Log: log})
+	}
 	skillClient := skills.NewClient(cfg.SkillsBase, cfg.SkillsToken, cfg.SkillsTimeout)
 	sandboxRunner := sandbox.NewRunner(sandbox.Config{
 		Enabled:   cfg.SandboxEnabled,
@@ -171,7 +179,7 @@ func executorLoop(
 		if up, err := st.ClaimArtifactUpload(ctx); err != nil {
 			log.Error("认领产出上传失败", "error", err)
 		} else if up != nil {
-			uploadConfirmedArtifact(ctx, st, log, deps.fm, up)
+			uploadConfirmedArtifact(ctx, st, log, up)
 			continue
 		}
 
@@ -893,42 +901,39 @@ func publishPlanTask(
 		return nil
 	}
 
-	if !fm.Enabled() {
-		return markArchiveFailed(ctx, st, log, task, "文件管理未配置，无法归档")
-	}
-	fmProject, err := fm.ProjectByInstance(ctx, project.ContractInstanceID)
-	if err != nil {
-		return markArchiveFailed(ctx, st, log, task, "文件管理项目未就绪："+err.Error())
+	dep := deposit.Active()
+	if dep == nil {
+		return markArchiveFailed(ctx, st, log, task, "未配置 Nextcloud 服务账号，无法归档")
 	}
 	archiveName := archiveFileName(art.Name)
-	uploaded, err := fm.Upload(ctx, fmProject.ID, "立项与策划", archiveName, task.OwnerName, bytes.NewReader(art.Content))
+	filePath, err := dep.Put(ctx, project, "立项与策划", archiveName, art.Content)
 	if err != nil {
-		return markArchiveFailed(ctx, st, log, task, "上传文件管理失败："+err.Error())
+		return markArchiveFailed(ctx, st, log, task, "上传 Nextcloud 失败："+err.Error())
 	}
 	if err := st.SavePublishedPlan(ctx, task.ProjectID, task.ID, archiveName, art.ContentType,
-		int64(len(art.Content)), parsed, uploaded.ID, task.OwnerID); err != nil {
+		int64(len(art.Content)), parsed, filePath, "", task.OwnerID); err != nil {
 		return markArchiveFailed(ctx, st, log, task, "保存策划书台账失败："+err.Error())
 	}
 	if err := applyPlan(ctx, st, task.ProjectID, doc); err != nil {
 		return markArchiveFailed(ctx, st, log, task, "回填项目失败："+err.Error())
 	}
-	_ = st.SetArtifactFMFileID(ctx, findArtifactID(art), uploaded.ID, "立项与策划")
+	_ = st.SetArtifactFilePath(ctx, findArtifactID(art), filePath, "立项与策划")
 	_ = st.DeleteTaskArtifactBlobs(ctx, task.ID)
 	_ = st.SetTaskArchive(ctx, task.ID, "已归档", "")
 	_ = st.ApplyReviewPass(ctx, task.ID)
-	_ = st.CompleteTask(ctx, task.ID, "已完成", "项目策划书已归档到文件管理并回填阶段计划与预算", agent.Name)
-	_ = st.AddTaskEvent(ctx, task.ID, "plan", "策划书已归档到文件管理，本地暂存已删除", agent.ID, agent.Name, "success", task.AttemptCount)
+	_ = st.CompleteTask(ctx, task.ID, "已完成", "项目策划书已归档到 Nextcloud 并回填阶段计划与预算", agent.Name)
+	_ = st.AddTaskEvent(ctx, task.ID, "plan", "策划书已归档到 Nextcloud，本地暂存已删除", agent.ID, agent.Name, "success", task.AttemptCount)
 	emit(ctx, st, log, "agent", agent.ID, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
 		"name": task.Name, "stage": task.Stage, "owner_id": task.OwnerID,
 		"task_type_code": task.TaskTypeCode,
-		"summary":        "项目策划书已归档到文件管理并回填阶段计划与预算",
-		"plan":           true, "file_id": uploaded.ID,
+		"summary":        "项目策划书已归档到 Nextcloud 并回填阶段计划与预算",
+		"plan":           true, "file_path": filePath,
 	})
 	emit(ctx, st, log, "agent", agent.ID, "task.plan_published", "task", task.ID, task.ProjectID, map[string]any{
-		"file_id": uploaded.ID, "file_name": archiveName, "fm_project": fmProject.ID,
+		"file_path": filePath, "file_name": archiveName,
 	})
-	notifyArchiveResult(ctx, st, log, task, "已归档", "项目策划书已归档到文件管理")
-	log.Info("项目策划书已发布", "task", task.ID, "file", uploaded.ID)
+	notifyArchiveResult(ctx, st, log, task, "已归档", "项目策划书已归档到 Nextcloud")
+	log.Info("项目策划书已发布", "task", task.ID, "path", filePath)
 	return nil
 }
 

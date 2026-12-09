@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"nwbd-dev-workstation/internal/config"
+	"nwbd-dev-workstation/internal/deposit"
 	"nwbd-dev-workstation/internal/filemanage"
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/sandbox"
@@ -439,9 +440,6 @@ func publishArtifactTask(
 		return fmt.Errorf("没有找到可归档的产出")
 	}
 	folder := strings.TrimSpace(task.ArchiveFolder)
-	if folder == "" {
-		folder = "项目产出"
-	}
 
 	if project.ContractInstanceID == "" {
 		_ = st.SetTaskArchive(ctx, task.ID, "平台存储", "平台自建项目，未归档到文件管理")
@@ -452,29 +450,26 @@ func publishArtifactTask(
 		})
 		return nil
 	}
-	if deps.fm == nil || !deps.fm.Enabled() {
-		return markArchiveFailed(ctx, st, log, task, "文件管理未配置访问令牌，无法归档")
+	dep := deposit.Active()
+	if dep == nil {
+		return markArchiveFailed(ctx, st, log, task, "未配置 Nextcloud 服务账号，无法归档")
 	}
-	fmProject, err := deps.fm.ProjectByInstance(ctx, project.ContractInstanceID)
+	filePath, err := dep.Put(ctx, project, folder, art.Name, art.Content)
 	if err != nil {
-		return markArchiveFailed(ctx, st, log, task, "文件管理项目未就绪："+err.Error())
+		return markArchiveFailed(ctx, st, log, task, "上传 Nextcloud 失败："+err.Error())
 	}
-	uploaded, err := deps.fm.Upload(ctx, fmProject.ID, folder, art.Name, task.OwnerName, bytes.NewReader(art.Content))
-	if err != nil {
-		return markArchiveFailed(ctx, st, log, task, "上传文件管理失败："+err.Error())
-	}
-	_ = st.SetArtifactFMFileID(ctx, art.ID, uploaded.ID, folder)
+	_ = st.SetArtifactFilePath(ctx, art.ID, filePath, folder)
 	_ = st.DeleteTaskArtifactBlobs(ctx, task.ID)
 	_ = st.SetTaskArchive(ctx, task.ID, "已归档", "")
 	_ = st.ApplyReviewPass(ctx, task.ID)
-	_ = st.CompleteTask(ctx, task.ID, "已完成", "产出已归档到文件管理", agent.Name)
-	_ = st.AddTaskEvent(ctx, task.ID, "run", "产出已归档到文件管理", agent.ID, agent.Name, "success", task.AttemptCount)
+	_ = st.CompleteTask(ctx, task.ID, "已完成", "产出已归档到 Nextcloud", agent.Name)
+	_ = st.AddTaskEvent(ctx, task.ID, "run", "产出已归档到 Nextcloud", agent.ID, agent.Name, "success", task.AttemptCount)
 	emit(ctx, st, log, "agent", agent.ID, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
-		"name": task.Name, "artifact": true, "file_id": uploaded.ID,
-		"summary": "产出已归档到文件管理", "folder": folder,
+		"name": task.Name, "artifact": true, "file_path": filePath,
+		"summary": "产出已归档到 Nextcloud", "folder": folder,
 	})
-	notifyArchiveResult(ctx, st, log, task, "已归档", "产出已归档到文件管理")
-	log.Info("产出已归档", "task", task.ID, "file", uploaded.ID)
+	notifyArchiveResult(ctx, st, log, task, "已归档", "产出已归档到 Nextcloud")
+	log.Info("产出已归档", "task", task.ID, "path", filePath)
 	return nil
 }
 

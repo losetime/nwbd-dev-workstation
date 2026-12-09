@@ -15,6 +15,7 @@ import (
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/filemanage"
+	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/org"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
@@ -27,6 +28,7 @@ type API struct {
 	auth      *auth.Service
 	org       *org.Service
 	files     *filemanage.PublicClient
+	dav       *nextcloud.Client
 	skills    *skills.Client
 	approval  *dingtalk.ApprovalClient
 	ding      *dingtalk.Client
@@ -41,6 +43,7 @@ func New(
 	authService *auth.Service,
 	orgService *org.Service,
 	files *filemanage.PublicClient,
+	davClient *nextcloud.Client,
 	skillsClient *skills.Client,
 	dingClient *dingtalk.Client,
 	approvalClient *dingtalk.ApprovalClient,
@@ -48,7 +51,7 @@ func New(
 ) *API {
 	return &API{
 		cfg: cfg, store: st, auth: authService, org: orgService,
-		files: files, skills: skillsClient, ding: dingClient,
+		files: files, dav: davClient, skills: skillsClient, ding: dingClient,
 		approval: approvalClient, log: log, startedAt: time.Now(),
 	}
 }

@@ -9,8 +9,10 @@ import {
     decideProjectDecision,
     deleteProject,
     getProject,
+    getProjectFileDir,
     listPersonnelCandidates,
     projectPlanURL,
+    rebuildProjectDir,
     saveMilestonePlan,
     saveProjectPersonnel,
     updateMilestone,
@@ -22,6 +24,7 @@ import {
     type Milestone,
     type PersonnelCandidate,
     type ProjectDetail,
+    type ProjectFileDir,
     type Risk,
     type Task,
 } from "@/@api/projects";
@@ -63,8 +66,12 @@ const deciding = ref("");
 const modalError = ref("");
 const planPreviewOpen = ref(false);
 
+const fileDir = ref<ProjectFileDir | null>(null);
+const rebuildingDir = ref(false);
+
 const project = computed(() => detail.value?.project ?? null);
 const canManage = computed(() => detail.value?.can_manage === true);
+const canRebuildDir = computed(() => auth.can("sysadmin") && !!project.value?.contract_instance_id);
 const isBoss = computed(() => {
     const u = auth.user.value;
     return u?.job_type === "部门经理";
@@ -77,6 +84,7 @@ async function load(): Promise<void> {
     error.value = "";
     try {
         detail.value = await getProject(projectId.value);
+        fileDir.value = await getProjectFileDir(projectId.value).catch(() => null);
         changes.value = await listProjectChanges(projectId.value).catch(() => []);
     } catch (err) {
         error.value = err instanceof Error ? err.message : "加载失败";
@@ -95,6 +103,50 @@ async function load(): Promise<void> {
         const query = { ...route.query };
         delete query.focus;
         void router.replace({ query });
+    }
+}
+
+/** 文件目录状态文案。 */
+function fileDirText(status: string): string {
+    switch (status) {
+        case "ready":
+            return "已就绪";
+        case "creating":
+            return "创建中";
+        case "failed":
+            return "创建失败";
+        default:
+            return "未创建";
+    }
+}
+
+/** 文件目录状态配色。 */
+function fileDirTone(status: string): string {
+    switch (status) {
+        case "ready":
+            return "border-emerald-500/40 bg-emerald-50 text-emerald-700";
+        case "failed":
+            return "border-rose-500/40 bg-rose-50 text-rose-700";
+        case "creating":
+            return "border-amber-500/40 bg-amber-50 text-amber-700";
+        default:
+            return "border-line text-ink-faint";
+    }
+}
+
+/** 按合同审批实例补建/修复 Nextcloud 项目目录。 */
+async function rebuildDir(): Promise<void> {
+    const instance = project.value?.contract_instance_id ?? "";
+    if (!instance || rebuildingDir.value) return;
+    rebuildingDir.value = true;
+    try {
+        const result = await rebuildProjectDir(instance);
+        fileDir.value = result.file_dir;
+        toast.success("项目目录已补建");
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "补建目录失败");
+    } finally {
+        rebuildingDir.value = false;
     }
 }
 
@@ -1049,6 +1101,37 @@ onMounted(load);
                                 <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openPlanPreview">预览</button>
                             </template>
                             <span v-else class="min-w-0 flex-1 truncate text-ink-faint">未上传</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 px-5 py-3">
+                            <span class="w-24 shrink-0 text-ink-faint">文件目录</span>
+                            <template v-if="fileDir && fileDir.status !== 'none' && fileDir.dir_name">
+                                <a
+                                    v-if="fileDir.link"
+                                    :href="fileDir.link"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="min-w-0 flex-1 truncate text-ink hover:text-accent"
+                                >
+                                    {{ fileDir.dir_name }}
+                                </a>
+                                <span v-else class="min-w-0 flex-1 truncate text-ink">{{ fileDir.dir_name }}</span>
+                                <span
+                                    class="shrink-0 rounded border px-1.5 py-0.5 text-[10.5px]"
+                                    :class="fileDirTone(fileDir.status)"
+                                >
+                                    {{ fileDirText(fileDir.status) }}
+                                </span>
+                            </template>
+                            <span v-else class="min-w-0 flex-1 truncate text-ink-faint">未创建</span>
+                            <button
+                                v-if="canRebuildDir"
+                                class="btn-ghost !py-0.5 text-[11px]"
+                                type="button"
+                                :disabled="rebuildingDir"
+                                @click="rebuildDir"
+                            >
+                                {{ rebuildingDir ? "补建中…" : "补建目录" }}
+                            </button>
                         </div>
                     </div>
                     <p class="px-5 py-2 text-[10.5px] leading-relaxed text-ink-faint">

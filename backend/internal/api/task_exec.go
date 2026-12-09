@@ -335,7 +335,7 @@ func (a *API) downloadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "产出不存在", nil)
 		return
 	}
-	if art.FMFileID == "" {
+	if art.FMFileID == "" && art.FilePath == "" {
 		content, err := a.store.GetArtifactContent(r.Context(), art.ID)
 		if err != nil {
 			a.fail(w, "读取产出失败", err)
@@ -361,7 +361,21 @@ func (a *API) downloadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, contentType, size, err := a.files.Download(r.Context(), art.FMFileID)
+	var (
+		body        io.ReadCloser
+		contentType string
+		size        int64
+	)
+	switch {
+	case art.FilePath != "" && a.dav != nil && a.dav.Enabled():
+		body, contentType, size, err = a.dav.Get(r.Context(), strings.Split(art.FilePath, "/")...)
+	case art.FMFileID != "":
+		body, contentType, size, err = a.files.Download(r.Context(), art.FMFileID)
+	default:
+		writeError(w, http.StatusServiceUnavailable, "NEXTCLOUD_DISABLED",
+			"未配置 Nextcloud 服务账号，无法下载归档文件", nil)
+		return
+	}
 	if err != nil {
 		a.failArchive(w, "下载文件失败", err)
 		return
@@ -565,7 +579,9 @@ func artifactsView(items []store.TaskArtifact) []map[string]any {
 	for i := range items {
 		a := &items[i]
 		storage := "platform"
-		if a.FMFileID != "" {
+		if a.FilePath != "" {
+			storage = "nextcloud"
+		} else if a.FMFileID != "" {
 			storage = "filemanage"
 		}
 		out = append(out, map[string]any{

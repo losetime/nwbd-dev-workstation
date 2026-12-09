@@ -273,11 +273,19 @@ func (a *API) downloadProjectPlan(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if file.FMFileID == "" || !a.files.Enabled() {
+	var (
+		body io.ReadCloser
+		size int64
+	)
+	switch {
+	case file.FilePath != "" && a.dav != nil && a.dav.Enabled():
+		body, _, size, err = a.dav.Get(r.Context(), strings.Split(file.FilePath, "/")...)
+	case file.FMFileID != "" && a.files.Enabled():
+		body, _, size, err = a.files.Download(r.Context(), file.FMFileID)
+	default:
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "策划书文件不存在", nil)
 		return
 	}
-	body, _, size, err := a.files.Download(r.Context(), file.FMFileID)
 	if err != nil {
 		a.failArchive(w, "下载策划书失败", err)
 		return

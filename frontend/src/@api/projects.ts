@@ -450,3 +450,27 @@ export function saveExecutionConfig(
         body: JSON.stringify({ items }),
     });
 }
+/** 项目在 Nextcloud 上的文件目录状态。 */
+export interface ProjectFileDir {
+    dir_name: string;
+    /** creating / ready / failed / none */
+    status: string;
+    last_error: string;
+    link: string;
+    updated_at?: string;
+}
+
+/** 读取项目文件目录状态。 */
+export function getProjectFileDir(id: string): Promise<ProjectFileDir> {
+    return request<ProjectFileDir>(`/api/projects/${id}/file-dir`);
+}
+
+/** 按合同审批实例补建/修复项目目录（需 sysadmin）。 */
+export function rebuildProjectDir(
+    instanceId: string,
+): Promise<{ project_id: string; file_dir: ProjectFileDir }> {
+    return request<{ project_id: string; file_dir: ProjectFileDir }>(
+        `/api/admin/contracts/${encodeURIComponent(instanceId)}/rebuild-dir`,
+        { method: "POST" },
+    );
+}

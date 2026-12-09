@@ -36,6 +36,7 @@ func (s *Store) MarkArtifactsPendingConfirm(ctx context.Context, taskID string, 
 		SET confirm_status = '待确认', confirm_error = '', updated_at = now()
 		WHERE task_id = $1 AND attempt = $2
 		  AND COALESCE(fm_file_id, '') = ''
+		  AND COALESCE(file_path, '') = ''
 		  AND confirm_status IN ('', '待确认')`, taskID, attempt)
 	return err
 }
@@ -47,6 +48,7 @@ func (s *Store) ConfirmArtifact(ctx context.Context, artifactID, archiveName, us
 		SET confirm_status = '待上传', archive_name = $2, confirmed_by = NULLIF($3, ''),
 			confirmed_at = now(), confirm_error = ''
 		WHERE id = $1 AND COALESCE(fm_file_id, '') = ''
+		  AND COALESCE(file_path, '') = ''
 		  AND confirm_status IN ('待确认', '失败')`, artifactID, archiveName, userID)
 	if err != nil {
 		return false, err
@@ -115,6 +117,26 @@ func (s *Store) CompleteArtifactUpload(ctx context.Context, artifactID, fmFileID
 		SET confirm_status = '已确认', fm_file_id = $2, folder = $3,
 			confirm_error = '', confirmed_at = COALESCE(confirmed_at, now()), updated_at = now()
 		WHERE id = $1`, artifactID, fmFileID, folder); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM task_artifact_blob WHERE artifact_id = $1`, artifactID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// CompleteArtifactUploadPath 归档到 Nextcloud 成功：写相对路径、目录，删除本地 blob。
+func (s *Store) CompleteArtifactUploadPath(ctx context.Context, artifactID, filePath, folder string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+		UPDATE task_artifact
+		SET confirm_status = '已确认', file_path = $2, folder = $3,
+			confirm_error = '', confirmed_at = COALESCE(confirmed_at, now()), updated_at = now()
+		WHERE id = $1`, artifactID, filePath, folder); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM task_artifact_blob WHERE artifact_id = $1`, artifactID); err != nil {
@@ -221,6 +243,7 @@ func (s *Store) ListArtifactConfirmTasks(ctx context.Context, ownerID string, li
 		WHERE a.confirm_status = '待确认'
 		  AND a.attempt = t.attempt_count
 		  AND COALESCE(a.fm_file_id, '') = ''
+		  AND COALESCE(a.file_path, '') = ''
 		  AND t.review_status = '通过'
 		  AND COALESCE(t.status, '') <> '已取消'
 		  AND ($1 = '' OR t.owner_id = $1)

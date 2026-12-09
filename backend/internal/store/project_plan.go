@@ -18,6 +18,7 @@ type ProjectPlan struct {
 	Parsed       []byte
 	ParseError   string
 	FMFileID     string
+	FilePath     string
 	UploadedBy   string
 	UploaderName string
 	UploadedAt   time.Time
@@ -40,7 +41,7 @@ type ProjectPlanInput struct {
 
 const projectPlanColumns = `p.project_id, COALESCE(p.task_id, ''), p.file_name,
 	COALESCE(p.content_type, ''), p.size_bytes, p.parsed, COALESCE(p.parse_error, ''),
-	COALESCE(p.fm_file_id, ''), COALESCE(p.uploaded_by, ''), COALESCE(u.name, ''),
+	COALESCE(p.fm_file_id, ''), COALESCE(p.file_path, ''), COALESCE(p.uploaded_by, ''), COALESCE(u.name, ''),
 	p.uploaded_at, p.applied_at`
 
 // SaveProjectPlan 保存/覆盖项目的策划书（一个项目一份，重传覆盖）。
@@ -78,7 +79,7 @@ func (s *Store) GetProjectPlan(ctx context.Context, projectID string) (*ProjectP
 		WHERE p.project_id = $1`, projectID)
 	var p ProjectPlan
 	err := row.Scan(&p.ProjectID, &p.TaskID, &p.FileName, &p.ContentType, &p.SizeBytes,
-		&p.Parsed, &p.ParseError, &p.FMFileID, &p.UploadedBy, &p.UploaderName,
+		&p.Parsed, &p.ParseError, &p.FMFileID, &p.FilePath, &p.UploadedBy, &p.UploaderName,
 		&p.UploadedAt, &p.AppliedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -96,15 +97,17 @@ type ProjectPlanFile struct {
 	SizeBytes   int64
 	Content     []byte
 	FMFileID    string
+	FilePath    string
 }
 
 // GetProjectPlanFile 取策划书原文（下载用）。
 func (s *Store) GetProjectPlanFile(ctx context.Context, projectID string) (*ProjectPlanFile, error) {
 	var f ProjectPlanFile
 	err := s.pool.QueryRow(ctx, `
-		SELECT file_name, COALESCE(content_type, ''), size_bytes, content, COALESCE(fm_file_id, '')
+		SELECT file_name, COALESCE(content_type, ''), size_bytes, content,
+		       COALESCE(fm_file_id, ''), COALESCE(file_path, '')
 		FROM project_plan WHERE project_id = $1`, projectID).
-		Scan(&f.FileName, &f.ContentType, &f.SizeBytes, &f.Content, &f.FMFileID)
+		Scan(&f.FileName, &f.ContentType, &f.SizeBytes, &f.Content, &f.FMFileID, &f.FilePath)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

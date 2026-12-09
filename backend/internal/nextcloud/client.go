@@ -217,6 +217,24 @@ func (c *Client) Put(ctx context.Context, body io.Reader, size int64, segs ...st
 	}
 }
 
+// Get 读取文件内容；调用方负责关闭 body。
+func (c *Client) Get(ctx context.Context, segs ...string) (io.ReadCloser, string, int64, error) {
+	req, err := c.newRequest(ctx, http.MethodGet, c.filesURL(segs...), nil)
+	if err != nil {
+		return nil, "", 0, err
+	}
+
+	resp, err := c.do(req)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		return nil, "", 0, c.errorFrom("GET", resp)
+	}
+	return resp.Body, resp.Header.Get("Content-Type"), resp.ContentLength, nil
+}
+
 // Link 返回可在浏览器打开的目录地址。
 func (c *Client) Link(segs ...string) string {
 	parts := make([]string, 0, len(segs)+1)

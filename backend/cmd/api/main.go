@@ -81,7 +81,7 @@ func main() {
 	// 通讯录全量同步：保证没登录过的人也能被分配任务。
 	orgService.StartSync(ctx, time.Duration(cfg.DirectorySyncMinutes)*time.Minute)
 
-	handler := api.New(cfg, st, authService, orgService, files, skillsClient, client, approvalClient, log).Router()
+	handler := api.New(cfg, st, authService, orgService, files, dav, skillsClient, client, approvalClient, log).Router()
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           handler,

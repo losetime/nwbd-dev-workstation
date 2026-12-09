@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,15 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"nwbd-dev-workstation/internal/filemanage"
+	"nwbd-dev-workstation/internal/deposit"
 	"nwbd-dev-workstation/internal/plandoc"
 	"nwbd-dev-workstation/internal/store"
 )
 
-// uploadConfirmedArtifact 把负责人确认过的产出异步上传到文件管理。
+// uploadConfirmedArtifact 把负责人确认过的产出异步上传到 Nextcloud。
 func uploadConfirmedArtifact(
-	ctx context.Context, st *store.Store, log *slog.Logger,
-	fm *filemanage.PublicClient, up *store.ArtifactUpload,
+	ctx context.Context, st *store.Store, log *slog.Logger, up *store.ArtifactUpload,
 ) {
 	fail := func(message string) {
 		_ = st.FailArtifactUpload(ctx, up.ArtifactID, message)
@@ -30,42 +28,36 @@ func uploadConfirmedArtifact(
 		fail("读取本地产出失败")
 		return
 	}
-	if fm == nil || !fm.Enabled() {
-		fail("文件管理未配置访问令牌")
+
+	project, err := st.GetProject(ctx, up.ProjectID)
+	if err != nil || project == nil {
+		fail("项目不存在")
+		return
+	}
+	// 平台自建项目没有合同目录，产出留在平台。
+	if strings.TrimSpace(project.ContractInstanceID) == "" {
+		_ = st.MarkArtifactPlatformConfirmed(ctx, up.ArtifactID)
+		_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已确认（平台存储）", "", "system", "success", up.Attempt)
+		emit(ctx, st, log, "system", "", "task.artifact_confirmed", "task", up.TaskID, up.ProjectID, map[string]any{
+			"artifact_id": up.ArtifactID, "storage": "platform",
+		})
 		return
 	}
 
-	instance := strings.TrimSpace(up.ContractInstanceID)
-	if instance == "" {
-		if up.ArchiveTarget == "public" {
-			instance = "space:public"
-		} else {
-			// 平台自建项目没有合同，也没有文件管理项目，产出留在平台。
-			_ = st.MarkArtifactPlatformConfirmed(ctx, up.ArtifactID)
-			_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已确认（平台存储）", "", "system", "success", up.Attempt)
-			emit(ctx, st, log, "system", "", "task.artifact_confirmed", "task", up.TaskID, up.ProjectID, map[string]any{
-				"artifact_id": up.ArtifactID, "storage": "platform",
-			})
-			return
-		}
-	}
-
-	fmProject, err := fm.ProjectByInstance(ctx, instance)
-	if err != nil {
-		fail("查询文件管理项目失败：" + err.Error())
+	dep := deposit.Active()
+	if dep == nil {
+		fail("未配置 Nextcloud 服务账号")
 		return
 	}
+
 	folder := strings.TrimSpace(up.ArchiveFolder)
-	if folder == "" {
-		folder = "项目产出"
-	}
 	archiveName := strings.TrimSpace(up.ArchiveName)
 	if archiveName == "" {
 		archiveName = store.ArtifactUploadName(up.Name, time.Now())
 	}
-	uploaded, err := fm.Upload(ctx, fmProject.ID, folder, archiveName, up.OwnerName, bytes.NewReader(content))
+	filePath, err := dep.Put(ctx, project, folder, archiveName, content)
 	if err != nil {
-		fail("上传文件管理失败：" + err.Error())
+		fail("上传 Nextcloud 失败：" + err.Error())
 		return
 	}
 
@@ -73,7 +65,7 @@ func uploadConfirmedArtifact(
 		if doc, perr := plandoc.ParseBytes(content); perr == nil {
 			parsed, _ := json.Marshal(doc)
 			if err := st.SavePublishedPlan(ctx, up.ProjectID, up.TaskID, archiveName,
-				up.ContentType, int64(len(content)), parsed, uploaded.ID, up.OwnerID); err != nil {
+				up.ContentType, int64(len(content)), parsed, filePath, "", up.OwnerID); err != nil {
 				log.Warn("保存项目策划书台账失败", "task", up.TaskID, "error", err)
 			}
 			if err := applyPlan(ctx, st, up.ProjectID, doc); err != nil {
@@ -82,15 +74,15 @@ func uploadConfirmedArtifact(
 		}
 	}
 
-	if err := st.CompleteArtifactUpload(ctx, up.ArtifactID, uploaded.ID, folder); err != nil {
+	if err := st.CompleteArtifactUploadPath(ctx, up.ArtifactID, filePath, folder); err != nil {
 		log.Warn("回写产出归档状态失败", "artifact", up.ArtifactID, "error", err)
 	}
 	_ = st.AddTaskEvent(ctx, up.TaskID, "artifact",
-		fmt.Sprintf("产出已归档：%s → %s", archiveName, folder), "", "system", "success", up.Attempt)
+		fmt.Sprintf("产出已归档：%s → %s", archiveName, filePath), "", "system", "success", up.Attempt)
 	_ = st.CreateArtifactUploadedTodo(ctx, up.OwnerID, up.ProjectID, up.TaskID,
 		fmt.Sprintf("产出已上传：%s（%s）", archiveName, folder))
 	emit(ctx, st, log, "system", "", "task.artifact_archived", "task", up.TaskID, up.ProjectID, map[string]any{
-		"artifact_id": up.ArtifactID, "file_id": uploaded.ID, "name": archiveName, "folder": folder,
+		"artifact_id": up.ArtifactID, "file_path": filePath, "name": archiveName, "folder": folder,
 	})
-	log.Info("产出已归档", "artifact", up.ArtifactID, "task", up.TaskID, "file", uploaded.ID)
+	log.Info("产出已归档", "artifact", up.ArtifactID, "task", up.TaskID, "path", filePath)
 }
