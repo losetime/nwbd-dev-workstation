@@ -16,10 +16,12 @@ import (
 	"nwbd-dev-workstation/internal/api"
 	"nwbd-dev-workstation/internal/auth"
 	"nwbd-dev-workstation/internal/config"
+	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/db"
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/filemanage"
 	"nwbd-dev-workstation/internal/logging"
+	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/org"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
@@ -54,6 +56,17 @@ func main() {
 	approvalClient := dingtalk.NewApprovalClient(cfg)
 	authService := auth.NewService(cfg, st, client, log)
 	skillsClient := skills.NewClient(cfg.SkillsBase, cfg.SkillsToken, cfg.SkillsTimeout)
+
+	// 手工补建/同步项目目录时也要能落到 Nextcloud。
+	dav := nextcloud.New(nextcloud.Config{
+		BaseURL: cfg.NextcloudBase, User: cfg.NextcloudUser, Password: cfg.NextcloudPassword,
+		Root: cfg.NextcloudRoot, Timeout: cfg.NextcloudTimeout,
+	})
+	if dav.Enabled() {
+		contractsync.ConfigureFiles(&contractsync.FileSync{
+			Store: st, DAV: dav, Approval: approvalClient, Cfg: cfg, Log: log,
+		})
+	}
 
 	// 任务产出统一归档到文件管理（nwbd-file-manage），本项目不再使用 MinIO。
 	files := filemanage.NewPublicClient(cfg.FileManagePublicBase, cfg.FileManagePublicToken, cfg.FileManageTimeout)

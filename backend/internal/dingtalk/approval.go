@@ -231,20 +231,39 @@ func (c *ApprovalClient) TerminateProcess(ctx context.Context, instanceID, remar
 	return c.do(ctx, http.MethodPost, "/v1.0/workflow/processInstances/terminate", body, nil)
 }
 
+// AddComment 在审批实例下添加评论。
+//
+// 需要审批应用具备 Workflow.Instance.Write（工作流实例写权限）；
+// 评论人必须是该企业内对这张审批单可见的用户。
+func (c *ApprovalClient) AddComment(ctx context.Context, instanceID, userID, text string) error {
+	if strings.TrimSpace(instanceID) == "" {
+		return fmt.Errorf("缺少审批实例 ID")
+	}
+	if strings.TrimSpace(userID) == "" {
+		return fmt.Errorf("缺少评论人 userId")
+	}
+	body := map[string]string{
+		"processInstanceId": instanceID,
+		"text":              text,
+		"commentUserId":     userID,
+	}
+	return c.do(ctx, http.MethodPost, "/v1.0/workflow/processInstances/comments", body, nil)
+}
+
 // ProcessInstance 是审批实例的关键信息。
 type ProcessInstance struct {
-	ID           string
-	Title        string
-	Status       string // RUNNING / COMPLETED / TERMINATED
-	Result       string // agree / refuse
-	BusinessID   string
-	OriginatorID string
-	CreateTime   time.Time
-	FinishTime   *time.Time
-	FormValues   []FormValue
-	Tasks        []InstanceTask
-	Operations   []InstanceOperation
-	CurrentNode  string
+	ID              string
+	Title           string
+	Status          string // RUNNING / COMPLETED / TERMINATED
+	Result          string // agree / refuse
+	BusinessID      string
+	OriginatorID    string
+	CreateTime      time.Time
+	FinishTime      *time.Time
+	FormValues      []FormValue
+	Tasks           []InstanceTask
+	Operations      []InstanceOperation
+	CurrentNode     string
 	CurrentNodeName string
 }
 
@@ -289,14 +308,14 @@ func (c *ApprovalClient) GetInstance(ctx context.Context, instanceID string) (*P
 			ExtValue string `json:"extValue"`
 		} `json:"formComponentValues"`
 		Tasks []struct {
-			TaskID     any    `json:"taskId"`
-			UserID     string `json:"userId"`
-			Status     string `json:"status"`
-			Result     string `json:"result"`
-			ActivityID string `json:"activityId"`
+			TaskID        any    `json:"taskId"`
+			UserID        string `json:"userId"`
+			Status        string `json:"status"`
+			Result        string `json:"result"`
+			ActivityID    string `json:"activityId"`
 			TaskGroupName string `json:"taskGroupName"`
-			CreateTime string `json:"createTime"`
-			FinishTime string `json:"finishTime"`
+			CreateTime    string `json:"createTime"`
+			FinishTime    string `json:"finishTime"`
 		} `json:"tasks"`
 		OperationRecords []struct {
 			UserID   string `json:"userId"`
@@ -373,24 +392,34 @@ func (p *ProcessInstance) FormValueByName(name string) string {
 	return ""
 }
 
-// ListInstanceIDs 按模板与时间窗查实例 ID（单次 ≤120 天）。
+// ListInstanceIDs 按模板与时间窗查实例 ID（单次 ≤120 天），自动翻页。
 func (c *ApprovalClient) ListInstanceIDs(ctx context.Context, processCode string, start, end time.Time) ([]string, error) {
-	body := map[string]any{
-		"processCode": processCode,
-		"startTime":   start.UnixMilli(),
-		"endTime":     end.UnixMilli(),
-		"nextToken":   0,
-		"maxResults":  20,
+	var all []string
+	next := 0
+	for page := 0; page < 50; page++ {
+		body := map[string]any{
+			"processCode": processCode,
+			"startTime":   start.UnixMilli(),
+			"endTime":     end.UnixMilli(),
+			"nextToken":   next,
+			"maxResults":  20,
+		}
+		var out struct {
+			Result struct {
+				List      []string `json:"list"`
+				NextToken int      `json:"nextToken"`
+			} `json:"result"`
+		}
+		if err := c.do(ctx, http.MethodPost, "/v1.0/workflow/processes/instanceIds/query", body, &out); err != nil {
+			return nil, err
+		}
+		all = append(all, out.Result.List...)
+		if out.Result.NextToken == 0 || len(out.Result.List) == 0 {
+			break
+		}
+		next = out.Result.NextToken
 	}
-	var out struct {
-		Result struct {
-			List []string `json:"list"`
-		} `json:"result"`
-	}
-	if err := c.do(ctx, http.MethodPost, "/v1.0/workflow/processes/instanceIds/query", body, &out); err != nil {
-		return nil, err
-	}
-	return out.Result.List, nil
+	return all, nil
 }
 
 // ContractApproval 是一张 03 销售合同签订单的摘要。

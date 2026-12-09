@@ -22,6 +22,7 @@ import (
 	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/model"
+	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/planapproval"
 	"nwbd-dev-workstation/internal/plandoc"
 	"nwbd-dev-workstation/internal/procurement"
@@ -58,6 +59,17 @@ func main() {
 	approval := dingtalk.NewApprovalClient(cfg)
 	if approval != nil {
 		log.Info("审批客户端已就绪", "process_code", cfg.ApprovalProcessCode)
+	}
+
+	// 轮询模式（未开 Stream）下由 worker 负责补建项目目录。
+	dav := nextcloud.New(nextcloud.Config{
+		BaseURL: cfg.NextcloudBase, User: cfg.NextcloudUser, Password: cfg.NextcloudPassword,
+		Root: cfg.NextcloudRoot, Timeout: cfg.NextcloudTimeout,
+	})
+	if dav.Enabled() {
+		contractsync.ConfigureFiles(&contractsync.FileSync{
+			Store: st, DAV: dav, Approval: approval, Cfg: cfg, Log: log,
+		})
 	}
 
 	interval := time.Duration(cfg.AgentIntervalSeconds) * time.Second

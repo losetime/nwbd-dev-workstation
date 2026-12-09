@@ -18,6 +18,7 @@ RUN go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
     && go build -trimpath -ldflags="-s -w" -o /out/consumer ./cmd/consumer \
     && go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker \
     && go build -trimpath -ldflags="-s -w" -o /out/runner ./cmd/runner \
+    && go build -trimpath -ldflags="-s -w" -o /out/rebuild ./cmd/rebuild \
     && go build -trimpath -ldflags="-s -w" -o /out/mock-approval ./cmd/mock-approval
 
 # ---------- 运行阶段 ----------
@@ -34,6 +35,7 @@ COPY --from=build /out/api /usr/local/bin/api
 COPY --from=build /out/consumer /usr/local/bin/consumer
 COPY --from=build /out/worker /usr/local/bin/worker
 COPY --from=build /out/runner /usr/local/bin/runner
+COPY --from=build /out/rebuild /usr/local/bin/rebuild
 COPY --from=build /out/mock-approval /usr/local/bin/mock-approval
 COPY entrypoint.sh /app/
 

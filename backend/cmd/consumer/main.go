@@ -22,6 +22,7 @@ import (
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/dingtalk"
+	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -52,6 +53,22 @@ func main() {
 	if approval == nil {
 		log.Error("审批客户端不可用")
 		os.Exit(1)
+	}
+
+	dav := nextcloud.New(nextcloud.Config{
+		BaseURL:  cfg.NextcloudBase,
+		User:     cfg.NextcloudUser,
+		Password: cfg.NextcloudPassword,
+		Root:     cfg.NextcloudRoot,
+		Timeout:  cfg.NextcloudTimeout,
+	})
+	if dav.Enabled() {
+		contractsync.ConfigureFiles(&contractsync.FileSync{
+			Store: st, DAV: dav, Approval: approval, Cfg: cfg, Log: log,
+		})
+		log.Info("项目目录同步已启用", "nextcloud", cfg.NextcloudBase, "root", cfg.NextcloudRoot)
+	} else {
+		log.Warn("未配置 Nextcloud 服务账号，项目目录不会自动创建")
 	}
 
 	streamClient := dingstream.NewStreamClient(
@@ -125,6 +142,14 @@ func handlerFor(
 		case cfg.ApprovalProcessCode:
 			return handleTaskApproval(ctx, st, approval, log, data, instanceID)
 		case cfg.ContractProcessCode:
+			// 与旧 file-manage 一致：审批一发起就建项目目录，不等审批完成。
+			if changeType, _ := data["type"].(string); changeType == "start" {
+				if err := contractsync.Start(ctx, st, approval, log, instanceID); err != nil {
+					log.Error("合同审批发起建目录失败", "instance", instanceID, "error", err)
+					return dingevent.NewLaterResponse()
+				}
+				return dingevent.NewSuccessResponse()
+			}
 			return handleContractApproval(ctx, st, approval, log, data, instanceID)
 		case cfg.ChangeProcessCode:
 			return handleChangeApproval(ctx, st, approval, log, instanceID)

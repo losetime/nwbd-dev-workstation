@@ -72,6 +72,18 @@ type Config struct {
 	// MaxUploadMB 单文件上限，与服务端文件管理保持一致
 	MaxUploadMB int
 
+	// Nextcloud：项目文件的唯一存储（原 nwbd-file-manage 已合并进来）
+	NextcloudBase     string
+	NextcloudUser     string
+	NextcloudPassword string
+	NextcloudRoot     string
+	NextcloudTimeout  time.Duration
+
+	// 目录建好后回写审批评论
+	FileCommentEnabled bool
+	// FileCommentUser 是评论人 userId；留空用审批发起人
+	FileCommentUser string
+
 	// 线上技能库（nwbd-skills）
 	SkillsBase    string
 	SkillsToken   string
@@ -163,6 +175,14 @@ func Load() (Config, error) {
 		FileManagePublicToken: env("NWBD_WS_FILE_MANAGE_PUBLIC_TOKEN", ""),
 		MaxUploadMB:           envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
 
+		NextcloudBase:      strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
+		NextcloudUser:      env("NWBD_WS_NEXTCLOUD_USER", ""),
+		NextcloudPassword:  env("NWBD_WS_NEXTCLOUD_PASSWORD", ""),
+		NextcloudRoot:      env("NWBD_WS_NEXTCLOUD_ROOT", "项目"),
+		NextcloudTimeout:   time.Duration(envInt("NWBD_WS_NEXTCLOUD_TIMEOUT_SECONDS", 30)) * time.Second,
+		FileCommentEnabled: envBool("NWBD_WS_FILE_COMMENT_ENABLED", true),
+		FileCommentUser:    env("NWBD_WS_FILE_COMMENT_USER", ""),
+
 		SkillsBase:    strings.TrimRight(env("NWBD_WS_SKILLS_BASE", "http://8.160.178.247:18138"), "/"),
 		SkillsToken:   env("NWBD_WS_SKILLS_TOKEN", ""),
 		SkillsTimeout: time.Duration(envInt("NWBD_WS_SKILLS_TIMEOUT_SECONDS", 25)) * time.Second,
@@ -215,6 +235,11 @@ func (c Config) HasDingTalkCredentials() bool {
 // HasApprovalCredentials 判断审批专用应用是否可用。
 func (c Config) HasApprovalCredentials() bool {
 	return c.ApprovalClientID != "" && c.ApprovalClientSecret != ""
+}
+
+// HasNextcloudCredentials 判断 Nextcloud 服务账号是否配置完整。
+func (c Config) HasNextcloudCredentials() bool {
+	return c.NextcloudBase != "" && c.NextcloudUser != "" && c.NextcloudPassword != ""
 }
 
 // ModelKey 返回模型 API Key：优先环境变量，其次密钥文件。
