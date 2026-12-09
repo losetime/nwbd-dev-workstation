@@ -127,7 +127,7 @@ aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-
     <div class="mrow"><label>合同金额</label><input id="s-amount" placeholder="996000"></div>
     <div class="mrow"><label>项目经理 ID</label><input id="s-pmid" placeholder="17361269875072498"></div>
     <div class="mrow"><label>项目经理</label><input id="s-pmname" placeholder="朱凯亮"></div>
-    <div class="mrow"><label>初稿地址</label><input id="s-draft" placeholder="https://files.nwbd.net/projects/..."></div>
+    <div class="mrow"><label>初稿地址</label><input id="s-draft" placeholder="留空用 http://127.0.0.1:8788/mock/draft.pdf"></div>
     <div class="mfoot">
       <button class="btn" id="seedCancel">取消</button>
       <button class="btn primary" id="seedSubmit">种子</button>
@@ -270,7 +270,7 @@ async function submitSeed(){
     draft_url:$("s-draft").value.trim()
   };
   var r=await api("/mock/seed-contract",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  if(r){closeSeed();toast("合同已种子："+r.instance_id);state.selected=r.instance_id;await load(true)}
+  if(r){closeSeed();toast(r.project_synced?"合同已种子并创建项目":"已种子，但项目同步失败："+(r.sync_error||""));state.selected=r.instance_id;await load(true)}
 }
 $("tabs").onclick=function(e){var b=e.target.closest("[data-filter]");if(!b)return;state.filter=b.getAttribute("data-filter");render()};
 $("list").onclick=function(e){var el=e.target.closest(".item");if(!el)return;state.selected=el.getAttribute("data-id");render()};
@@ -288,9 +288,9 @@ $("seedBtn").onclick=openSeed;
 $("seedCancel").onclick=closeSeed;
 $("seedSubmit").onclick=submitSeed;
 $("clearBtn").onclick=async function(){
-  if(!confirm("确定清空全部实例？"))return;
-  var r=await api("/mock/reset",{method:"POST"});
-  if(r){toast("已清空");state.selected="";await load(true)}
+  if(!confirm("确定清空审批实例，并删除平台项目与 Nextcloud 目录？"))return;
+  var r=await api("/mock/clear-all",{method:"POST"});
+  if(r){toast(r.ok?"已清空实例和项目":"项目清理失败："+(r.message||""));state.selected="";await load(true)}
 };
 startTimer();
 load(true);

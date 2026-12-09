@@ -62,6 +62,8 @@ services:
       NWBD_WS_ROLE_SYNC_MINUTES: ${ROLE_SYNC_MINUTES:-10}
       NWBD_WS_DIRECTORY_SYNC_MINUTES: ${DIRECTORY_SYNC_MINUTES:-30}
       NWBD_WS_MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+      # 本地开发接口令牌（仅 environment=local 生效）
+      NWBD_WS_DEV_TOKEN: ${DEV_TOKEN:-local-dev}
       # Nextcloud 项目目录与文件归档
       NWBD_WS_NEXTCLOUD_BASE: ${NEXTCLOUD_BASE:-https://files.workbench.nwbd.net}
       NWBD_WS_NEXTCLOUD_USER: ${NEXTCLOUD_USER:-}
@@ -271,9 +273,15 @@ services:
     environment:
       MOCK_ADDR: ":8788"
       MOCK_CONTRACT_INSTANCE: ${MOCK_CONTRACT_INSTANCE:-okeiHcI-RTukhrsTmLcIpw05041796116798}
-      MOCK_CONTRACT_DRAFT_URL: ${MOCK_CONTRACT_DRAFT_URL:-https://files.nwbd.net/projects/01M8REEQVX5NTY6EZT9N1VX2FE}
+      MOCK_CONTRACT_DRAFT_URL: ${MOCK_CONTRACT_DRAFT_URL:-http://127.0.0.1:8788/mock/draft.pdf}
+      # 种子/清空后回调平台本地开发接口（api 容器名可达）
+      DEV_SYNC_URL: ${DEV_SYNC_URL:-http://api:8000/internal/dev/rebuild}
+      DEV_CLEAR_URL: ${DEV_CLEAR_URL:-http://api:8000/internal/dev/clear-projects}
+      DEV_SYNC_TOKEN: ${DEV_TOKEN:-local-dev}
     ports:
       - "0.0.0.0:8788:8788"
+    depends_on:
+      - api
     networks:
       - nwbd-dev-workstation-net
     logging:

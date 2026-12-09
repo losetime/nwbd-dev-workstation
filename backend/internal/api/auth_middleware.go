@@ -55,6 +55,11 @@ func (a *API) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// 本地开发接口用自己的 X-Dev-Token 校验（devGuard），不走登录态。
+		if strings.HasPrefix(r.URL.Path, "/internal/dev/") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "请先登录（缺少或已失效的令牌）", nil)
 	})
 }

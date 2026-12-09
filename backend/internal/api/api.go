@@ -59,6 +59,9 @@ func (a *API) Router() http.Handler {
 
 	mux.HandleFunc("GET /api/health", a.health)
 	mux.HandleFunc("GET /api/ready", a.ready)
+	// 本地开发接口：仅 environment=local 且令牌匹配时可用
+	mux.HandleFunc("POST /internal/dev/rebuild", a.devGuard(a.devRebuild))
+	mux.HandleFunc("POST /internal/dev/clear-projects", a.devGuard(a.devClearProjects))
 	mux.HandleFunc("GET /api/meta", a.meta)
 
 	mux.HandleFunc("GET /api/auth/config", a.authConfig)

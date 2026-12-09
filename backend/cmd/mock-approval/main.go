@@ -4,8 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -15,6 +17,31 @@ import (
 	"sync"
 	"time"
 )
+
+// draftPDF 是一份最小可用的合同初稿，供本地测试下载。
+const draftPDF = `%PDF-1.1
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 55 >>
+stream
+BT /F1 18 Tf 20 100 Td (Contract Draft) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+trailer
+<< /Size 6 /Root 1 0 R >>
+%%EOF
+`
 
 type formValue struct {
 	ID            string `json:"id,omitempty"`
@@ -350,10 +377,9 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 	amount := pick(req.Amount, "MOCK_CONTRACT_AMOUNT", "996000")
 	pmID := pick(req.PMID, "MOCK_PM_ID", "17361269875072498")
 	pmName := pick(req.PMName, "MOCK_PM_NAME", "朱凯亮")
-	draft := pick(req.DraftURL, "MOCK_CONTRACT_DRAFT_URL", "https://files.nwbd.net/projects/01M8REEQVX5NTY6EZT9N1VX2FE")
+	draft := pick(req.DraftURL, "MOCK_CONTRACT_DRAFT_URL", "http://127.0.0.1:8788/mock/draft.pdf")
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	instID := s.contract
 	if strings.TrimSpace(req.InstanceID) != "" {
 		instID = strings.TrimSpace(req.InstanceID)
@@ -379,7 +405,49 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 	s.instances[inst.ID] = inst
-	writeJSON(w, map[string]any{"ok": true, "instance_id": inst.ID})
+	s.mu.Unlock()
+
+	synced, syncErr := syncProject(inst.ID)
+	writeJSON(w, map[string]any{
+		"ok": true, "instance_id": inst.ID,
+		"project_synced": synced, "sync_error": syncErr,
+	})
+}
+
+// syncProject 通知平台把这条实例补建成项目（本地开发链路）。
+func syncProject(instanceID string) (bool, string) {
+	return postDev("DEV_SYNC_URL", map[string]string{"instance_id": instanceID})
+}
+
+// clearProjects 通知平台清空项目数据与 Nextcloud 目录。
+func clearProjects() (bool, string) {
+	return postDev("DEV_CLEAR_URL", map[string]string{})
+}
+
+func postDev(envKey string, payload any) (bool, string) {
+	target := strings.TrimSpace(env(envKey, ""))
+	if target == "" {
+		return false, "未配置 " + envKey
+	}
+	body, _ := json.Marshal(payload)
+	req, err := http.NewRequest(http.MethodPost, target, bytes.NewReader(body))
+	if err != nil {
+		return false, err.Error()
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Dev-Token", env("DEV_SYNC_TOKEN", ""))
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, err.Error()
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode >= 300 {
+		return false, strings.TrimSpace(string(raw))
+	}
+	return true, ""
 }
 
 // reset 清空全部实例，方便重新开始测试。
@@ -388,6 +456,23 @@ func (s *server) reset(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	s.instances = map[string]*instance{}
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// clearAll 清空 mock 实例，并通知平台删除项目与 Nextcloud 目录。
+func (s *server) clearAll(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	s.instances = map[string]*instance{}
+	s.mu.Unlock()
+
+	ok, message := clearProjects()
+	writeJSON(w, map[string]any{"ok": ok, "message": message})
+}
+
+// draftFile 返回一份可下载的合同初稿，替代原来的文件管理页面链接。
+func (s *server) draftFile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `attachment; filename="contract-draft.pdf"`)
+	_, _ = w.Write([]byte(draftPDF))
 }
 
 func (s *server) controlList(w http.ResponseWriter, r *http.Request) {
@@ -508,6 +593,8 @@ func main() {
 	mux.HandleFunc("/v1.0/workflow/processInstances", s.handleInstances)
 	mux.HandleFunc("/mock/seed-contract", s.seedContract)
 	mux.HandleFunc("/mock/reset", s.reset)
+	mux.HandleFunc("/mock/clear-all", s.clearAll)
+	mux.HandleFunc("/mock/draft.pdf", s.draftFile)
 	mux.HandleFunc("/mock/instances/", s.controlAction)
 	mux.HandleFunc("/mock/instances", s.controlList)
 	mux.HandleFunc("/", s.ui)

@@ -235,6 +235,27 @@ func (c *Client) Get(ctx context.Context, segs ...string) (io.ReadCloser, string
 	return resp.Body, resp.Header.Get("Content-Type"), resp.ContentLength, nil
 }
 
+// Delete 删除路径（目录会连同内容一起删）；404 视为已删除。
+func (c *Client) Delete(ctx context.Context, segs ...string) error {
+	req, err := c.newRequest(ctx, http.MethodDelete, c.filesURL(segs...), nil)
+	if err != nil {
+		return err
+	}
+
+	resp, err := c.do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusNoContent, http.StatusNotFound:
+		return nil
+	default:
+		return c.errorFrom("DELETE", resp)
+	}
+}
+
 // Link 返回可在浏览器打开的目录地址。
 func (c *Client) Link(segs ...string) string {
 	parts := make([]string, 0, len(segs)+1)

@@ -77,6 +77,9 @@ type Config struct {
 	// FileCommentUser 是评论人 userId；留空用审批发起人
 	FileCommentUser string
 
+	// DevToken 是本地开发接口的令牌；仅 Environment=local 时生效
+	DevToken string
+
 	// 线上技能库（nwbd-skills）
 	SkillsBase    string
 	SkillsToken   string
@@ -170,6 +173,7 @@ func Load() (Config, error) {
 		NextcloudTimeout:   time.Duration(envInt("NWBD_WS_NEXTCLOUD_TIMEOUT_SECONDS", 30)) * time.Second,
 		FileCommentEnabled: envBool("NWBD_WS_FILE_COMMENT_ENABLED", true),
 		FileCommentUser:    env("NWBD_WS_FILE_COMMENT_USER", ""),
+		DevToken:           env("NWBD_WS_DEV_TOKEN", ""),
 
 		SkillsBase:    strings.TrimRight(env("NWBD_WS_SKILLS_BASE", "http://8.160.178.247:18138"), "/"),
 		SkillsToken:   env("NWBD_WS_SKILLS_TOKEN", ""),
