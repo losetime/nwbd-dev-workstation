@@ -140,6 +140,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/resources/{id}/calendar", a.resourceCalendar)
 	mux.HandleFunc("GET /api/my/tasks", a.listMyTasks)
 	mux.HandleFunc("GET /api/my/tasks/{id}", a.getMyTask)
+	mux.HandleFunc("GET /api/my/tasks/{id}/template", a.downloadTaskTemplate)
 	mux.HandleFunc("PATCH /api/my/tasks/{id}", a.updateMyTask)
 	mux.HandleFunc("PATCH /api/my/tasks/{id}/status", a.updateMyTaskStatus)
 	mux.HandleFunc("POST /api/my/tasks/{id}/log", a.logMyTask)

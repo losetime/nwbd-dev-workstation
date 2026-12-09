@@ -4,9 +4,23 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"nwbd-dev-workstation/internal/store"
 )
+
+// remindTaskTemplate 给任务负责人生成「先下载模板」的通知与待办。
+func remindTaskTemplate(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	projectID, taskID, ownerID, taskName string, tt *store.TaskType,
+) {
+	if tt == nil || strings.TrimSpace(tt.TemplatePath) == "" || ownerID == "" {
+		return
+	}
+	if err := st.CreateTaskTemplateReminder(ctx, ownerID, projectID, taskID, taskName, tt.TemplatePath); err != nil {
+		log.Warn("写任务模板提醒失败", "task", taskID, "error", err)
+	}
+}
 
 // runNotificationScan 把一次性事件写成站内通知；待办类例外不进通知。
 // 同一件事用 dedupe_key 去重，已处理的事项不会反复提醒。

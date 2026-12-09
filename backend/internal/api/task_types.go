@@ -22,6 +22,7 @@ type taskTypePayload struct {
 	RecommendedPlatform string                `json:"recommended_platform"`
 	RecommendedModel    string                `json:"recommended_model"`
 	DefaultProjectRole  string                `json:"default_project_role"`
+	TemplatePath        string                `json:"template_path"`
 	DependsOn           []string              `json:"depends_on"`
 	ExecutorActorID     string                `json:"executor_actor_id"`
 	SortOrder           int                   `json:"sort_order"`
@@ -40,6 +41,7 @@ func (p taskTypePayload) input() (store.TaskTypeInput, string) {
 		RecommendedPlatform: strings.TrimSpace(p.RecommendedPlatform),
 		RecommendedModel:    strings.TrimSpace(p.RecommendedModel),
 		DefaultProjectRole:  strings.TrimSpace(p.DefaultProjectRole),
+		TemplatePath:        strings.Trim(strings.TrimSpace(p.TemplatePath), "/"),
 		DependsOn:           normalizeDependencyCodes(p.DependsOn),
 		ExecutorActorID:     strings.TrimSpace(p.ExecutorActorID),
 		SortOrder:           p.SortOrder,
@@ -67,6 +69,12 @@ func (p taskTypePayload) input() (store.TaskTypeInput, string) {
 	}
 	if in.DefaultProjectRole != "" && !domain.IsValid(domain.ProjectRoles, in.DefaultProjectRole) {
 		return in, "默认岗位不合法"
+	}
+	if strings.Contains(in.TemplatePath, "..") {
+		return in, "模板路径不能包含 .."
+	}
+	if len(in.TemplatePath) > 512 {
+		return in, "模板路径过长"
 	}
 	if in.SortOrder <= 0 {
 		in.SortOrder = 999

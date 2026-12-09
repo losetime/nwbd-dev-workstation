@@ -125,6 +125,7 @@ function emptyForm(): TaskTypePayload {
         recommended_platform: "",
         recommended_model: "",
         default_project_role: "",
+        template_path: "",
         depends_on: [],
         sort_order: 999,
         skills: [],
@@ -163,6 +164,7 @@ function openEdit(t: TaskTypeOption): void {
         recommended_platform: t.recommended_platform,
         recommended_model: t.recommended_model,
         default_project_role: t.default_project_role || "",
+        template_path: t.template_path || "",
         depends_on: [...(t.depends_on || [])],
         sort_order: t.sort_order,
         skills: t.skills.map((s) => ({ name: s.name, version: s.version })),
@@ -424,6 +426,15 @@ onMounted(() => {
                 <label class="flex flex-col gap-1 sm:col-span-2">
                     <span class="label !mb-0">归档说明</span>
                     <input v-model="form.archive_note" class="field" placeholder="这类产出通常包含什么" />
+                </label>
+                <label class="flex flex-col gap-1 sm:col-span-2">
+                    <span class="label !mb-0">任务模板（可选）</span>
+                    <input
+                        v-model="form.template_path"
+                        class="field"
+                        placeholder="Nextcloud 路径，如 研发工作台文件模板/软件需求分析-模板.docx"
+                    />
+                    <span class="text-[10.5px] text-ink-faint">下发任务时提醒负责人下载；留空表示没有模板。</span>
                 </label>
                 <label class="flex flex-col gap-1">
                     <span class="label !mb-0">推荐平台</span>

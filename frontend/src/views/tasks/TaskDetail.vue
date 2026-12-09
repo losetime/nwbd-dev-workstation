@@ -60,6 +60,7 @@ const task = ref<BoardTask | null>(null);
 const events = ref<TaskEvent[]>([]);
 const artifacts = ref<TaskArtifact[]>([]);
 const skillsBase = ref("");
+const templateName = ref("");
 const subtasks = ref<Subtask[]>([]);
 const newSubtask = ref("");
 const subtaskBusy = ref(false);
@@ -226,6 +227,7 @@ async function load(silent = false): Promise<void> {
         events.value = data.events;
         artifacts.value = data.artifacts;
         skillsBase.value = data.skills_base || "";
+        templateName.value = data.template_name || "";
         subtasks.value = data.subtasks ?? [];
         review.value = data.review;
         canReview.value = data.can_review;
@@ -691,6 +693,14 @@ onUnmounted(() => {
                         {{ archiveSaving ? "归档中…" : task.archive_status === "待审批" ? "立即归档" : "重试归档" }}
                     </button>
                     <button v-if="canEdit" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openEdit">编辑</button>
+                    <a
+                        v-if="templateName"
+                        class="btn-quiet !py-1.5 text-[12px]"
+                        :href="`/api/my/tasks/${task.id}/template`"
+                        :title="`下载任务模板：${templateName}`"
+                    >
+                        下载模板：{{ templateName }}
+                    </a>
                     <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="modal = 'timeline'">执行时间线</button>
                     <RouterLink class="btn-ghost !py-1.5 text-[12px]" :to="`/projects/${task.project_id}`">看项目 →</RouterLink>
                 </div>

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path"
 	"strconv"
 	"strings"
 	"syscall"
@@ -1481,6 +1482,11 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, d
 			"name": tpl.Name, "stage": stage, "task_type_code": tt.Code,
 			"owner_id": assignID, "decision_id": d.ID, "on_behalf_of": d.DecidedBy,
 		})
+		remindTaskTemplate(ctx, st, log, project.ID, id, assignID, tpl.Name, tt)
+		if tt.TemplatePath != "" {
+			_ = st.AddTaskEvent(ctx, id, "template",
+				"已提醒负责人下载模板："+path.Base(tt.TemplatePath), "", "system", "info", 0)
+		}
 
 		// 合同项目的项目策划任务：生成 04 审批提议，由部门经理批准后以其身份发起。
 		if tt.Code == store.TaskTypeProjectPlanCode &&

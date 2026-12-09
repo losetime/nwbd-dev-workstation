@@ -131,6 +131,9 @@ export interface TaskDetail {
     can_review: boolean;
     is_owner: boolean;
     creator_name: string;
+    /** 任务类型配置的模板文件名；空表示没有模板。 */
+    template_name?: string;
+    template_path?: string;
     /** 线上技能库地址，用于技能跳转。 */
     skills_base: string;
 }
@@ -172,6 +175,8 @@ export interface TaskTypeOption {
     recommended_model: string;
     /** 这类任务默认由哪个项目岗位负责（空 = 未配置）。 */
     default_project_role: string;
+    /** 任务模板在 Nextcloud 里的相对路径（空 = 没有模板）。 */
+    template_path: string;
     /** 前置任务类型编码：全部完成后才下发。 */
     depends_on: string[];
     sort_order: number;
@@ -202,6 +207,8 @@ export interface TaskTypePayload {
     recommended_model: string;
     /** 默认项目岗位（空 = 未配置）。 */
     default_project_role: string;
+    /** 任务模板在 Nextcloud 里的相对路径（空 = 没有模板）。 */
+    template_path: string;
     /** 前置任务类型编码。 */
     depends_on: string[];
     sort_order: number;

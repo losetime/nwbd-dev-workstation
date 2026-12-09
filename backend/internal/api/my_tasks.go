@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -211,17 +212,26 @@ func (a *API) getMyTask(w http.ResponseWriter, r *http.Request) {
 			canReview = manager
 		}
 	}
+	templateName, templatePath := "", ""
+	if tt, terr := a.store.GetTaskType(r.Context(), task.TaskTypeCode); terr == nil && tt != nil {
+		templatePath = strings.TrimSpace(tt.TemplatePath)
+		if templatePath != "" {
+			templateName = path.Base(templatePath)
+		}
+	}
 	writeOK(w, map[string]any{
-		"task":         taskView(task),
-		"events":       events,
-		"artifacts":    artifactsView(artifacts),
-		"subtasks":     subtasks,
-		"review":       reviewView(review),
-		"can_edit":     a.canEditTask(r.Context(), user, task),
-		"can_operate":  task.OwnerID == user.ID,
-		"can_review":   canReview,
-		"is_owner":     task.OwnerID == user.ID,
-		"creator_name": task.CreatorName,
+		"task":          taskView(task),
+		"events":        events,
+		"artifacts":     artifactsView(artifacts),
+		"subtasks":      subtasks,
+		"review":        reviewView(review),
+		"can_edit":      a.canEditTask(r.Context(), user, task),
+		"can_operate":   task.OwnerID == user.ID,
+		"can_review":    canReview,
+		"is_owner":      task.OwnerID == user.ID,
+		"creator_name":  task.CreatorName,
+		"template_name": templateName,
+		"template_path": templatePath,
 		// 技能库地址：任务详情里的技能可以跳到线上技能库页
 		"skills_base": a.cfg.SkillsBase,
 	})

@@ -431,6 +431,7 @@ func createTaskFromTemplate(
 		"任务已下发："+tpl.Name,
 		"项目「"+project.Name+"」的前置任务已完成，任务已下发。",
 		"/tasks/"+id, "task_assigned:"+id)
+	remindTaskTemplate(ctx, st, log, project.ID, id, ownerID, tpl.Name, tt)
 	emit(ctx, st, log, "system", "", "task.created", "task", id, project.ID, map[string]any{
 		"name": tpl.Name, "stage": tpl.StageKey, "task_type_code": tt.Code,
 		"owner_id": ownerID, "depends_on": tt.DependsOn,

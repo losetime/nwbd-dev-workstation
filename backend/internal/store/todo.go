@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"path"
 	"strings"
 	"time"
 )
@@ -38,6 +39,37 @@ func (s *Store) DeptManagerIDs(ctx context.Context) ([]string, error) {
 		out = append(out, id)
 	}
 	return out, rows.Err()
+}
+
+// CreateTaskTemplateTodo 给任务负责人生成「下载任务模板」待办；同项目同类型只留一条。
+func (s *Store) CreateTaskTemplateTodo(ctx context.Context, userID, projectID, taskID, title string) error {
+	if userID == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO todo (id, user_id, project_id, task_id, kind, title)
+		VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), 'task_template', $5)
+		ON CONFLICT (user_id, kind, project_id) DO NOTHING`,
+		NewID(), userID, projectID, taskID, truncateText(title, 255))
+	return err
+}
+
+// CreateTaskTemplateReminder 在任务下发时提醒负责人先下载模板：站内通知 + 待办。
+func (s *Store) CreateTaskTemplateReminder(
+	ctx context.Context, userID, projectID, taskID, taskName, templatePath string,
+) error {
+	if userID == "" || strings.TrimSpace(templatePath) == "" {
+		return nil
+	}
+	name := path.Base(templatePath)
+	if _, err := s.CreateNotification(ctx, userID, "task_template",
+		"任务已下发，请先下载模板："+name,
+		"「"+taskName+"」需要按模板执行，请在任务详情里下载《"+name+"》。",
+		"/tasks/"+taskID, "task_template:"+taskID); err != nil {
+		return err
+	}
+	return s.CreateTaskTemplateTodo(ctx, userID, projectID, taskID,
+		"下载模板："+name+"（"+taskName+"）")
 }
 
 // CreatePlanTodos 给研发部经理生成「为项目创建项目策划任务」的待办。
