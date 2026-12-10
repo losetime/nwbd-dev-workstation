@@ -791,6 +791,8 @@ func handleProjectCreated(ctx context.Context, st *store.Store, log *slog.Logger
 	if project.Status == "已取消" {
 		return nil
 	}
+	// 创建后提醒项目经理和部门经理去完善执行配置、补项目人员（只发通知，不占待办）。
+	notifyProjectSetup(ctx, st, log, project)
 	tasks, err := st.ListTasks(ctx, project.ID)
 	if err != nil {
 		return err
@@ -841,6 +843,37 @@ func handleProjectCreated(ctx context.Context, st *store.Store, log *slog.Logger
 func hasActiveManager(ctx context.Context, st *store.Store, projectID string) bool {
 	managers, err := st.ProjectManagerIDs(ctx, projectID)
 	return err == nil && len(managers) > 0
+}
+
+// notifyProjectSetup 项目创建后提醒项目经理 / 部门经理检查执行配置、添加项目人员。
+//
+// 这条只是提醒，不是待办项；同一项目只发一次（dedupe key 带项目 ID）。
+func notifyProjectSetup(ctx context.Context, st *store.Store, log *slog.Logger, project *store.Project) {
+	ids := make([]string, 0, 8)
+	if managers, err := st.ProjectManagerIDs(ctx, project.ID); err == nil {
+		ids = append(ids, managers...)
+	} else {
+		log.Warn("读取项目经理失败", "project", project.ID, "error", err)
+	}
+	if bosses, err := st.DeptManagerIDs(ctx); err == nil {
+		ids = append(ids, bosses...)
+	} else {
+		log.Warn("读取部门经理失败", "project", project.ID, "error", err)
+	}
+
+	title := "项目「" + project.Name + "」已创建"
+	body := "请检查项目执行配置，并添加项目人员。"
+	seen := map[string]bool{}
+	for _, uid := range ids {
+		if uid == "" || seen[uid] {
+			continue
+		}
+		seen[uid] = true
+		if _, err := st.CreateNotification(ctx, uid, "project_setup", title, body,
+			"/projects/"+project.ID, "project_setup:"+project.ID); err != nil {
+			log.Warn("项目创建提醒写入失败", "project", project.ID, "user", uid, "error", err)
+		}
+	}
 }
 
 // notifyMissingManager 提醒部门经理补项目经理，避免任务没有负责人。
