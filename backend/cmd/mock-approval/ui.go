@@ -121,7 +121,7 @@ aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-
 <div class="overlay hidden" id="overlay">
   <div class="modal">
     <h3>种子 03 合同</h3>
-    <div class="mrow"><label>项目代号</label><input id="s-code" placeholder="26HT112-课程考核（测试）"></div>
+    <div class="mrow"><label>项目代号</label><input id="s-code" placeholder="26HT112"></div>
     <div class="mrow"><label>合同名称</label><input id="s-name" placeholder="课程考核管理系统"></div>
     <div class="mrow"><label>甲方单位</label><input id="s-customer" placeholder="陆军工程大学"></div>
     <div class="mrow"><label>合同金额</label><input id="s-amount" placeholder="996000"></div>

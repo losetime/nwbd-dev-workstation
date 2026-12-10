@@ -714,6 +714,28 @@ func handleDecisionApproved(
 			return err
 		}
 		return nil
+	case "project.start":
+		// 部门经理确认启动：开启首个阶段；策划阶段只下发 TT01，其余任务等策划书归档后再确认。
+		only := []string(nil)
+		if project, err := st.GetProject(ctx, d.ProjectID); err == nil && project != nil &&
+			stageHasPlanTask(ctx, st, project, strings.TrimSpace(d.TargetID)) {
+			only = []string{store.TaskTypeProjectPlanCode}
+		}
+		if err := executeStageStart(ctx, st, log, d, only...); err != nil {
+			var ve decisionError
+			if errors.As(err, &ve) {
+				if project, perr := st.GetProject(ctx, d.ProjectID); perr == nil && project != nil {
+					notifyStageBlocked(ctx, st, log, project, ve.msg)
+				}
+				return failDecision(ctx, st, log, d, ve.msg)
+			}
+			return err
+		}
+		emit(ctx, st, log, "agent", d.AgentID, "project.started", "project", d.ProjectID, d.ProjectID, map[string]any{
+			"decision_id": d.ID, "stage": d.TargetID,
+		})
+		log.Info("项目已按审批意见启动", "project", d.ProjectID, "stage", d.TargetID, "decision", d.ID)
+		return nil
 	case "plan.approval_start":
 		if err := executePlanApprovalStart(ctx, st, log, approval, cfg, d); err != nil {
 			var ve decisionError
@@ -792,13 +814,14 @@ func handleProjectCreated(ctx context.Context, st *store.Store, log *slog.Logger
 	payload, _ := json.Marshal(map[string]any{
 		"stage": stage, "project_code": project.Code, "trigger": "project.created",
 	})
+	// 项目创建后不直接开始：先给部门经理一条 L3 提议，批准后由 handleDecisionApproved 开局。
 	decisionID, inserted, err := st.CreateDecision(ctx, store.DecisionInput{
 		AgentID: agent.ID, EventID: e.ID, ProjectID: project.ID,
-		Action: "stage.start", TargetType: "stage", TargetID: stage,
-		Title:   "开启阶段「" + stage + "」",
-		Reason:  "项目创建后自动开启「" + stage + "」，按流程生成任务。",
-		Payload: payload, RiskLevel: "L1",
-		IdempotencyKey: "proposal:stage_start:" + project.ID + ":" + stage,
+		Action: "project.start", TargetType: "stage", TargetID: stage,
+		Title:   "确认启动项目「" + project.Name + "」",
+		Reason:  "项目创建后默认不自动开始；部门经理批准后开启「" + stage + "」并按流程生成任务。",
+		Payload: payload, RiskLevel: "L3",
+		IdempotencyKey: "proposal:project_start:" + project.ID,
 	})
 	if err != nil {
 		return err
@@ -806,31 +829,19 @@ func handleProjectCreated(ctx context.Context, st *store.Store, log *slog.Logger
 	if !inserted {
 		return nil
 	}
-	// 首阶段没有门禁，按低风险自动批准并执行。
-	if err := st.AutoApproveDecision(ctx, decisionID, "system"); err != nil {
-		return err
-	}
-	d, err := st.GetDecision(ctx, decisionID)
-	if err != nil || d == nil {
-		return err
-	}
-	only := []string(nil)
-	if stageHasPlanTask(ctx, st, project, stage) {
-		// 项目策划阶段先只下发 TT01，其余任务等策划书归档后由部门经理确认生成。
-		only = []string{store.TaskTypeProjectPlanCode}
-	}
-	if err := executeStageStart(ctx, st, log, d, only...); err != nil {
-		var ve decisionError
-		if errors.As(err, &ve) {
-			notifyStageBlocked(ctx, st, log, project, ve.msg)
-			return failDecision(ctx, st, log, d, ve.msg)
+	// 给部门经理一条待办，避免提议藏在项目详情里没人看到。
+	if bosses, err := st.DeptManagerIDs(ctx); err == nil {
+		for _, uid := range bosses {
+			_, _ = st.CreateNotification(ctx, uid, "system_todo",
+				"项目「"+project.Name+"」待确认启动",
+				"项目已创建，等待确认后开启「"+stage+"」并生成任务。",
+				"/projects/"+project.ID, "project_start:"+project.ID)
 		}
-		return err
 	}
-	emit(ctx, st, log, "agent", d.AgentID, "decision.auto_approved", "decision", decisionID, project.ID, map[string]any{
-		"decision_id": decisionID, "risk_level": "L1", "action": d.Action, "target_id": d.TargetID,
+	emit(ctx, st, log, "agent", agent.ID, "project.start_proposed", "project", project.ID, project.ID, map[string]any{
+		"decision_id": decisionID, "stage": stage, "project_code": project.Code,
 	})
-	log.Info("首阶段已自动开启并生成任务", "project", project.ID, "stage", stage, "decision", decisionID)
+	log.Info("已提交项目启动提议，等待部门经理确认", "project", project.ID, "stage", stage, "decision", decisionID)
 	return nil
 }
 

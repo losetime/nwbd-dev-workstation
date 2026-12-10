@@ -371,7 +371,7 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 		}
 		return env(envKey, def)
 	}
-	projectCode := pick(req.ProjectCode, "MOCK_PROJECT_CODE", "26HT112-课程考核（测试）")
+	projectCode := pick(req.ProjectCode, "MOCK_PROJECT_CODE", "26HT112")
 	contractName := pick(req.ContractName, "MOCK_CONTRACT_NAME", "课程考核管理系统")
 	customer := pick(req.Customer, "MOCK_CUSTOMER", "陆军工程大学")
 	amount := pick(req.Amount, "MOCK_CONTRACT_AMOUNT", "996000")
