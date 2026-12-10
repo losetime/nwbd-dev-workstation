@@ -94,7 +94,7 @@ func (c *Client) Chat(ctx context.Context, sessionID string, messages []Message,
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.base+"/openai/v1/chat/completions", bytes.NewReader(raw))
+		chatCompletionsURL(c.base), bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
@@ -166,4 +166,15 @@ func truncate(s string, max int) string {
 		return s
 	}
 	return s[:max]
+}
+
+// chatCompletionsURL 兼容两种 base：
+//   - 平台网关 https://opencode.ai/inference/go → .../openai/v1/chat/completions
+//   - 标准 OpenAI 兼容 https://.../compatible-mode/v1 → .../chat/completions
+func chatCompletionsURL(base string) string {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if strings.HasSuffix(strings.ToLower(base), "/v1") {
+		return base + "/chat/completions"
+	}
+	return base + "/openai/v1/chat/completions"
 }

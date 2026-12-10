@@ -21,6 +21,12 @@ RESULT = WORKSPACE / "result.json"
 HOME = pathlib.Path(os.environ.get("HOME") or "/opt/sandbox")
 
 
+def openai_base(base: str) -> str:
+    """兼容平台网关和标准 OpenAI 兼容端点。"""
+    value = base.strip().rstrip("/")
+    return value if value.lower().endswith("/v1") else value + "/openai/v1"
+
+
 def write_config(model: str, base: str) -> pathlib.Path:
     """按运行时模型名写 opencode 配置，模型名来自平台配置，不写死。"""
     config_dir = HOME / ".config" / "opencode"
@@ -34,7 +40,7 @@ def write_config(model: str, base: str) -> pathlib.Path:
                 "npm": "@ai-sdk/openai-compatible",
                 "name": "NWBD Model Gateway",
                 "options": {
-                    "baseURL": base.rstrip("/") + "/openai/v1",
+                    "baseURL": openai_base(base),
                     "apiKey": "{env:NWBD_MODEL_KEY}",
                 },
                 "models": {model: {"name": model}},

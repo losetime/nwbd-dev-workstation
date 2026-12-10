@@ -38,7 +38,7 @@ func judgeOptionalStage(
 	result, err := client.Chat(ctx, store.NewID(), []model.Message{
 		{Role: "system", Content: "你只输出严格的 JSON 判断，不要臆测。"},
 		{Role: "user", Content: prompt},
-	}, 512)
+	}, 2048)
 	if err != nil {
 		return true, false, "模型判断失败：" + err.Error()
 	}
