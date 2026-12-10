@@ -19,9 +19,9 @@ type ApprovalClient struct {
 	cfg  config.Config
 	http *http.Client
 
-	mu      sync.Mutex
-	token   string
-	expires time.Time
+	mu          sync.Mutex
+	token       string
+	expiresUnix int64
 
 	contractMu    sync.Mutex
 	contractCache []ContractApproval
@@ -48,7 +48,8 @@ func (c *ApprovalClient) accessToken(ctx context.Context) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.token != "" && time.Now().Before(c.expires) {
+	// 与 Client.AccessToken 一致：用墙上时钟并限制缓存时长，避免容器休眠后复用失效 token。
+	if c.token != "" && time.Now().Unix() < c.expiresUnix {
 		return c.token, nil
 	}
 
@@ -87,8 +88,19 @@ func (c *ApprovalClient) accessToken(ctx context.Context) (string, error) {
 	if ttl <= 0 {
 		ttl = 7200
 	}
-	c.expires = time.Now().Add(time.Duration(ttl-300) * time.Second)
+	if ttl > int(maxTokenTTL/time.Second) {
+		ttl = int(maxTokenTTL / time.Second)
+	}
+	c.expiresUnix = time.Now().Unix() + int64(ttl) - 60
 	return c.token, nil
+}
+
+// resetToken 丢弃缓存的 token，下次调用重新获取。
+func (c *ApprovalClient) resetToken() {
+	c.mu.Lock()
+	c.token = ""
+	c.expiresUnix = 0
+	c.mu.Unlock()
 }
 
 // apiError 是钉钉 v1.0 的错误体。
@@ -140,8 +152,23 @@ func (c *ApprovalClient) do(ctx context.Context, method, path string, body any, 
 	return nil
 }
 
-// doRaw 调用接口并返回原始响应体。
+// doRaw 调用接口并返回原始响应体；token 失效时刷新后重试一次。
 func (c *ApprovalClient) doRaw(ctx context.Context, method, path string, body any) ([]byte, error) {
+	raw, err := c.doRawOnce(ctx, method, path, body)
+	if err == nil {
+		return raw, nil
+	}
+	var ae apiError
+	if asAPIError(err, &ae) && (ae.Code == "InvalidAuthentication" ||
+		strings.Contains(ae.Message, "access_token") || strings.Contains(ae.Message, "accessToken")) {
+		c.resetToken()
+		return c.doRawOnce(ctx, method, path, body)
+	}
+	return nil, err
+}
+
+// doRawOnce 调用接口并返回原始响应体。
+func (c *ApprovalClient) doRawOnce(ctx context.Context, method, path string, body any) ([]byte, error) {
 	token, err := c.accessToken(ctx)
 	if err != nil {
 		return nil, err

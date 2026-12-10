@@ -1,13 +1,8 @@
 package dingtalk
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 )
 
 // 钉钉管理员等级：1 主管理员，2 子管理员。
@@ -32,25 +27,6 @@ func (c *Client) ListAdmins(ctx context.Context) ([]Admin, error) {
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.cfg.DingTalkOAPIBase+"/topapi/user/listadmin?access_token="+url.QueryEscape(token),
-		bytes.NewReader([]byte("{}")))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("读取钉钉管理员列表失败: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return nil, err
-	}
-
 	var out struct {
 		ErrCode int    `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
@@ -59,14 +35,14 @@ func (c *Client) ListAdmins(ctx context.Context) ([]Admin, error) {
 			SysLevel int    `json:"sys_level"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(body, &out); err != nil {
-		return nil, fmt.Errorf("钉钉管理员列表解析失败: %w", err)
+	if err := c.postOAPI(ctx, "/topapi/user/listadmin", token, map[string]any{}, &out); err != nil {
+		return nil, fmt.Errorf("读取钉钉管理员列表失败: %w", err)
 	}
 	if out.ErrCode == 43007 {
 		return nil, fmt.Errorf("钉钉管理员列表无权限（43007）：请在开发者后台给应用勾选「成员信息读权限」")
 	}
 	if out.ErrCode != 0 {
-		return nil, fmt.Errorf("钉钉管理员列表读取失败: %s（errcode=%d）", out.ErrMsg, out.ErrCode)
+		return nil, fmt.Errorf("钉钉管理员列表读取失败: %w", &APIError{Code: out.ErrCode, Msg: out.ErrMsg})
 	}
 
 	admins := make([]Admin, 0, len(out.Result))

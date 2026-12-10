@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -88,8 +89,19 @@ func (c *Client) ExchangeUserCode(ctx context.Context, authCode string) (*LoginU
 
 	userID, err := c.UserIDByUnionID(ctx, me.UnionID)
 	if err != nil {
-		// 非本公司成员（或不在应用可见范围）时这一步必然失败，直接拒绝登录
-		return nil, fmt.Errorf("该钉钉账号不属于本公司或不在应用可见范围内，无法登录")
+		var apiErr *APIError
+		if errors.As(err, &apiErr) {
+			switch {
+			case apiErr.Code == 60121:
+				// 60121：unionId 在应用可见范围/本企业内找不到对应用户
+				return nil, fmt.Errorf("该钉钉账号不属于本公司或不在应用可见范围内，无法登录（%s）", apiErr.Error())
+			case apiErr.TokenInvalid():
+				return nil, fmt.Errorf("钉钉应用凭证已失效，请稍后重试（%s）", apiErr.Error())
+			case apiErr.Code == 90018 || apiErr.Code == 90019:
+				return nil, fmt.Errorf("钉钉接口调用额度已用尽，请联系管理员（%s）", apiErr.Error())
+			}
+		}
+		return nil, fmt.Errorf("钉钉账号校验失败：%w", err)
 	}
 
 	user := &LoginUser{UserID: userID, UnionID: me.UnionID, Name: me.Nick}
@@ -116,21 +128,6 @@ func (c *Client) UserIDByUnionID(ctx context.Context, unionID string) (string, e
 }
 
 func (c *Client) userIDByUnionIDWithToken(ctx context.Context, unionID, token string) (string, error) {
-	payload, _ := json.Marshal(map[string]string{"unionid": unionID})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.cfg.DingTalkOAPIBase+"/topapi/user/getbyunionid?access_token="+token, bytes.NewReader(payload))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("unionId 换 userId 失败: %w", err)
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-
 	var out struct {
 		ErrCode int    `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
@@ -138,11 +135,12 @@ func (c *Client) userIDByUnionIDWithToken(ctx context.Context, unionID, token st
 			UserID string `json:"userid"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(body, &out); err != nil {
-		return "", fmt.Errorf("解析 unionId 结果失败: %w", err)
+	if err := c.postOAPI(ctx, "/topapi/user/getbyunionid", token,
+		map[string]string{"unionid": unionID}, &out); err != nil {
+		return "", err
 	}
 	if out.ErrCode != 0 || out.Result.UserID == "" {
-		return "", fmt.Errorf("unionId 换 userId 失败: %s", out.ErrMsg)
+		return "", &APIError{Code: out.ErrCode, Msg: out.ErrMsg}
 	}
 	return out.Result.UserID, nil
 }
@@ -153,20 +151,6 @@ func (c *Client) UserDetail(ctx context.Context, userID string) (*LoginUser, err
 	if err != nil {
 		return nil, err
 	}
-	payload, _ := json.Marshal(map[string]string{"userid": userID, "language": "zh_CN"})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.cfg.DingTalkOAPIBase+"/topapi/v2/user/get?access_token="+token, bytes.NewReader(payload))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 
 	var out struct {
 		ErrCode int    `json:"errcode"`
@@ -180,11 +164,12 @@ func (c *Client) UserDetail(ctx context.Context, userID string) (*LoginUser, err
 			DeptIDs []int  `json:"dept_id_list"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(body, &out); err != nil {
+	if err := c.postOAPI(ctx, "/topapi/v2/user/get", token,
+		map[string]string{"userid": userID, "language": "zh_CN"}, &out); err != nil {
 		return nil, err
 	}
 	if out.ErrCode != 0 {
-		return nil, fmt.Errorf("读取用户详情失败: %s", out.ErrMsg)
+		return nil, &APIError{Code: out.ErrCode, Msg: out.ErrMsg}
 	}
 	return &LoginUser{
 		UserID:  out.Result.UserID,
@@ -201,27 +186,15 @@ func (c *Client) deptName(ctx context.Context, deptIDs []int, token string) stri
 	if len(deptIDs) == 0 {
 		return ""
 	}
-	payload, _ := json.Marshal(map[string]any{"dept_id": deptIDs[0], "language": "zh_CN"})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.cfg.DingTalkOAPIBase+"/topapi/v2/department/get?access_token="+token, bytes.NewReader(payload))
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-
 	var out struct {
-		ErrCode int `json:"errcode"`
+		ErrCode int    `json:"errcode"`
+		ErrMsg  string `json:"errmsg"`
 		Result  struct {
 			Name string `json:"name"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(body, &out); err != nil || out.ErrCode != 0 {
+	if err := c.postOAPI(ctx, "/topapi/v2/department/get", token,
+		map[string]any{"dept_id": deptIDs[0], "language": "zh_CN"}, &out); err != nil || out.ErrCode != 0 {
 		return ""
 	}
 	return out.Result.Name

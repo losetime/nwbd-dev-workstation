@@ -1,13 +1,8 @@
 package dingtalk
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 	"time"
 )
 
@@ -162,36 +157,4 @@ func (c *Client) deptUsers(ctx context.Context, deptID int64, token string) ([]D
 		cursor = result.Result.NextCursor
 	}
 	return out, nil
-}
-
-// postOAPI 调用旧版 OpenAPI（access_token 走 query）。
-func (c *Client) postOAPI(ctx context.Context, path, token string, body any, out any) error {
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
-	endpoint := c.cfg.DingTalkOAPIBase + path + "?access_token=" + url.QueryEscape(token)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("调用钉钉接口失败: %w", err)
-	}
-	defer resp.Body.Close()
-
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("钉钉接口 HTTP %d: %s", resp.StatusCode, summarize(raw))
-	}
-	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("解析钉钉响应失败: %w", err)
-	}
-	return nil
 }
