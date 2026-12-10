@@ -80,14 +80,7 @@ func (a *API) proposeProjectStart(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "创建启动提议失败", err)
 		return
 	}
-	if bosses, err := a.store.DeptManagerIDs(r.Context()); err == nil {
-		for _, uid := range bosses {
-			_, _ = a.store.CreateNotification(r.Context(), uid, "system_todo",
-				"项目「"+project.Name+"」待确认启动",
-				"项目已重新提交启动确认，批准后开启「"+stage+"」并生成任务。",
-				"/projects/"+project.ID, "project_start:"+project.ID+":"+decisionID)
-		}
-	}
+	// 提议会出现在「我的待办」，不再重复写站内通知。
 	a.emitEvent(r, "project.start_proposed", "project", project.ID, project.ID, map[string]any{
 		"decision_id": decisionID, "stage": stage, "project_code": project.Code, "trigger": "manual_restart",
 	})

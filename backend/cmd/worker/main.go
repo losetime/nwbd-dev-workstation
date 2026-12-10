@@ -829,15 +829,7 @@ func handleProjectCreated(ctx context.Context, st *store.Store, log *slog.Logger
 	if !inserted {
 		return nil
 	}
-	// 给部门经理一条待办，避免提议藏在项目详情里没人看到。
-	if bosses, err := st.DeptManagerIDs(ctx); err == nil {
-		for _, uid := range bosses {
-			_, _ = st.CreateNotification(ctx, uid, "system_todo",
-				"项目「"+project.Name+"」待确认启动",
-				"项目已创建，等待确认后开启「"+stage+"」并生成任务。",
-				"/projects/"+project.ID, "project_start:"+project.ID)
-		}
-	}
+	// 提议本身会出现在「我的待办」里，不再额外写站内通知，避免同一件事两处提醒。
 	emit(ctx, st, log, "agent", agent.ID, "project.start_proposed", "project", project.ID, project.ID, map[string]any{
 		"decision_id": decisionID, "stage": stage, "project_code": project.Code,
 	})
