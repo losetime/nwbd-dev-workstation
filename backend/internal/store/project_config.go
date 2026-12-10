@@ -92,6 +92,9 @@ func (s *Store) ResolveTaskRule(ctx context.Context, projectID, stageKey, taskTy
 }
 
 // TaskRuleSkipped 项目在某个里程碑下是否跳过了该任务类型。
+//
+// 没有显式规则时按项目类型的默认值：合同实施项目只默认生成核心任务，
+// 其余任务默认跳过（可在项目执行配置里手动打开）。
 func (s *Store) TaskRuleSkipped(ctx context.Context, projectID, stageKey, taskTypeCode string) bool {
 	if projectID == "" || taskTypeCode == "" {
 		return false
@@ -101,5 +104,47 @@ func (s *Store) TaskRuleSkipped(ctx context.Context, projectID, stageKey, taskTy
 		SELECT skip FROM project_task_rule
 		WHERE project_id = $1 AND task_type_code = $2 AND stage_key IN ($3, '')
 		ORDER BY (stage_key = $3) DESC LIMIT 1`, projectID, taskTypeCode, stageKey).Scan(&skipped)
-	return err == nil && skipped
+	if err == nil {
+		return skipped
+	}
+	if err != pgx.ErrNoRows {
+		return false
+	}
+	var projectType string
+	if err := s.pool.QueryRow(ctx, `SELECT type FROM project WHERE id = $1`, projectID).Scan(&projectType); err != nil {
+		return false
+	}
+	return !DefaultTaskEnabled(projectType, taskTypeCode)
+}
+
+// contractDefaultTasks 是「合同实施项目」默认生成的任务类型。
+// 未列出的任务类型默认跳过，部门经理/项目经理可在项目执行配置里手动打开。
+//
+// 与 2026-12-10 确认的流程图一致：只保留 15 个核心任务，
+// 验收汇报PPT按例外保留（图上未标红但需要生成）。
+var contractDefaultTasks = map[string]bool{
+	"TT01": true, // 项目策划
+	"TT02": true, // 首次对接
+	"TT07": true, // 需求对接
+	"TT08": true, // 需求规格说明书文档
+	"TT11": true, // 总体技术方案文档
+	"TT14": true, // 软件设计（含数据库设计）
+	"TT15": true, // 软件设计说明文档
+	"TT16": true, // 软件设计说明汇报PPT
+	"TT18": true, // 编码
+	"TT19": true, // 自测试
+	"TT20": true, // 软件测试用例文档
+	"TT23": true, // 出厂测试
+	"TT31": true, // 研制总结报告文档
+	"TT32": true, // 验收汇报PPT（例外保留）
+	"TT34": true, // 项目硬件采购清单
+}
+
+// DefaultTaskEnabled 返回某项目类型下任务类型是否默认生成。
+// 目前只有「合同实施项目」有默认跳过规则，其它项目类型保持全部生成。
+func DefaultTaskEnabled(projectType, taskTypeCode string) bool {
+	if projectType != "合同实施项目" {
+		return true
+	}
+	return contractDefaultTasks[taskTypeCode]
 }

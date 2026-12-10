@@ -118,6 +118,11 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		if mode != "human" {
 			mode = "agent"
 		}
+		skip := rule.Skip
+		if rule.TaskTypeCode == "" {
+			// 没有显式规则时按项目类型的默认值展示，保存后固化为项目规则。
+			skip = !store.DefaultTaskEnabled(project.Type, t.Code)
+		}
 		skills := make([]string, 0, len(t.Skills))
 		for _, sk := range t.Skills {
 			skills = append(skills, sk.Name)
@@ -132,7 +137,7 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		}
 		item := executionConfigItem{
 			Code: t.Code, Name: t.Name, StageKey: stageKey, StageName: name,
-			Mode: mode, OwnerID: rule.OwnerID, Skip: rule.Skip, Skills: skills,
+			Mode: mode, OwnerID: rule.OwnerID, Skip: skip, Skills: skills,
 			DefaultProjectRole: t.DefaultProjectRole,
 			DependsOn:          t.DependsOn, DependsOnNames: dependsNames,
 			SortOrder: templateSort[t.Code],
