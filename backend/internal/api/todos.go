@@ -197,6 +197,30 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 			"started_at": row.StartedAt, "heartbeat_at": row.HeartbeatAt,
 		})
 	}
+
+	// 最近结束的执行：执行监控里补上日志尾部，方便事后排查。
+	recentRows, err := a.store.ListRecentExecutions(ctx, projectIDs, 40)
+	if err != nil {
+		a.fail(w, "读取最近执行失败", err)
+		return
+	}
+	recent := make([]map[string]any, 0, 20)
+	for _, row := range recentRows {
+		if row.Status == "运行中" {
+			continue
+		}
+		if len(recent) >= 20 {
+			break
+		}
+		recent = append(recent, map[string]any{
+			"run_id": row.RunID, "task_id": row.TaskID, "task_name": row.TaskName,
+			"project_id": row.ProjectID, "project_name": row.ProjectName,
+			"status": row.Status, "actor": row.Actor, "model": row.ModelName,
+			"skill": row.SkillName, "progress": row.Progress, "log_tail": row.LogTail,
+			"error": row.Error, "attempt": row.Attempt,
+			"started_at": row.StartedAt, "finished_at": row.FinishedAt,
+		})
+	}
 	ledger, err := a.store.ListLedgerForProjects(ctx, projectIDs, []string{"run", "review", "task"}, 10)
 	if err != nil {
 		a.fail(w, "读取执行记录失败", err)
@@ -220,7 +244,8 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		writeOK(w, map[string]any{"counts": counts})
 		return
 	}
-	writeOK(w, map[string]any{"pending": pending, "executions": executions, "running": running, "counts": counts})
+	writeOK(w, map[string]any{"pending": pending, "executions": executions, "running": running,
+		"recent": recent, "counts": counts})
 }
 
 // PATCH /api/todos/{id}/done 保留旧的系统待办标记接口，避免旧客户端报错。

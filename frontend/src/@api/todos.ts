@@ -56,6 +56,10 @@ export interface RunningExecution {
     heartbeat_at: string | null;
 }
 
+export interface RecentExecution extends RunningExecution {
+    finished_at: string | null;
+}
+
 export interface TodoCounts {
     pending: number;
     running: number;
@@ -66,6 +70,7 @@ export interface TodosResult {
     pending: PendingItem[];
     executions: ExecutionRow[];
     running: RunningExecution[];
+    recent: RecentExecution[];
     counts: TodoCounts;
 }
 

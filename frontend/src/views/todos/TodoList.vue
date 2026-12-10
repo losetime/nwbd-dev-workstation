@@ -9,6 +9,7 @@ import {
     markTodoDone,
     type PendingItem,
     type PendingKind,
+    type RecentExecution,
     type RunningExecution,
     type TodoCounts,
 } from "@/@api/todos";
@@ -24,6 +25,8 @@ const loading = ref(true);
 const error = ref("");
 const pending = ref<PendingItem[]>([]);
 const running = ref<RunningExecution[]>([]);
+const recent = ref<RecentExecution[]>([]);
+const expandedRun = ref("");
 const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
 const filter = ref<"all" | PendingKind>("all");
 const deciding = ref("");
@@ -75,6 +78,7 @@ async function load(silent = false): Promise<void> {
         const data = await listTodos();
         pending.value = data.pending ?? [];
         running.value = data.running ?? [];
+        recent.value = data.recent ?? [];
         counts.value = data.counts;
     } catch (err) {
         error.value = err instanceof Error ? err.message : "加载失败";
@@ -187,6 +191,7 @@ function openMonitor(): void {
 
 function closeMonitor(): void {
     monitorOpen.value = false;
+    expandedRun.value = "";
     if (monitorTimer) {
         window.clearInterval(monitorTimer);
         monitorTimer = undefined;
@@ -194,6 +199,10 @@ function closeMonitor(): void {
 }
 
 onUnmounted(closeMonitor);
+
+function toggleLog(runId: string): void {
+    expandedRun.value = expandedRun.value === runId ? "" : runId;
+}
 
 function heartbeatMinutes(row: RunningExecution): number {
     const ref = row.heartbeat_at;
@@ -376,8 +385,8 @@ onMounted(() => {
             </div>
         </div>
 
-        <Modal :open="monitorOpen" title="执行监控" width="760px" @close="closeMonitor">
-            <div class="max-h-[60vh] overflow-y-auto">
+        <Modal :open="monitorOpen" title="执行监控" width="820px" @close="closeMonitor">
+            <div class="max-h-[62vh] overflow-y-auto">
                 <p v-if="!running.length" class="rounded-lg border border-line bg-paper px-4 py-10 text-center text-[12px] text-ink-faint">
                     当前没有运行中的执行
                 </p>
@@ -395,14 +404,50 @@ onMounted(() => {
                             <span v-if="row.model">· {{ row.model }}</span>
                             <span>· 第 {{ row.attempt }} 次</span>
                             <span>· 开始 {{ fmtTime(row.started_at) }}</span>
+                            <button v-if="row.log_tail" class="ml-auto text-accent" type="button" @click="toggleLog(row.run_id)">
+                                {{ expandedRun === row.run_id ? "收起日志" : "查看日志" }}
+                            </button>
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
                             <span :class="heartbeatTone(row)">{{ heartbeatLabel(row) }} · {{ heartbeatText(row) }}</span>
                             <span v-if="row.progress" class="min-w-0 flex-1 truncate text-ink-soft">{{ row.progress }}</span>
                         </div>
                         <p v-if="row.error" class="mt-1 text-[11px] text-danger">{{ row.error }}</p>
+                        <pre v-if="expandedRun === row.run_id" class="mt-2 max-h-64 overflow-auto rounded border border-line bg-paper p-3 text-[11px] leading-5 whitespace-pre-wrap">{{ row.log_tail }}</pre>
                     </li>
                 </ul>
+
+                <div class="mt-4 border-t border-line pt-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-[11px] font-medium tracking-[0.08em] text-ink-faint uppercase">最近执行</h3>
+                        <span class="text-[10.5px] text-ink-faint">{{ recent.length }} 条</span>
+                    </div>
+                    <p v-if="!recent.length" class="mt-3 text-center text-[11.5px] text-ink-faint">最近没有执行记录</p>
+                    <ul v-else class="mt-1 divide-y divide-line">
+                        <li v-for="row in recent" :key="row.run_id" class="py-3 text-[12px]">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button class="min-w-0 flex-1 truncate text-left text-ink hover:text-accent" type="button" @click="openRunningTask(row)">
+                                    {{ row.task_name }}
+                                </button>
+                                <span class="shrink-0 text-[10.5px] text-ink-faint">{{ row.status }}</span>
+                                <span class="shrink-0 text-[10.5px] text-ink-faint">{{ row.project_name }}</span>
+                            </div>
+                            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-ink-faint">
+                                <span>{{ row.actor || "—" }}</span>
+                                <span v-if="row.skill">· {{ row.skill }}</span>
+                                <span v-if="row.model">· {{ row.model }}</span>
+                                <span>· 第 {{ row.attempt }} 次</span>
+                                <span>· 开始 {{ fmtTime(row.started_at) }}</span>
+                                <span v-if="row.finished_at">· 结束 {{ fmtTime(row.finished_at) }}</span>
+                                <button class="ml-auto text-accent" type="button" @click="toggleLog(row.run_id)">
+                                    {{ expandedRun === row.run_id ? "收起日志" : "查看日志" }}
+                                </button>
+                            </div>
+                            <p v-if="row.error" class="mt-1 text-[11px] text-danger">{{ row.error }}</p>
+                            <pre v-if="expandedRun === row.run_id" class="mt-2 max-h-64 overflow-auto rounded border border-line bg-paper p-3 text-[11px] leading-5 whitespace-pre-wrap">{{ row.log_tail || "这次执行没有保存日志" }}</pre>
+                        </li>
+                    </ul>
+                </div>
             </div>
             <template #footer>
                 <span class="mr-auto self-center text-[11px] text-ink-faint">每 10 秒自动刷新</span>
