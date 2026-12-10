@@ -29,10 +29,9 @@ services:
     container_name: nwbd-ws-api
     environment:
       NWBD_WS_ENVIRONMENT: production
-    # 只绑 docker0 网关：共享 nginx 通过 host.docker.internal(172.17.0.1) 访问，
-    # 公网无法直连 9092；如安全组已封 9092，也可改回 0.0.0.0。
+    # owner 决定保持 0.0.0.0，由阿里云安全组封 9092（不要对公网开放）
     ports:
-      - "172.17.0.1:9092:8000"
+      - "0.0.0.0:9092:8000"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/health"]
       interval: 30s

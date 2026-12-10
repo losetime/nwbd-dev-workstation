@@ -6,9 +6,8 @@
   `api` / `consumer` / `worker` / `runner` / `reconcile`
 - 前端：静态 dist，放 `/docker_data/nginx/html/nwbd-dev-workstation/`
 - 入口：共享 nginx，域名 `devpm.workbench.nwbd.net`，`/api/` 反代到宿主 `9092`
-  - 9092 只绑 `172.17.0.1`（docker0 网关），公网无法直连；nginx 通过 `host.docker.internal` 访问
-  - 若以后安全组封了 9092，也可改回 `0.0.0.0`
-- 数据库：`postgres-dev`（宿主 5433），新库 `nwbd_workstation`，新用户 `nwbd_ws`
+  - owner 决定 9092 绑 `0.0.0.0`，由阿里云安全组封禁（不要对公网开放）
+- 数据库：`postgres-dev`（宿主 5433），新库 `devpm_workbench`，新用户 `nwbd_devpm`
 - 文件：Nextcloud `https://files.workbench.nwbd.net`，根目录 `项目`
 - 预览：kkFileView `https://preview.workbench.nwbd.net`
 
@@ -41,8 +40,8 @@ cd frontend && npm ci && npm run build
 3. 建库建用户（不要动 `infisical_db`）：
 
    ```sql
-   CREATE USER nwbd_ws WITH PASSWORD '<random>';
-   CREATE DATABASE nwbd_workstation OWNER nwbd_ws;
+   CREATE USER nwbd_devpm WITH PASSWORD '<random>';
+   CREATE DATABASE devpm_workbench OWNER nwbd_devpm;
    ```
 
 4. 上传 `docker-compose.server.yml`、`.env.server`、`model.env`
@@ -81,17 +80,22 @@ cd frontend && npm ci && npm run build
 
 已确认：
 
-- 域名 `devpm.workbench.nwbd.net`，DNS 已解析，证书待签
-- 数据库 `nwbd_workstation` / 用户 `nwbd_ws`，全新空库，不迁老数据
+- 域名 `devpm.workbench.nwbd.net`，DNS 已解析，证书已签发（含 25 域名）
+- 数据库 `devpm_workbench` / 用户 `nwbd_devpm`，全新空库，不迁老数据
+- 迁移 0001–0071 已跑；本轮 0072 由 api 启动自动执行
 - 镜像 tar 放 `/docker_images/nwbd-dev-workstation/`，前端放 `/docker_data/nginx/html/nwbd-dev-workstation/`
-- 模型直连 `https://opencode.ai`，生产不需要 `MODEL_HOST_IP` / TLS1.2 hack
+- 模型走公司百炼 `compatible-mode/v1` + `deepseek-v4.1-flash-1017`
 
-待 owner 确认：
+已完成：
 
-- 老服务由阿福停（顺序：`nwbd-fm-consumer` → 新环境验证 → `nwbd-ws-api/web`）
+- 老服务已停：`nwbd-fm-consumer`、`nwbd-fm-api/web`、`nwbd-ws-api/web`（保留可 `docker start` 恢复）
+- 老系统角色同步已用 `ROLE_SYNC_MINUTES=5256000` 关闭，避免继续消耗钉钉 API
+
+待确认：
+
 - 钉钉应用 `dingt1c8vzpm9tdbvcvr` 回调地址加 `https://devpm.workbench.nwbd.net/login`
 
 ## 6. 安全提醒（阿福实测）
 
-服务器安全组目前对公网开放了：`5432`（共享 postgres）、`5433`（postgres-dev）、`9001`（nw-workbench）、`9900`（minio）。建议一并收紧；本次只把 9092 绑到 docker0 网关规避。
+服务器安全组目前对公网开放了：`5432`（共享 postgres）、`5433`（postgres-dev）、`9001`（nw-workbench）、`9900`（minio）。建议一并收紧；9092 按 owner 决定绑 `0.0.0.0`，必须用安全组封掉。
 
