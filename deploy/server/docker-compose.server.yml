@@ -29,8 +29,16 @@ services:
     container_name: nwbd-ws-api
     environment:
       NWBD_WS_ENVIRONMENT: production
+    # 只绑 docker0 网关：共享 nginx 通过 host.docker.internal(172.17.0.1) 访问，
+    # 公网无法直连 9092；如安全组已封 9092，也可改回 0.0.0.0。
     ports:
-      - "0.0.0.0:9092:8000"
+      - "172.17.0.1:9092:8000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
 
   consumer:
     <<: *defaults
@@ -42,7 +50,8 @@ services:
       NWBD_WS_ENVIRONMENT: production
       NWBD_WS_APPROVAL_STREAM_ENABLED: "true"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   worker:
     <<: *defaults
@@ -55,7 +64,8 @@ services:
       NWBD_WS_AGENT_ENABLED: "true"
       NWBD_WS_NOTIFY_INTERVAL_SECONDS: "60"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   runner:
     <<: *defaults
@@ -74,7 +84,8 @@ services:
       - skill_cache:/var/lib/nwbd/skills
       - ./model.env:/run/secrets/model.env:ro
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   reconcile:
     <<: *defaults
@@ -85,7 +96,8 @@ services:
     environment:
       NWBD_WS_ENVIRONMENT: production
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   workspace_data:
