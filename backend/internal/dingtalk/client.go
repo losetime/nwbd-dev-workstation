@@ -89,19 +89,41 @@ func (c *Client) AccessToken(ctx context.Context, force bool) (string, error) {
 	endpoint := c.cfg.DingTalkOAPIBase + "/gettoken?appkey=" + url.QueryEscape(c.cfg.DingTalkClientID) +
 		"&appsecret=" + url.QueryEscape(c.cfg.DingTalkClientSecret)
 
+	// Docker Desktop（WSL2）偶尔只解析出 IPv6 且容器没有 IPv6 路由，
+	// 表现为 network is unreachable；这里对传输层错误重试一次。
+	token, expiresIn, err := c.fetchToken(ctx, endpoint)
+	if err != nil {
+		if token, expiresIn, err = c.fetchToken(ctx, endpoint); err != nil {
+			return "", err
+		}
+	}
+
+	c.token = token
+	ttl := expiresIn
+	if ttl <= 0 {
+		ttl = 7200
+	}
+	if ttl > int(maxTokenTTL/time.Second) {
+		ttl = int(maxTokenTTL / time.Second)
+	}
+	c.expiresUnix = now + int64(ttl) - 60
+	return c.token, nil
+}
+
+func (c *Client) fetchToken(ctx context.Context, endpoint string) (string, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("无法访问钉钉开放平台: %w", err)
+		return "", 0, fmt.Errorf("无法访问钉钉开放平台: %w", err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 
 	var payload struct {
@@ -111,22 +133,12 @@ func (c *Client) AccessToken(ctx context.Context, force bool) (string, error) {
 		ExpiresIn   int    `json:"expires_in"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return "", fmt.Errorf("钉钉鉴权响应无法解析: %w", err)
+		return "", 0, fmt.Errorf("钉钉鉴权响应无法解析: %w", err)
 	}
 	if payload.ErrCode != 0 || payload.AccessToken == "" {
-		return "", fmt.Errorf("钉钉鉴权失败: %s", payload.ErrMsg)
+		return "", 0, fmt.Errorf("钉钉鉴权失败: %s", payload.ErrMsg)
 	}
-
-	c.token = payload.AccessToken
-	ttl := payload.ExpiresIn
-	if ttl <= 0 {
-		ttl = 7200
-	}
-	if ttl > int(maxTokenTTL/time.Second) {
-		ttl = int(maxTokenTTL / time.Second)
-	}
-	c.expiresUnix = now + int64(ttl) - 60
-	return c.token, nil
+	return payload.AccessToken, payload.ExpiresIn, nil
 }
 
 // postOAPI 调用旧版 OpenAPI（access_token 走 query）。
@@ -163,15 +175,23 @@ func (c *Client) postOAPIRaw(ctx context.Context, path, token string, body any) 
 		return nil, err
 	}
 	endpoint := c.cfg.DingTalkOAPIBase + path + "?access_token=" + url.QueryEscape(token)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("调用钉钉接口失败: %w", err)
+	var resp *http.Response
+	for attempt := 0; attempt < 2; attempt++ {
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		if reqErr != nil {
+			return nil, reqErr
+		}
+		req.Header.Set("Content-Type", "application/json")
+
+		resp, err = c.http.Do(req)
+		if err == nil {
+			break
+		}
+		if attempt == 1 {
+			// 首次失败常见于容器只解析出 IPv6、无 IPv6 路由，重试一次即可落到 IPv4。
+			return nil, fmt.Errorf("调用钉钉接口失败: %w", err)
+		}
 	}
 	defer resp.Body.Close()
 
