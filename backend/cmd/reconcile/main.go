@@ -2,7 +2,7 @@
 //
 // 默认守护模式：
 //   - 每天 02:10 扫 [昨天 00:00, 现在]
-//   - 每月 1 号 02:40 扫 [30 天前, 现在]
+//   - 每月 1 号 02:40 扫 [30 天前, 现在]（1 号停机时 2、3 号启动会补跑）
 //
 // 手动执行：
 //
@@ -126,7 +126,8 @@ func main() {
 			runDaily()
 		}
 		month := now.Format("2006-01")
-		if now.Day() == 1 && lastMonthly != month && !now.Before(monthlyClock.at(now)) {
+		// 1 号 02:40 之后跑；容器在 1 号停机时，2、3 号启动会补跑一次。
+		if now.Day() <= 3 && lastMonthly != month && !now.Before(monthlyClock.at(now)) {
 			lastMonthly = month
 			runMonthly()
 		}
