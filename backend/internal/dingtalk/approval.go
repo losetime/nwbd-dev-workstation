@@ -466,10 +466,6 @@ func (c *ApprovalClient) ListContractApprovals(ctx context.Context) ([]ContractA
 	c.contractMu.Lock()
 	defer c.contractMu.Unlock()
 	ttl := 5 * time.Minute
-	if c.cfg.ContractSyncSeconds > 0 {
-		// 本地轮询模式：缩短缓存，种子合同后能尽快被发现。
-		ttl = 5 * time.Second
-	}
 	if len(c.contractCache) > 0 && time.Since(c.contractAt) < ttl {
 		return c.contractCache, nil
 	}

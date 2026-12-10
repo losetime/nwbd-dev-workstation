@@ -51,10 +51,14 @@ func Start(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClie
 	if err != nil {
 		return fmt.Errorf("拉取合同审批详情失败: %w", err)
 	}
+	return StartInstance(ctx, st, log, inst)
+}
+
+// StartInstance 与 Start 相同，但复用已取到的审批详情，避免重复调用钉钉接口。
+func StartInstance(ctx context.Context, st *store.Store, log *slog.Logger, inst *dingtalk.ProcessInstance) error {
 	if isRejected(inst) {
 		return nil
 	}
-
 	project, err := createProjectIfAbsent(ctx, st, inst, log, "合同审批发起")
 	if err != nil {
 		return err
@@ -70,22 +74,27 @@ func Apply(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClie
 	if err != nil {
 		return fmt.Errorf("拉取合同审批详情失败: %w", err)
 	}
+	return ApplyInstance(ctx, st, log, inst)
+}
+
+// ApplyInstance 与 Apply 相同，但复用已取到的审批详情。
+func ApplyInstance(ctx context.Context, st *store.Store, log *slog.Logger, inst *dingtalk.ProcessInstance) error {
 	status := strings.ToUpper(inst.Status)
 
 	switch status {
 	case "TERMINATED":
-		if id, err := st.MarkContractStatus(ctx, instanceID, "已撤销"); err != nil {
+		if id, err := st.MarkContractStatus(ctx, inst.ID, "已撤销"); err != nil {
 			return err
 		} else if id != "" {
-			log.Info("合同已撤销，项目已打标", "project", id, "instance", instanceID)
+			log.Info("合同已撤销，项目已打标", "project", id, "instance", inst.ID)
 		}
 		return nil
 	case "COMPLETED":
 		if strings.EqualFold(inst.Result, "refuse") {
-			if id, err := st.MarkContractStatus(ctx, instanceID, "已拒绝"); err != nil {
+			if id, err := st.MarkContractStatus(ctx, inst.ID, "已拒绝"); err != nil {
 				return err
 			} else if id != "" {
-				log.Info("合同被拒绝，项目已打标", "project", id, "instance", instanceID)
+				log.Info("合同被拒绝，项目已打标", "project", id, "instance", inst.ID)
 			}
 			return nil
 		}
@@ -135,13 +144,18 @@ func Rebuild(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalCl
 	if err != nil {
 		return fmt.Errorf("拉取审批详情失败: %w", err)
 	}
+	return RebuildInstance(ctx, st, log, inst)
+}
+
+// RebuildInstance 与 Rebuild 相同，但复用已取到的审批详情。
+func RebuildInstance(ctx context.Context, st *store.Store, log *slog.Logger, inst *dingtalk.ProcessInstance) error {
 	if isRejected(inst) {
 		return fmt.Errorf("审批已撤销或被拒绝，不能建目录")
 	}
 	if strings.EqualFold(inst.Status, "COMPLETED") {
-		return Apply(ctx, st, approval, log, instanceID)
+		return ApplyInstance(ctx, st, log, inst)
 	}
-	return Start(ctx, st, approval, log, instanceID)
+	return StartInstance(ctx, st, log, inst)
 }
 
 // isRejected 判断审批是否已撤销或被拒绝。

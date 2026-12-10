@@ -106,12 +106,7 @@ func main() {
 			continue
 		}
 
-		if status == "COMPLETED" {
-			err = contractsync.Apply(ctx, st, approval, log, id)
-		} else {
-			err = contractsync.Start(ctx, st, approval, log, id)
-		}
-		if err != nil {
+		if err := contractsync.RebuildInstance(ctx, st, log, inst); err != nil {
 			log.Error("重建失败", "instance", id, "error", err)
 			failed++
 		} else {

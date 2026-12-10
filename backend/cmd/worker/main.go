@@ -85,25 +85,14 @@ func main() {
 	if notifyInterval < 10*time.Second {
 		notifyInterval = time.Minute
 	}
-	// 审批状态默认靠 Stream 事件回写；轮询默认关闭，避免耗尽企业的钉钉 API 月度额度。
-	approvalInterval := time.Duration(cfg.ApprovalSyncSeconds) * time.Second
-	if approvalInterval < 30*time.Second {
-		approvalInterval = 0
-	}
-	contractSyncInterval := time.Duration(cfg.ContractSyncSeconds) * time.Second
-	if contractSyncInterval < 5*time.Second {
-		contractSyncInterval = 0
-	}
+	// 审批状态由 consumer 的 Stream 事件回写；对账交给 cmd/reconcile（每天一次），不再在 worker 里轮询。
 	log.Info("智能体 worker 已启动", "interval", interval,
-		"autonomy_interval", autonomyInterval, "notify_interval", notifyInterval,
-		"approval_sync_interval", approvalInterval, "contract_sync_interval", contractSyncInterval)
+		"autonomy_interval", autonomyInterval, "notify_interval", notifyInterval)
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	lastAutonomy := time.Time{}
 	lastNotify := time.Time{}
-	lastApprovalSync := time.Time{}
-	lastContractSync := time.Time{}
 
 	for {
 		if n, err := processBatch(ctx, st, log, modelClient, approval, cfg); err != nil {
@@ -118,14 +107,6 @@ func main() {
 		if time.Since(lastNotify) >= notifyInterval {
 			lastNotify = time.Now()
 			runNotificationScan(ctx, st, log)
-		}
-		if approvalInterval > 0 && time.Since(lastApprovalSync) >= approvalInterval {
-			lastApprovalSync = time.Now()
-			syncPendingApprovals(ctx, st, log, approval)
-		}
-		if contractSyncInterval > 0 && time.Since(lastContractSync) >= contractSyncInterval {
-			lastContractSync = time.Now()
-			syncContractProjects(ctx, st, log, approval, cfg)
 		}
 		select {
 		case <-ctx.Done():
@@ -1187,104 +1168,6 @@ func procurementTaskLink(cfg config.Config, taskID string) string {
 		return ""
 	}
 	return base + "/tasks/" + taskID
-}
-
-// syncPendingApprovals 定时同步审批中的任务；本地和生产同时连 Stream 时也能拿到状态。
-func syncPendingApprovals(ctx context.Context, st *store.Store, log *slog.Logger, approval *dingtalk.ApprovalClient) {
-	if approval == nil || !approval.Enabled() {
-		return
-	}
-	tasks, err := st.ListPendingApprovalTasks(ctx, 50)
-	if err != nil {
-		log.Warn("读取审批中的任务失败", "error", err)
-		return
-	}
-	for _, task := range tasks {
-		inst, err := approval.GetInstance(ctx, task.ApprovalInstanceID)
-		if err != nil {
-			log.Warn("读取审批详情失败", "task", task.ID, "error", err)
-			continue
-		}
-		if name := strings.TrimSpace(inst.CurrentNodeName); name != "" && name != task.ApprovalNodeName {
-			prev := task.ApprovalNodeName
-			_ = st.SetTaskApprovalNode(ctx, task.ID, name)
-			_ = st.AddTaskEvent(ctx, task.ID, "approval", "04 当前节点："+name, "", "system", "info", task.AttemptCount)
-			emit(ctx, st, log, "system", "", "task.approval_node_changed", "task", task.ID, task.ProjectID, map[string]any{
-				"from": prev, "to": name, "approval_instance": task.ApprovalInstanceID,
-			})
-			// 03 评审退回 02：给任务负责人一条重启待办，不自动改任务状态。
-			if strings.HasPrefix(prev, "03") && strings.HasPrefix(name, "02") {
-				_ = st.RequestTaskRestart(ctx, task.ID)
-				_ = st.AddTaskEvent(ctx, task.ID, "approval", "04 评审退回「02 项目策划（项目经理）」，等待负责人确认是否重启任务", "", "system", "warn", task.AttemptCount)
-				_, _ = st.CreateNotification(ctx, task.OwnerID, "task_restart_request",
-					"04 评审退回，是否重启任务？", task.Name, "/tasks/"+task.ID,
-					"task_restart_request:"+task.ID+":"+task.ApprovalInstanceID)
-				emit(ctx, st, log, "system", "", "task.restart_requested", "task", task.ID, task.ProjectID, map[string]any{
-					"approval_instance": task.ApprovalInstanceID,
-				})
-			}
-			log.Info("04 节点已同步", "task", task.ID, "from", prev, "to", name)
-		}
-		status := planapproval.StatusText(inst)
-		if status == "" || status == task.ApprovalStatus {
-			continue
-		}
-		if err := st.SetTaskApproval(ctx, task.ID, status, ""); err != nil {
-			log.Warn("回写审批状态失败", "task", task.ID, "error", err)
-			continue
-		}
-		_ = st.AddTaskEvent(ctx, task.ID, "approval", "钉钉审批："+status, "", "system", "info", task.AttemptCount)
-		emit(ctx, st, log, "system", "", "approval.status_changed", "task", task.ID, task.ProjectID, map[string]any{
-			"status": status, "approval_instance": task.ApprovalInstanceID,
-		})
-		log.Info("审批状态已同步", "task", task.ID, "status", status)
-		if status == "已通过" && task.Status == "已完成" && task.TaskTypeCode == store.TaskTypeProjectPlanCode {
-			payload, _ := json.Marshal(map[string]any{"stage": task.Stage, "task_type_code": task.TaskTypeCode})
-			_ = st.EmitEvent(ctx, store.EventInput{
-				Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
-				ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
-			})
-		}
-		// 采购审批不阻塞流程：拒绝/撤销只通知项目经理和负责人，不回退阶段。
-		if task.TaskTypeCode == store.TaskTypeProcurementListCode &&
-			(status == "已拒绝" || status == "已撤销") {
-			ids := []string{task.OwnerID}
-			if managers, err := st.ProjectManagerIDs(ctx, task.ProjectID); err == nil {
-				ids = append(ids, managers...)
-			}
-			notifyUsers(ctx, st, log, ids, "procurement_approval",
-				"采购审批"+status, "采购审批"+status+"，采购生产阶段已推进，请线下跟进。",
-				"/tasks/"+task.ID, "procurement_approval:"+task.ApprovalInstanceID)
-			_ = st.AddTaskEvent(ctx, task.ID, "approval",
-				"采购审批"+status+"，采购生产阶段已推进，请线下跟进", "", "system", "warn", task.AttemptCount)
-		}
-	}
-}
-
-// syncContractProjects 定时扫描合同审批，弥补 Stream 事件丢失；本地 mock 没有事件流时也靠它建项目。
-func syncContractProjects(
-	ctx context.Context, st *store.Store, log *slog.Logger,
-	approval *dingtalk.ApprovalClient, cfg config.Config,
-) {
-	if approval == nil || !approval.Enabled() {
-		return
-	}
-	items, err := approval.ListContractApprovals(ctx)
-	if err != nil {
-		log.Warn("扫描合同审批失败", "error", err)
-		return
-	}
-	for _, item := range items {
-		if strings.TrimSpace(item.ProjectCode) == "" {
-			continue
-		}
-		if err := contractsync.ApplyAssigned(ctx, st, approval, log, item.InstanceID, cfg.ContractAssignNode); err != nil {
-			log.Warn("合同节点建项目失败", "instance", item.InstanceID, "error", err)
-		}
-		if err := contractsync.Apply(ctx, st, approval, log, item.InstanceID); err != nil {
-			log.Warn("合同审批同步失败", "instance", item.InstanceID, "error", err)
-		}
-	}
 }
 
 // mergeTaskSkills 合并任务类型技能（锁定）与 playbook 模板技能。

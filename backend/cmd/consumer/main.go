@@ -19,6 +19,7 @@ import (
 	"github.com/open-dingtalk/dingtalk-stream-sdk-go/handler"
 	"github.com/open-dingtalk/dingtalk-stream-sdk-go/payload"
 
+	"nwbd-dev-workstation/internal/approvalsync"
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/dingtalk"
@@ -162,7 +163,7 @@ func handlerFor(
 	}
 }
 
-// handleTaskApproval 处理 04 项目策划审批的事件，回写任务状态。
+// handleTaskApproval 处理 04 项目策划 / 采购审批的事件，回写任务状态。
 func handleTaskApproval(
 	ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClient, log *slog.Logger,
 	data map[string]any, instanceID string,
@@ -180,23 +181,9 @@ func handleTaskApproval(
 		log.Error("拉取审批详情失败", "instance", instanceID, "error", err)
 		return dingevent.NewLaterResponse()
 	}
-	status := statusText(inst)
-	if status != task.ApprovalStatus {
-		if err := st.SetTaskApproval(ctx, task.ID, status, ""); err != nil {
-			log.Error("回写审批状态失败", "task", task.ID, "error", err)
-			return dingevent.NewLaterResponse()
-		}
-		_ = st.AddTaskEvent(ctx, task.ID, "approval", "钉钉审批："+status, "", "system", "info", task.AttemptCount)
-		payload, _ := json.Marshal(map[string]any{
-			"task_id": task.ID, "status": status, "approval_instance_id": instanceID,
-		})
-		if err := st.EmitEvent(ctx, store.EventInput{
-			Type: "approval.status_changed", AggregateType: "task", AggregateID: task.ID,
-			ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
-		}); err != nil {
-			log.Warn("写入审批状态事件失败", "task", task.ID, "error", err)
-		}
-		log.Info("审批状态已更新", "task", task.ID, "status", status, "instance", instanceID)
+	if _, err := approvalsync.ApplyTask(ctx, st, log, task, inst); err != nil {
+		log.Error("回写审批状态失败", "task", task.ID, "error", err)
+		return dingevent.NewLaterResponse()
 	}
 	return dingevent.NewSuccessResponse()
 }
@@ -266,22 +253,6 @@ func handleContractApproval(
 		return dingevent.NewLaterResponse()
 	}
 	return dingevent.NewSuccessResponse()
-}
-
-func statusText(inst *dingtalk.ProcessInstance) string {
-	switch strings.ToUpper(inst.Status) {
-	case "RUNNING":
-		return "审批中"
-	case "COMPLETED":
-		if strings.EqualFold(inst.Result, "refuse") {
-			return "已拒绝"
-		}
-		return "已通过"
-	case "TERMINATED":
-		return "已撤销"
-	default:
-		return inst.Status
-	}
 }
 
 // newLogger 用标准库文本 handler，容器里直接看。
