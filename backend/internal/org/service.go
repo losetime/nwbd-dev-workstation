@@ -68,7 +68,8 @@ func (s *Service) Sync(ctx context.Context) (SyncResult, error) {
 // StartSync 启动定时同步：启动即同步一次，之后按 interval 刷新。
 func (s *Service) StartSync(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
-		interval = 30 * time.Minute
+		s.log.Info("通讯录定时同步已关闭（需要时走手动同步）")
+		return
 	}
 	go func() {
 		if _, err := s.Sync(ctx); err != nil {

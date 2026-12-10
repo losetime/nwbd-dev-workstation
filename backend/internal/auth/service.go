@@ -118,6 +118,12 @@ func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*s
 		return nil, "", err
 	}
 
+	// 角色只在首次登录时同步一次；之后不再定时/每次登录拉钉钉管理员列表。
+	firstLogin := true
+	if existing, lookupErr := s.store.GetPersonByDingID(ctx, loginUser.UserID); lookupErr == nil && existing != nil && existing.LastLoginAt != nil {
+		firstLogin = false
+	}
+
 	user, err := s.store.SyncPersonOnLogin(ctx, store.Person{
 		ID:             store.NewID(),
 		DingTalkUserID: loginUser.UserID,
@@ -133,11 +139,13 @@ func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*s
 	}
 
 	// 角色以钉钉管理员列表为准：默认 member，主/子管理员由同步提升。
-	// 同步失败不影响登录，沿用库里的旧角色。
-	if syncErr := s.SyncRoles(ctx); syncErr != nil {
-		s.log.Warn("登录时同步钉钉角色失败，沿用现有角色", "user", user.Name, "error", syncErr)
-	} else if refreshed, lookupErr := s.store.UserInfo(ctx, user.ID); lookupErr == nil && refreshed != nil {
-		user = *refreshed
+	// 只在首次登录同步一次，失败不影响登录，沿用库里的旧角色。
+	if firstLogin {
+		if syncErr := s.SyncRoles(ctx); syncErr != nil {
+			s.log.Warn("首次登录同步钉钉角色失败，沿用现有角色", "user", user.Name, "error", syncErr)
+		} else if refreshed, lookupErr := s.store.UserInfo(ctx, user.ID); lookupErr == nil && refreshed != nil {
+			user = *refreshed
+		}
 	}
 
 	token, expiresAt, tokenHash, err := s.issueToken()
@@ -232,7 +240,8 @@ func (s *Service) SyncRoles(ctx context.Context) error {
 // 失败只记日志，等待下一轮；不影响服务和登录。
 func (s *Service) StartRoleSync(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
-		interval = 10 * time.Minute
+		s.log.Info("钉钉角色定时同步已关闭（只在首次登录同步一次）")
+		return
 	}
 	go func() {
 		if err := s.SyncRoles(ctx); err != nil {

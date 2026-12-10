@@ -168,8 +168,8 @@ func Load() (Config, error) {
 		LoginRedirect:        env("NWBD_WS_LOGIN_REDIRECT", ""),
 		ActAsEnabled:         envBool("NWBD_WS_ACT_AS_ENABLED", false),
 		TokenTTLDays:         envInt("NWBD_WS_TOKEN_TTL_DAYS", 30),
-		RoleSyncMinutes:      envInt("NWBD_WS_ROLE_SYNC_MINUTES", 10),
-		DirectorySyncMinutes: envInt("NWBD_WS_DIRECTORY_SYNC_MINUTES", 30),
+		RoleSyncMinutes:      envInt("NWBD_WS_ROLE_SYNC_MINUTES", 0),
+		DirectorySyncMinutes: envInt("NWBD_WS_DIRECTORY_SYNC_MINUTES", 0),
 
 		MaxUploadMB: envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
 
