@@ -14,6 +14,7 @@ import {
     projectPlanURL,
     projectPlanPreviewURL,
     rebuildProjectDir,
+    proposeProjectStart,
     saveMilestonePlan,
     saveProjectPersonnel,
     updateMilestone,
@@ -73,6 +74,9 @@ const rebuildingDir = ref(false);
 
 const project = computed(() => detail.value?.project ?? null);
 const canManage = computed(() => detail.value?.can_manage === true);
+const hasPendingStart = computed(
+    () => (detail.value?.pending_decisions ?? []).some((d) => d.action === "project.start"),
+);
 const canRebuildDir = computed(() => auth.can("sysadmin") && !!project.value?.contract_instance_id);
 const isBoss = computed(() => {
     const u = auth.user.value;
@@ -248,6 +252,22 @@ function canDecideDecision(d: DecisionItem): boolean {
     if (!canManage.value) return false;
     if (d.risk_level === "L3") return isBoss.value;
     return true;
+}
+
+/** 重新提交启动确认（项目被拒绝后停在未开始）。 */
+const startingProject = ref(false);
+async function resubmitProjectStart(): Promise<void> {
+    if (startingProject.value) return;
+    startingProject.value = true;
+    try {
+        await proposeProjectStart(projectId.value);
+        toast.success("已提交启动确认，等待部门经理批准");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "提交失败");
+    } finally {
+        startingProject.value = false;
+    }
 }
 
 async function decideStage(d: DecisionItem, status: "已批准" | "已拒绝"): Promise<void> {
@@ -913,6 +933,15 @@ onMounted(load);
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openInfo">编辑信息</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openStatus">
                         状态：{{ project.status }}
+                    </button>
+                    <button
+                        v-if="canManage && project?.status === '未开始' && !hasPendingStart"
+                        class="btn-solid !py-1.5 text-[12px]"
+                        type="button"
+                        :disabled="startingProject"
+                        @click="resubmitProjectStart"
+                    >
+                        {{ startingProject ? "提交中…" : "重新启动" }}
                     </button>
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPlan">填写节点计划</button>
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openExecConfig">执行配置</button>

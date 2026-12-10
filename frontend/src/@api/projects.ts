@@ -189,6 +189,14 @@ export function decideProjectDecision(
     });
 }
 
+/** 重新提交「确认启动」提议（项目被拒绝后停在未开始）。 */
+export function proposeProjectStart(projectId: string): Promise<{ decision_id: string }> {
+    return request(`/api/projects/${projectId}/start-proposal`, {
+        method: "POST",
+        body: "{}",
+    });
+}
+
 export interface CreateProjectPayload {
     code: string;
     name: string;
