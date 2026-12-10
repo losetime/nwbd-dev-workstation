@@ -377,7 +377,9 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 	amount := pick(req.Amount, "MOCK_CONTRACT_AMOUNT", "996000")
 	pmID := pick(req.PMID, "MOCK_PM_ID", "17361269875072498")
 	pmName := pick(req.PMName, "MOCK_PM_NAME", "朱凯亮")
-	draft := pick(req.DraftURL, "MOCK_CONTRACT_DRAFT_URL", "http://127.0.0.1:8788/mock/draft.pdf")
+	// 默认留空：由 runner 从项目「售前与合同签订」目录里自动挑初稿。
+	// 需要固定文件时再在请求或 MOCK_CONTRACT_DRAFT_URL 里填地址。
+	draft := pick(req.DraftURL, "MOCK_CONTRACT_DRAFT_URL", "")
 
 	s.mu.Lock()
 	instID := s.contract

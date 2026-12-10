@@ -312,7 +312,8 @@ services:
     environment:
       MOCK_ADDR: ":8788"
       MOCK_CONTRACT_INSTANCE: ${MOCK_CONTRACT_INSTANCE:-okeiHcI-RTukhrsTmLcIpw05041796116798}
-      MOCK_CONTRACT_DRAFT_URL: ${MOCK_CONTRACT_DRAFT_URL:-http://127.0.0.1:8788/mock/draft.pdf}
+      # 合同初稿地址：留空则由 runner 从项目「售前与合同签订」目录自动挑
+      MOCK_CONTRACT_DRAFT_URL: ${MOCK_CONTRACT_DRAFT_URL:-}
       # 种子/清空后回调平台本地开发接口（api 容器名可达）
       DEV_SYNC_URL: ${DEV_SYNC_URL:-http://api:8000/internal/dev/rebuild}
       DEV_CLEAR_URL: ${DEV_CLEAR_URL:-http://api:8000/internal/dev/clear-projects}

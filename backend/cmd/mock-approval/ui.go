@@ -127,7 +127,7 @@ aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-
     <div class="mrow"><label>合同金额</label><input id="s-amount" placeholder="996000"></div>
     <div class="mrow"><label>项目经理 ID</label><input id="s-pmid" placeholder="17361269875072498"></div>
     <div class="mrow"><label>项目经理</label><input id="s-pmname" placeholder="朱凯亮"></div>
-    <div class="mrow"><label>初稿地址</label><input id="s-draft" placeholder="留空用 http://127.0.0.1:8788/mock/draft.pdf"></div>
+    <div class="mrow"><label>初稿地址</label><input id="s-draft" placeholder="留空则从项目「售前与合同签订」目录自动挑"></div>
     <div class="mfoot">
       <button class="btn" id="seedCancel">取消</button>
       <button class="btn primary" id="seedSubmit">种子</button>
