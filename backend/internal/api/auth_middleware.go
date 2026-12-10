@@ -66,6 +66,10 @@ func (a *API) withAuth(next http.Handler) http.Handler {
 
 // isPublicPath 返回无需登录即可访问的接口。
 func isPublicPath(path string) bool {
+	// 预览签名直链：凭票据访问（HMAC 校验在处理器里），kkFileView 服务端拉文件用。
+	if strings.HasPrefix(path, "/api/public/files/") {
+		return true
+	}
 	switch path {
 	case "/api/health", "/api/ready",
 		"/api/auth/config", "/api/auth/device", "/api/auth/device/poll", "/api/auth/dingtalk/exchange":

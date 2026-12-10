@@ -16,6 +16,7 @@ import (
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/org"
+	"nwbd-dev-workstation/internal/preview"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
 )
@@ -30,6 +31,7 @@ type API struct {
 	skills    *skills.Client
 	approval  *dingtalk.ApprovalClient
 	ding      *dingtalk.Client
+	preview   *preview.Signer
 	log       *slog.Logger
 	startedAt time.Time
 }
@@ -50,6 +52,7 @@ func New(
 		cfg: cfg, store: st, auth: authService, org: orgService,
 		dav: davClient, skills: skillsClient, ding: dingClient,
 		approval: approvalClient, log: log, startedAt: time.Now(),
+		preview: preview.NewSigner(cfg.PreviewSecret, time.Duration(cfg.PreviewTTLSeconds)*time.Second),
 	}
 }
 
@@ -59,6 +62,8 @@ func (a *API) Router() http.Handler {
 
 	mux.HandleFunc("GET /api/health", a.health)
 	mux.HandleFunc("GET /api/ready", a.ready)
+	// 预览签名直链：免登录，靠 HMAC 票据鉴权，供 kkFileView 服务端拉取文件
+	mux.HandleFunc("GET /api/public/files/{ticket}", a.servePreviewFile)
 	// 本地开发接口：仅 environment=local 且令牌匹配时可用
 	mux.HandleFunc("POST /internal/dev/rebuild", a.devGuard(a.devRebuild))
 	mux.HandleFunc("POST /internal/dev/clear-projects", a.devGuard(a.devClearProjects))
@@ -113,6 +118,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}", a.getProject)
 	mux.HandleFunc("GET /api/projects/{id}/file-dir", a.getProjectFileDir)
 	mux.HandleFunc("GET /api/projects/{id}/plan/file", a.downloadProjectPlan)
+	mux.HandleFunc("GET /api/projects/{id}/plan/preview-url", a.projectPlanPreviewURL)
 	mux.HandleFunc("DELETE /api/projects/{id}", a.deleteProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", a.updateProject)
 	mux.HandleFunc("PATCH /api/projects/{id}/status", a.updateProjectStatus)
@@ -141,6 +147,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/my/tasks", a.listMyTasks)
 	mux.HandleFunc("GET /api/my/tasks/{id}", a.getMyTask)
 	mux.HandleFunc("GET /api/my/tasks/{id}/template", a.downloadTaskTemplate)
+	mux.HandleFunc("GET /api/my/tasks/{id}/template/preview-url", a.taskTemplatePreviewURL)
 	mux.HandleFunc("PATCH /api/my/tasks/{id}", a.updateMyTask)
 	mux.HandleFunc("PATCH /api/my/tasks/{id}/status", a.updateMyTaskStatus)
 	mux.HandleFunc("POST /api/my/tasks/{id}/log", a.logMyTask)
@@ -149,6 +156,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/my/tasks/{id}/start", a.startMyTask)
 	mux.HandleFunc("POST /api/my/tasks/{id}/artifacts", a.uploadTaskArtifact)
 	mux.HandleFunc("GET /api/my/tasks/{id}/artifacts/{artifactId}", a.downloadTaskArtifact)
+	mux.HandleFunc("GET /api/my/tasks/{id}/artifacts/{artifactId}/preview-url", a.taskArtifactPreviewURL)
 	mux.HandleFunc("POST /api/my/tasks/{id}/artifacts/{artifactId}/confirm", a.confirmTaskArtifact)
 	mux.HandleFunc("POST /api/my/tasks/{id}/artifacts/confirm-all", a.confirmAllTaskArtifacts)
 	mux.HandleFunc("POST /api/my/tasks/{id}/restart", a.restartTask)

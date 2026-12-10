@@ -418,6 +418,22 @@ export function artifactURL(taskId: string, artifactId: string): string {
     return `/api/my/tasks/${taskId}/artifacts/${artifactId}`;
 }
 
+export interface PreviewLink {
+    preview_url: string;
+    file_url: string;
+    expires_in: number;
+}
+
+/** 产出在线预览地址（kkFileView）的查询端点。 */
+export function artifactPreviewURL(taskId: string, artifactId: string): string {
+    return `/api/my/tasks/${taskId}/artifacts/${artifactId}/preview-url`;
+}
+
+/** 任务模板在线预览地址（kkFileView）的查询端点。 */
+export function templatePreviewURL(taskId: string): string {
+    return `/api/my/tasks/${taskId}/template/preview-url`;
+}
+
 /** 新增子任务（仅任务负责人）。 */
 export function createSubtask(taskId: string, title: string): Promise<Subtask> {
     return request<Subtask>(`/api/my/tasks/${taskId}/subtasks`, {

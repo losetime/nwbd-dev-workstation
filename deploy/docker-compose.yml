@@ -56,6 +56,10 @@ services:
       NWBD_WS_PROCUREMENT_COMPANY: ${PROCUREMENT_COMPANY:-诺维北斗}
       NWBD_WS_PROCUREMENT_PROJECT_NO: ${PROCUREMENT_PROJECT_NO:-relate}
       NWBD_WS_PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8090}
+      NWBD_WS_PREVIEW_BASE: ${PREVIEW_BASE:-}
+      NWBD_WS_PREVIEW_FILE_BASE: ${PREVIEW_FILE_BASE:-}
+      NWBD_WS_PREVIEW_SECRET: ${PREVIEW_SECRET:-}
+      NWBD_WS_PREVIEW_TTL_SECONDS: ${PREVIEW_TTL_SECONDS:-600}
       NWBD_WS_LOGIN_REDIRECT: ${LOGIN_REDIRECT:-}
       NWBD_WS_ACT_AS_ENABLED: ${ACT_AS_ENABLED:-true}
       NWBD_WS_TOKEN_TTL_DAYS: ${TOKEN_TTL_DAYS:-30}
@@ -317,6 +321,29 @@ services:
       - "0.0.0.0:8788:8788"
     depends_on:
       - api
+    networks:
+      - nwbd-dev-workstation-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # 本地联调用的 kkFileView；默认不启动：docker compose --profile preview up -d kkfileview
+  kkfileview:
+    image: keking/kkfileview:4.1.0
+    container_name: nwbd-ws-kkfileview
+    profiles: ["preview"]
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8012:8012"
+    environment:
+      KK_BASE_URL: ${PREVIEW_BASE:-http://127.0.0.1:8012}
+      # 注意语义是反的：true = 关闭上传（application.properties 里赋值给 file.upload.disable）
+      KK_FILE_UPLOAD_ENABLED: "true"
+      TZ: Asia/Shanghai
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - nwbd-dev-workstation-net
     logging:

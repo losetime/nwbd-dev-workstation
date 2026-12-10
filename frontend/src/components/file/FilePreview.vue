@@ -20,13 +20,16 @@ const props = defineProps<{
     taskId?: string;
     artifactId?: string;
     fileUrl?: string;
+    /** 在线预览地址（kkFileView）；有值时优先用它，失败再回退本地渲染。 */
+    previewEndpoint?: string;
 }>();
 
 const emit = defineEmits<{ close: [] }>();
 
 const loading = ref(false);
 const error = ref("");
-const kind = ref<"docx" | "xlsx" | "pptx" | "pdf" | "image" | "markdown" | "unsupported" | "">("");
+const kind = ref<"kkfileview" | "docx" | "xlsx" | "pptx" | "pdf" | "image" | "markdown" | "unsupported" | "">("");
+const frameUrl = ref("");
 const buffer = shallowRef<ArrayBuffer | null>(null);
 const text = ref("");
 const imageUrl = ref("");
@@ -56,6 +59,7 @@ function cleanup(): void {
     }
     buffer.value = null;
     text.value = "";
+    frameUrl.value = "";
 }
 
 async function load(): Promise<void> {
@@ -66,6 +70,25 @@ async function load(): Promise<void> {
 
     try {
         if (!props.open) return;
+
+        // 优先走 kkFileView：后端返回短时签名直链拼好的预览地址。
+        if (props.previewEndpoint) {
+            try {
+                const res = await fetch(props.previewEndpoint, { credentials: "same-origin" });
+                if (res.ok) {
+                    const body = (await res.json()) as { data?: { preview_url?: string } };
+                    const link = body.data?.preview_url;
+                    if (link) {
+                        frameUrl.value = link;
+                        kind.value = "kkfileview";
+                        return;
+                    }
+                }
+            } catch {
+                // 预览服务不可用时回退到本地渲染
+            }
+        }
+
         if (props.size && props.size > MAX_PREVIEW_BYTES) {
             error.value = "文件超过 100 MB，请下载后查看";
             return;
@@ -120,7 +143,7 @@ watch(
 );
 
 watch(
-    () => [props.artifactId, props.fileUrl, props.name],
+    () => [props.artifactId, props.fileUrl, props.name, props.previewEndpoint],
     () => {
         if (props.open) void load();
     },
@@ -145,6 +168,12 @@ function close(): void {
                     下载文件
                 </a>
             </div>
+            <iframe
+                v-else-if="kind === 'kkfileview' && frameUrl"
+                :src="frameUrl"
+                class="h-full w-full border-0"
+                allowfullscreen
+            />
             <DocxViewer v-else-if="kind === 'docx' && buffer" :src="buffer" />
             <XlsxViewer v-else-if="kind === 'xlsx' && buffer" :src="buffer" />
             <PptxViewer v-else-if="kind === 'pptx' && buffer" :src="buffer" />

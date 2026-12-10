@@ -50,6 +50,15 @@ type Config struct {
 
 	// PublicBaseURL 是本系统对外地址，用于拼登录页与跳转。
 	PublicBaseURL string
+	// PreviewBase 是 kkFileView 的对外地址，例如 https://preview.workbench.nwbd.net；留空表示不启用在线预览。
+	PreviewBase string
+	// PreviewFileBase 是 kkFileView 拉取文件时使用的本站地址；留空则用 PublicBaseURL。
+	// 本地 kkFileView 容器访问宿主机时通常要填 http://host.docker.internal:8090。
+	PreviewFileBase string
+	// PreviewSecret 是预览直链的 HMAC 密钥；留空则进程内随机生成。
+	PreviewSecret string
+	// PreviewTTLSeconds 是预览直链有效期。
+	PreviewTTLSeconds int
 	// LoginRedirect 是钉钉扫码登录的 redirect_uri，必须与钉钉后台登记的一致。
 	// 留空则用 PublicBaseURL + /login。
 	LoginRedirect string
@@ -152,6 +161,10 @@ func Load() (Config, error) {
 		ContractAssignNode:     env("NWBD_WS_CONTRACT_ASSIGN_NODE", "项目部经理指派项目经理"),
 
 		PublicBaseURL:        strings.TrimRight(env("NWBD_WS_PUBLIC_BASE_URL", "http://127.0.0.1:8090"), "/"),
+		PreviewBase:          strings.TrimRight(env("NWBD_WS_PREVIEW_BASE", ""), "/"),
+		PreviewFileBase:      strings.TrimRight(env("NWBD_WS_PREVIEW_FILE_BASE", ""), "/"),
+		PreviewSecret:        env("NWBD_WS_PREVIEW_SECRET", ""),
+		PreviewTTLSeconds:    envInt("NWBD_WS_PREVIEW_TTL_SECONDS", 600),
 		LoginRedirect:        env("NWBD_WS_LOGIN_REDIRECT", ""),
 		ActAsEnabled:         envBool("NWBD_WS_ACT_AS_ENABLED", false),
 		TokenTTLDays:         envInt("NWBD_WS_TOKEN_TTL_DAYS", 30),

@@ -26,6 +26,8 @@ import {
     updateMyTaskStatus,
     updateSubtask,
     uploadArtifact,
+    artifactPreviewURL,
+    templatePreviewURL,
     type BoardTask,
     type SkillInputList,
     type SkillItem,
@@ -84,6 +86,9 @@ const confirming = ref("");
 const restartBusy = ref(false);
 const previewOpen = ref(false);
 const previewArtifact = ref<TaskArtifact | null>(null);
+const previewEndpoint = ref("");
+const templatePreviewOpen = ref(false);
+const templatePreviewEndpoint = ref("");
 const dock = useChatDock();
 
 const modal = ref("");
@@ -457,7 +462,14 @@ async function retryArchive(): Promise<void> {
 /** 打开产出预览。 */
 function openPreview(art: TaskArtifact): void {
     previewArtifact.value = art;
+    previewEndpoint.value = artifactPreviewURL(taskId.value, art.id);
     previewOpen.value = true;
+}
+
+/** 打开任务模板预览。 */
+function openTemplatePreview(): void {
+    templatePreviewEndpoint.value = templatePreviewURL(taskId.value);
+    templatePreviewOpen.value = true;
 }
 
 /** 负责人确认单个产出。 */
@@ -701,6 +713,14 @@ onUnmounted(() => {
                     >
                         下载模板：{{ templateName }}
                     </a>
+                    <button
+                        v-if="templateName"
+                        class="btn-quiet !py-1.5 text-[12px]"
+                        type="button"
+                        @click="openTemplatePreview"
+                    >
+                        预览模板
+                    </button>
                     <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="modal = 'timeline'">执行时间线</button>
                     <RouterLink class="btn-ghost !py-1.5 text-[12px]" :to="`/projects/${task.project_id}`">看项目 →</RouterLink>
                 </div>
@@ -1278,7 +1298,14 @@ onUnmounted(() => {
             :size="previewArtifact?.size"
             :task-id="taskId"
             :artifact-id="previewArtifact?.id"
+            :preview-endpoint="previewEndpoint"
             @close="previewOpen = false"
+        />
+        <FilePreview
+            :open="templatePreviewOpen"
+            :name="templateName"
+            :preview-endpoint="templatePreviewEndpoint"
+            @close="templatePreviewOpen = false"
         />
     </section>
 </template>

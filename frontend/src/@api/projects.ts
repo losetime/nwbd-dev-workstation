@@ -166,6 +166,17 @@ export function projectPlanURL(id: string): string {
     return `/api/projects/${id}/plan/file`;
 }
 
+export interface PreviewLink {
+    preview_url: string;
+    file_url: string;
+    expires_in: number;
+}
+
+/** 项目策划书在线预览地址（kkFileView）的查询端点。 */
+export function projectPlanPreviewURL(id: string): string {
+    return `/api/projects/${id}/plan/preview-url`;
+}
+
 /** 项目经理 / 部门经理确认阶段推进提议。 */
 export function decideProjectDecision(
     projectId: string,

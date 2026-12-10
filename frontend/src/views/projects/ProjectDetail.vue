@@ -12,6 +12,7 @@ import {
     getProjectFileDir,
     listPersonnelCandidates,
     projectPlanURL,
+    projectPlanPreviewURL,
     rebuildProjectDir,
     saveMilestonePlan,
     saveProjectPersonnel,
@@ -65,6 +66,7 @@ const saving = ref(false);
 const deciding = ref("");
 const modalError = ref("");
 const planPreviewOpen = ref(false);
+const planPreviewEndpoint = ref("");
 
 const fileDir = ref<ProjectFileDir | null>(null);
 const rebuildingDir = ref(false);
@@ -805,6 +807,7 @@ function planTone(status: string): string {
 /** 打开项目策划书预览。 */
 function openPlanPreview(): void {
     if (!detail.value?.plan.uploaded) return;
+    planPreviewEndpoint.value = projectPlanPreviewURL(projectId.value);
     planPreviewOpen.value = true;
 }
 
@@ -1742,6 +1745,7 @@ onMounted(load);
             :name="detail?.plan?.file_name || ''"
             :size="detail?.plan?.size"
             :file-url="projectPlanURL(projectId)"
+            :preview-endpoint="planPreviewEndpoint"
             @close="planPreviewOpen = false"
         />
     </section>
