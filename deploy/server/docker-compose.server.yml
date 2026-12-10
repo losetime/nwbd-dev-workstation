@@ -1,0 +1,94 @@
+# 新服务器（47.95.249.44）部署用 compose
+#
+# 约定（与阿福确认过）：
+# - 前端走共享 nginx 静态目录，不起 web 容器
+# - 数据库用 postgres-dev（宿主 5433），api 发布宿主 9092
+# - 同一个镜像跑 api / consumer / worker / runner / reconcile
+#
+# 用法：
+#   docker compose -f docker-compose.server.yml up -d
+
+name: nwbd-dev-workstation
+
+x-service-defaults: &defaults
+  image: nwbd-dev-workstation-api:latest
+  restart: unless-stopped
+  env_file:
+    - .env.server
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  api:
+    <<: *defaults
+    container_name: nwbd-ws-api
+    environment:
+      NWBD_WS_ENVIRONMENT: production
+    ports:
+      - "0.0.0.0:9092:8000"
+
+  consumer:
+    <<: *defaults
+    container_name: nwbd-ws-consumer
+    entrypoint: ["/usr/local/bin/consumer"]
+    healthcheck:
+      disable: true
+    environment:
+      NWBD_WS_ENVIRONMENT: production
+      NWBD_WS_APPROVAL_STREAM_ENABLED: "true"
+    depends_on:
+      - api
+
+  worker:
+    <<: *defaults
+    container_name: nwbd-ws-worker
+    entrypoint: ["/usr/local/bin/worker"]
+    healthcheck:
+      disable: true
+    environment:
+      NWBD_WS_ENVIRONMENT: production
+      NWBD_WS_AGENT_ENABLED: "true"
+      NWBD_WS_NOTIFY_INTERVAL_SECONDS: "60"
+    depends_on:
+      - api
+
+  runner:
+    <<: *defaults
+    container_name: nwbd-ws-runner
+    entrypoint: ["/usr/local/bin/runner"]
+    healthcheck:
+      disable: true
+    environment:
+      NWBD_WS_ENVIRONMENT: production
+      NWBD_WS_RUNNER_ENABLED: "true"
+      NWBD_WS_SANDBOX_ENABLED: "true"
+      NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - workspace_data:/var/lib/nwbd/workspaces
+      - skill_cache:/var/lib/nwbd/skills
+      - ./model.env:/run/secrets/model.env:ro
+    depends_on:
+      - api
+
+  reconcile:
+    <<: *defaults
+    container_name: nwbd-ws-reconcile
+    entrypoint: ["/usr/local/bin/reconcile"]
+    healthcheck:
+      disable: true
+    environment:
+      NWBD_WS_ENVIRONMENT: production
+    depends_on:
+      - api
+
+volumes:
+  workspace_data:
+    name: nwbd-ws-workspaces
+  skill_cache:
+    name: nwbd-ws-skill-cache
