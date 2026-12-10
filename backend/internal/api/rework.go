@@ -28,14 +28,8 @@ func (a *API) reworkTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "REWORK_NOT_ALLOWED", "当前任务不在可退回阶段", nil)
 		return
 	}
-	allowed := task.OwnerID == user.ID || isBoss(user)
-	if !allowed {
-		if manager, err := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID); err == nil {
-			allowed = manager
-		}
-	}
-	if !allowed {
-		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人、项目经理或部门经理可以退回返工", nil)
+	if task.OwnerID != user.ID {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以退回返工", nil)
 		return
 	}
 

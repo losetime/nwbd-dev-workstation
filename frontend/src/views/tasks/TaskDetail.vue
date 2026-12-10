@@ -158,7 +158,7 @@ const approvalLocked = computed(() => {
 });
 
 const canConfirmArtifacts = computed(
-    () => canOperate.value && !approvalLocked.value && task.value?.review_status !== "待复核",
+    () => isOwner.value && !approvalLocked.value && task.value?.review_status !== "待复核",
 );
 
 const pendingArtifacts = computed(() =>
@@ -905,17 +905,7 @@ onUnmounted(() => {
                     <section v-if="pendingArtifacts.length" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">待确认产出</h3>
-                            <div class="flex items-center gap-2">
-                                <span class="text-[10.5px] text-ink-faint">{{ pendingArtifacts.length }} 个</span>
-                                <button
-                                    v-if="isOwner || canReview"
-                                    class="btn-quiet !py-1 text-[11.5px]"
-                                    type="button"
-                                    @click="reworkOpen = true"
-                                >
-                                    退回返工
-                                </button>
-                            </div>
+                            <span class="text-[10.5px] text-ink-faint">{{ pendingArtifacts.length }} 个</span>
                         </div>
                         <p v-if="task.review_status === '待复核'" class="mt-2 text-[11.5px] text-ink-faint">复核中，复核通过后才能确认。</p>
                         <p v-else-if="approvalLocked" class="mt-2 text-[11.5px] text-ink-faint">04 已进入评审，产出暂不能确认。</p>
@@ -937,6 +927,14 @@ onUnmounted(() => {
                                         @click="confirmArtifact(a)"
                                     >
                                         {{ confirming === a.id ? "确认中…" : a.confirm_status === "失败" ? "重试" : "确认" }}
+                                    </button>
+                                    <button
+                                        v-if="isOwner && task.review_status !== '待复核' && !approvalLocked"
+                                        class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
+                                        type="button"
+                                        @click="reworkOpen = true"
+                                    >
+                                        退回返工
                                     </button>
                                 </div>
                             </li>
