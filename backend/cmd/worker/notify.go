@@ -78,19 +78,30 @@ func runNotificationScan(ctx context.Context, st *store.Store, log *slog.Logger)
 	}
 
 	// 系统待办：例如「为项目创建项目策划任务」，现在只走通知。
-	// 「产出已上传」「任务缺少负责人」只进「我的待办」，不再复制到通知。
+	// 已经在「我的待办」里展示的，不再复制到通知。
 	systemTodos, err := st.ListPendingSystemTodos(ctx, 100)
 	if err != nil {
 		log.Warn("读取系统待办失败", "error", err)
 	} else {
 		for _, item := range systemTodos {
-			if item.Kind == "artifact_uploaded" || item.Kind == "task_missing_owner" || item.Kind == "early_start_blocked" {
+			if isTodoNotificationKind(item.Kind) {
 				continue
 			}
 			notifyUsers(ctx, st, log, []string{item.UserID}, "system_todo",
 				item.Title, item.ProjectName, projectLink(item.ProjectID), "system_todo:"+item.ID)
 		}
 	}
+}
+
+// isTodoNotificationKind 判断这类系统待办是否已经出现在「我的待办」列表里。
+// 已进入待办的内容不再发站内通知，避免同一件事在待办和右上角各提醒一次。
+// 新增待办类型时，如果它会被 listTodos 聚合成待办项，记得加到这里。
+func isTodoNotificationKind(kind string) bool {
+	switch kind {
+	case "artifact_uploaded", "task_missing_owner", "early_start_blocked":
+		return true
+	}
+	return false
 }
 
 // notifyAssigned 任务派给某个人时提醒一次。
