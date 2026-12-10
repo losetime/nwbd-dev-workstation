@@ -160,10 +160,13 @@ const execItems = ref<ProjectExecutionItem[]>([]);
 const execMembers = ref<ProjectExecutionMember[]>([]);
 const execLoading = ref(false);
 const execSaving = ref(false);
+const showSkipped = ref(false);
+const skippedCount = computed(() => execItems.value.filter((item) => item.skip).length);
 
 const execGroups = computed(() => {
     const out: { name: string; items: ProjectExecutionItem[] }[] = [];
     for (const item of execItems.value) {
+        if (!showSkipped.value && item.skip) continue;
         let group = out.find((g) => g.name === item.stage_name);
         if (!group) {
             group = { name: item.stage_name || "其他", items: [] };
@@ -177,6 +180,7 @@ const execGroups = computed(() => {
 async function openExecConfig(): Promise<void> {
     modal.value = "exec";
     modalError.value = "";
+    showSkipped.value = false;
     execLoading.value = true;
     try {
         const data = await getExecutionConfig(projectId.value);
@@ -1495,6 +1499,13 @@ onMounted(load);
                 负责人留空时按任务类型的默认岗位，自动取该岗位加入最早的成员；手动选人则优先用手动设置。
                 前置任务完成后，当前阶段直接下发，后续阶段会先生成待确认提议。只影响新建任务。
             </p>
+            <div class="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
+                <span class="text-[11px] text-ink-faint">已跳过 {{ skippedCount }} 个任务</span>
+                <label class="flex cursor-pointer items-center gap-2 text-[11.5px] text-ink-soft">
+                    <input v-model="showSkipped" class="h-3.5 w-3.5" type="checkbox" />
+                    显示已跳过的任务
+                </label>
+            </div>
             <p v-if="execLoading" class="mt-4 text-[12px] text-ink-faint">正在读取…</p>
             <p v-else-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <div v-else class="mt-3 max-h-[520px] space-y-3 overflow-y-auto pr-1">

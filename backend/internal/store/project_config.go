@@ -128,9 +128,7 @@ var contractDefaultTasks = map[string]bool{
 	"TT07": true, // 需求对接
 	"TT08": true, // 需求规格说明书文档
 	"TT11": true, // 总体技术方案文档
-	"TT14": true, // 软件设计（含数据库设计）
 	"TT15": true, // 软件设计说明文档
-	"TT16": true, // 软件设计说明汇报PPT
 	"TT18": true, // 编码
 	"TT19": true, // 自测试
 	"TT20": true, // 软件测试用例文档
