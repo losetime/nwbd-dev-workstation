@@ -558,6 +558,21 @@ export function submitSkillInput(
     });
 }
 
+/** 退回返工：提交意见与参考文件，任务会重新执行。 */
+export function reworkTask(
+    taskId: string,
+    note: string,
+    files: File[],
+): Promise<{ ok: boolean; attempt: number }> {
+    const form = new FormData();
+    form.set("note", note);
+    files.forEach((file) => form.append("files", file));
+    return request<{ ok: boolean; attempt: number }>(`/api/my/tasks/${taskId}/rework`, {
+        method: "POST",
+        body: form,
+    });
+}
+
 /** 技能输入文件下载地址。 */
 export function skillInputFileURL(taskId: string, fileId: string): string {
     return `/api/tasks/${taskId}/skill-inputs/files/${fileId}`;

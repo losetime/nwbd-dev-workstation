@@ -236,6 +236,53 @@ func (s *Store) SubmitSkillInput(
 	return tx.Commit(ctx)
 }
 
+// CreateReworkInput 为「退回返工」创建一轮已提交的技能输入（返工意见 + 参考文件）。
+//
+// runner 每次执行都会取最新一轮「已提交」输入，因此这轮会作为下一次执行的反馈。
+func (s *Store) CreateReworkInput(
+	ctx context.Context, taskID, note string, files []SkillInputFileInput, userID string,
+) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var round int
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(max(round), 0) + 1 FROM task_skill_input_request WHERE task_id = $1`,
+		taskID).Scan(&round); err != nil {
+		return err
+	}
+	requestID := NewID()
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO task_skill_input_request (id, task_id, round, status, message, note, submitted_at, submitted_by)
+		VALUES ($1, $2, $3, '已提交', $4, $5, now(), NULLIF($6, ''))`,
+		requestID, taskID, round, "退回返工，请按意见修改", note, userID); err != nil {
+		return err
+	}
+	for _, file := range files {
+		if len(file.Content) == 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO task_skill_input_file (id, request_id, task_id, name, content_type, size_bytes, content, uploaded_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''))`,
+			NewID(), requestID, taskID, file.Name, file.ContentType, len(file.Content), file.Content, userID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// RejectPendingArtifacts 把某一轮待确认的产出标记为「已退回」，避免被归档。
+func (s *Store) RejectPendingArtifacts(ctx context.Context, taskID string, attempt int) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE task_artifact SET confirm_status = '已退回', updated_at = now()
+		WHERE task_id = $1 AND attempt = $2 AND confirm_status = '待确认'`, taskID, attempt)
+	return err
+}
+
 // UpsertAutoSkillInput 由系统自动写入一条已提交的技能输入。
 // 与 SubmitSkillInput 不同：不清空任务认领，避免 runner 执行中被再次认领。
 func (s *Store) UpsertAutoSkillInput(

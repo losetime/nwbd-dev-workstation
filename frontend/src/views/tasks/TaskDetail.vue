@@ -87,6 +87,7 @@ const restartBusy = ref(false);
 const previewOpen = ref(false);
 const previewArtifact = ref<TaskArtifact | null>(null);
 const previewEndpoint = ref("");
+const reworkOpen = ref(false);
 const templatePreviewOpen = ref(false);
 const templatePreviewEndpoint = ref("");
 const dock = useChatDock();
@@ -543,6 +544,13 @@ async function onSkillInputSubmitted(): Promise<void> {
     await load();
 }
 
+/** 退回返工提交后刷新任务。 */
+async function onReworkSubmitted(): Promise<void> {
+    reworkOpen.value = false;
+    toast.success("已退回返工，任务将按意见重新执行");
+    await load();
+}
+
 async function openEdit(): Promise<void> {
     const t = task.value;
     if (!t) return;
@@ -897,7 +905,17 @@ onUnmounted(() => {
                     <section v-if="pendingArtifacts.length" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">待确认产出</h3>
-                            <span class="text-[10.5px] text-ink-faint">{{ pendingArtifacts.length }} 个</span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10.5px] text-ink-faint">{{ pendingArtifacts.length }} 个</span>
+                                <button
+                                    v-if="isOwner || canReview"
+                                    class="btn-quiet !py-1 text-[11.5px]"
+                                    type="button"
+                                    @click="reworkOpen = true"
+                                >
+                                    退回返工
+                                </button>
+                            </div>
                         </div>
                         <p v-if="task.review_status === '待复核'" class="mt-2 text-[11.5px] text-ink-faint">复核中，复核通过后才能确认。</p>
                         <p v-else-if="approvalLocked" class="mt-2 text-[11.5px] text-ink-faint">04 已进入评审，产出暂不能确认。</p>
@@ -1290,6 +1308,14 @@ onUnmounted(() => {
             :request="openSkillRequest"
             @close="skillModalOpen = false"
             @submitted="onSkillInputSubmitted"
+        />
+        <SkillInputModal
+            v-if="reworkOpen"
+            :task-id="taskId"
+            :request="null"
+            mode="rework"
+            @close="reworkOpen = false"
+            @submitted="onReworkSubmitted"
         />
 
         <FilePreview

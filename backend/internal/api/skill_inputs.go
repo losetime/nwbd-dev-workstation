@@ -47,45 +47,9 @@ func (a *API) submitSkillInput(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	maxBytes := int64(a.cfg.MaxUploadMB) << 20
-	if err := r.ParseMultipartForm(maxBytes); err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "文件过大或表单格式错误", nil)
+	note, files, ok := a.readSkillInputForm(w, r)
+	if !ok {
 		return
-	}
-	note := strings.TrimSpace(r.FormValue("note"))
-	files := make([]store.SkillInputFileInput, 0, 4)
-	if r.MultipartForm != nil {
-		for _, header := range r.MultipartForm.File["files"] {
-			name := filepath.Base(header.Filename)
-			ext := strings.ToLower(filepath.Ext(name))
-			if !allowedSkillInputExt(ext) {
-				writeError(w, http.StatusUnprocessableEntity, "INVALID_FILE_TYPE",
-					fmt.Sprintf("不支持的文件类型：%s", ext), nil)
-				return
-			}
-			if header.Size > maxBytes {
-				writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "单个文件超过上限", nil)
-				return
-			}
-			f, err := header.Open()
-			if err != nil {
-				a.fail(w, "读取上传文件失败", err)
-				return
-			}
-			content, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
-			_ = f.Close()
-			if err != nil {
-				a.fail(w, "读取上传文件失败", err)
-				return
-			}
-			if int64(len(content)) > maxBytes {
-				writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "单个文件超过上限", nil)
-				return
-			}
-			files = append(files, store.SkillInputFileInput{
-				Name: name, ContentType: header.Header.Get("Content-Type"), Content: content,
-			})
-		}
 	}
 	if len(files) == 0 && note == "" {
 		writeError(w, http.StatusUnprocessableEntity, "EMPTY_INPUT", "请至少上传一个文件或填写备注", nil)
@@ -207,6 +171,52 @@ func (a *API) skillInputTask(w http.ResponseWriter, r *http.Request, user *store
 		return nil, false
 	}
 	return task, true
+}
+
+// readSkillInputForm 解析 note 与上传文件；出错时已经写好响应，ok=false。
+func (a *API) readSkillInputForm(w http.ResponseWriter, r *http.Request) (string, []store.SkillInputFileInput, bool) {
+	maxBytes := int64(a.cfg.MaxUploadMB) << 20
+	if err := r.ParseMultipartForm(maxBytes); err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "文件过大或表单格式错误", nil)
+		return "", nil, false
+	}
+	note := strings.TrimSpace(r.FormValue("note"))
+	files := make([]store.SkillInputFileInput, 0, 4)
+	if r.MultipartForm == nil {
+		return note, files, true
+	}
+	for _, header := range r.MultipartForm.File["files"] {
+		name := filepath.Base(header.Filename)
+		ext := strings.ToLower(filepath.Ext(name))
+		if !allowedSkillInputExt(ext) {
+			writeError(w, http.StatusUnprocessableEntity, "INVALID_FILE_TYPE",
+				fmt.Sprintf("不支持的文件类型：%s", ext), nil)
+			return "", nil, false
+		}
+		if header.Size > maxBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "单个文件超过上限", nil)
+			return "", nil, false
+		}
+		f, err := header.Open()
+		if err != nil {
+			a.fail(w, "读取上传文件失败", err)
+			return "", nil, false
+		}
+		content, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+		_ = f.Close()
+		if err != nil {
+			a.fail(w, "读取上传文件失败", err)
+			return "", nil, false
+		}
+		if int64(len(content)) > maxBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "单个文件超过上限", nil)
+			return "", nil, false
+		}
+		files = append(files, store.SkillInputFileInput{
+			Name: name, ContentType: header.Header.Get("Content-Type"), Content: content,
+		})
+	}
+	return note, files, true
 }
 
 func allowedSkillInputExt(ext string) bool {
