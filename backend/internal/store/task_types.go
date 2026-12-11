@@ -182,7 +182,7 @@ func (s *Store) CreateTaskType(ctx context.Context, in TaskTypeInput) (*TaskType
 		INSERT INTO task_type (code, name, group_name, archive_stage, archive_folder, archive_target,
 			archive_note, description, recommended_platform, recommended_model, default_project_role,
 			template_path, depends_on, executor_actor_id, sort_order, enabled)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),NULLIF($12,''),$13::jsonb,NULLIF($14,''),$15,TRUE)`,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),$12,$13::jsonb,NULLIF($14,''),$15,TRUE)`,
 		code, in.Name, in.GroupName, in.ArchiveStage, in.ArchiveFolder, in.ArchiveTarget,
 		in.ArchiveNote, in.Description, in.RecommendedPlatform, in.RecommendedModel,
 		in.DefaultProjectRole, in.TemplatePath, dependsOn, in.ExecutorActorID, in.SortOrder)
@@ -199,7 +199,7 @@ func (s *Store) UpdateTaskType(ctx context.Context, code string, in TaskTypeInpu
 		UPDATE task_type SET name = $2, group_name = $3, archive_stage = $4, archive_folder = $5,
 			archive_target = $6, archive_note = $7, description = $8,
 			recommended_platform = $9, recommended_model = $10, default_project_role = NULLIF($11,''),
-			template_path = NULLIF($12,''), depends_on = $13::jsonb,
+			template_path = $12, depends_on = $13::jsonb,
 			executor_actor_id = NULLIF($14,''), sort_order = $15, updated_at = now()
 		WHERE code = $1`,
 		code, in.Name, in.GroupName, in.ArchiveStage, in.ArchiveFolder, in.ArchiveTarget,
