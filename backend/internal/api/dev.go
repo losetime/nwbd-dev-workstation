@@ -1,9 +1,13 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"nwbd-dev-workstation/internal/contractsync"
@@ -60,10 +64,57 @@ func (a *API) devRebuild(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取文件目录失败", err)
 		return
 	}
-	writeOK(w, map[string]any{
+	contractFile, contractErr := a.uploadMockContractDocx(r.Context(), project.ID)
+	if contractErr != nil {
+		a.log.Warn("上传 mock 合同文件失败", "project", project.ID, "file", a.cfg.MockContractDocx, "error", contractErr)
+	}
+	out := map[string]any{
 		"project_id": project.ID,
 		"file_dir":   a.fileDirView(fd),
-	})
+	}
+	if contractFile != "" {
+		out["contract_file"] = contractFile
+	}
+	if contractErr != nil {
+		out["contract_file_error"] = contractErr.Error()
+	}
+	writeOK(w, out)
+}
+
+// uploadMockContractDocx 把本地配置的 mock 合同文件放进项目的「售前与合同签订」目录。
+// 仅本地测试用；NWBD_WS_MOCK_CONTRACT_DOCX 留空时直接跳过。
+func (a *API) uploadMockContractDocx(ctx context.Context, projectID string) (string, error) {
+	source := strings.TrimSpace(a.cfg.MockContractDocx)
+	if source == "" || a.dav == nil || !a.dav.Enabled() {
+		return "", nil
+	}
+	file, err := os.Open(source)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.IsDir() {
+		return "", fmt.Errorf("mock 合同路径是目录：%s", source)
+	}
+	fd, err := a.store.FileDir(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if fd == nil || strings.TrimSpace(fd.DirName) == "" {
+		return "", fmt.Errorf("项目目录还没有创建")
+	}
+	name := strings.TrimSpace(a.cfg.MockContractName)
+	if name == "" {
+		name = filepath.Base(source)
+	}
+	if err := a.dav.Put(ctx, file, info.Size(), fd.DirName, "售前与合同签订", name); err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 // POST /internal/dev/clear-projects 清空项目数据，并删除对应 Nextcloud 目录。

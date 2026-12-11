@@ -104,6 +104,9 @@ services:
       NWBD_WS_QUALITY_NOTICE_TIMEOUT_SECONDS: ${QUALITY_NOTICE_TIMEOUT_SECONDS:-5}
       # 本地开发接口令牌（仅 environment=local 生效）
       NWBD_WS_DEV_TOKEN: ${DEV_TOKEN:-local-dev}
+      # 本地 mock 建项目时，自动上传合同文件到「售前与合同签订」
+      NWBD_WS_MOCK_CONTRACT_DOCX: ${NWBD_WS_MOCK_CONTRACT_DOCX:-}
+      NWBD_WS_MOCK_CONTRACT_NAME: ${MOCK_CONTRACT_NAME:-课程考核管理系统-采购合同（修订版V1.1）.docx}
       # Nextcloud 项目目录与文件归档
       NWBD_WS_NEXTCLOUD_BASE: ${NEXTCLOUD_BASE:-https://files.workbench.nwbd.net}
       NWBD_WS_NEXTCLOUD_USER: ${NEXTCLOUD_USER:-}
@@ -114,6 +117,12 @@ services:
       NWBD_WS_FILE_COMMENT_USER: ${FILE_COMMENT_USER:-}
       NWBD_WS_SKILLS_BASE: ${SKILLS_BASE:-http://8.160.178.247:18138}
       NWBD_WS_CORS_ORIGINS: ${NWBD_WS_CORS_ORIGINS:-http://127.0.0.1:5175,http://localhost:5175}
+    volumes:
+      # 本地 mock 合同文件（只读）；MOCK_CONTRACT_FILE 在 .env 里指向 Downloads 里的文件
+      - type: bind
+        source: ${MOCK_CONTRACT_FILE:-./mock-assets/contract.docx}
+        target: /mock-assets/contract.docx
+        read_only: true
     ports:
       - "0.0.0.0:8092:8000"
     depends_on:

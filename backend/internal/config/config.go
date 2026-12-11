@@ -89,8 +89,13 @@ type Config struct {
 	// FileCommentUser 是评论人 userId；留空用审批发起人
 	FileCommentUser string
 
-	// DevToken 是本地开发接口的令牌；仅 Environment=local 时生效
+	// DevToken 是本地开发接口的令牌；仅 local/test 环境生效
 	DevToken string
+	// MockContractDocx 是本地 mock 建项目时自动放进「售前与合同签订」的合同文件。
+	// 留空则不启用；路径在容器内，需要 compose 挂载。
+	MockContractDocx string
+	// MockContractName 是上传到 Nextcloud 后使用的文件名；留空取源文件名。
+	MockContractName string
 
 	// 线上技能库（nwbd-skills）
 	SkillsBase    string
@@ -193,6 +198,8 @@ func Load() (Config, error) {
 		FileCommentEnabled: envBool("NWBD_WS_FILE_COMMENT_ENABLED", true),
 		FileCommentUser:    env("NWBD_WS_FILE_COMMENT_USER", ""),
 		DevToken:           env("NWBD_WS_DEV_TOKEN", ""),
+		MockContractDocx:   env("NWBD_WS_MOCK_CONTRACT_DOCX", ""),
+		MockContractName:   env("NWBD_WS_MOCK_CONTRACT_NAME", ""),
 
 		SkillsBase:    strings.TrimRight(env("NWBD_WS_SKILLS_BASE", "http://8.160.178.247:18138"), "/"),
 		SkillsToken:   env("NWBD_WS_SKILLS_TOKEN", ""),
