@@ -12,7 +12,8 @@ import (
 // devGuard 只放行本地环境 + 正确令牌；其它情况一律 404，避免暴露。
 func (a *API) devGuard(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if a.cfg.Environment != "local" || strings.TrimSpace(a.cfg.DevToken) == "" {
+		// local/test 是允许使用开发工具的测试环境；production 一律关闭。
+		if (a.cfg.Environment != "local" && a.cfg.Environment != "test") || strings.TrimSpace(a.cfg.DevToken) == "" {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "接口不存在", nil)
 			return
 		}

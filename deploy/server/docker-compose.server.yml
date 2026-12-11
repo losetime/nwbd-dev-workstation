@@ -4,6 +4,8 @@
 # - 前端走共享 nginx 静态目录，不起 web 容器
 # - 数据库用 postgres-dev（宿主 5433），api 发布宿主 9092
 # - 同一个镜像跑 api / consumer / worker / runner / reconcile
+# - 测试环境额外跑 api-mock + mock-approval，提供种子项目/清空数据；
+#   主 api 仍走真实钉钉审批，api-mock 只给 mock 控制台用
 #
 # 用法：
 #   docker compose -f docker-compose.server.yml up -d
@@ -38,6 +40,25 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
+
+  # 只给 mock 控制台用的 API：审批客户端指向 mock-approval，
+  # 这样种子合同能直接建出项目，又不影响主 api 的真实钉钉审批。
+  api-mock:
+    <<: *defaults
+    container_name: nwbd-ws-api-mock
+    entrypoint: ["/usr/local/bin/api"]
+    environment:
+      NWBD_WS_ENVIRONMENT: test
+      NWBD_WS_APPROVAL_API_BASE: http://mock-approval:8788
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      api:
+        condition: service_healthy
 
   consumer:
     <<: *defaults
@@ -98,8 +119,32 @@ services:
       api:
         condition: service_healthy
 
+  # 审批模拟控制台：https://devpm.workbench.nwbd.net/mock/
+  # 只通过 nginx + Basic Auth 暴露，不直接发布宿主端口
+  mock-approval:
+    <<: *defaults
+    container_name: nwbd-ws-mock-approval
+    entrypoint: ["/usr/local/bin/mock-approval"]
+    healthcheck:
+      disable: true
+    environment:
+      MOCK_ADDR: ":8788"
+      DEV_SYNC_URL: http://api-mock:8000/internal/dev/rebuild
+      DEV_CLEAR_URL: http://api-mock:8000/internal/dev/clear-projects
+    depends_on:
+      api-mock:
+        condition: service_healthy
+    networks:
+      - default
+      - mm-net
+
 volumes:
   workspace_data:
     name: nwbd-ws-workspaces
   skill_cache:
     name: nwbd-ws-skill-cache
+
+networks:
+  # nginx 所在的共享网络，用于把 /mock/ 反代到控制台
+  mm-net:
+    external: true

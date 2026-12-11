@@ -4,6 +4,10 @@
 
 - 一个镜像：`nwbd-dev-workstation-api:latest`（amd64），跑 5 个容器：
   `api` / `consumer` / `worker` / `runner` / `reconcile`
+- 测试环境额外跑 `api-mock` + `mock-approval`：
+  - 主 `api` 仍走真实钉钉审批
+  - `api-mock` 的审批客户端指向 `mock-approval`，只给 mock 控制台种子/清空数据
+  - 控制台入口 `https://devpm.workbench.nwbd.net/mock/`，nginx Basic Auth 保护
 - 前端：静态 dist，放 `/docker_data/nginx/html/nwbd-dev-workstation/`
 - 入口：共享 nginx，域名 `devpm.workbench.nwbd.net`，`/api/` 反代到宿主 `9092`
   - owner 决定 9092 绑 `0.0.0.0`，由阿里云安全组封禁（不要对公网开放）
@@ -73,6 +77,8 @@ cd frontend && npm ci && npm run build
 - [ ] 文件预览：`/onlinePreview` 能打开项目里的 docx
 - [ ] `reconcile` 容器启动日志正常，日/月对账无报错
 - [ ] 项目创建通知、启动确认提议、执行配置默认跳过生效
+- [ ] 页头「切换用户」可用（`NWBD_WS_ACT_AS_ENABLED=true`）
+- [ ] `https://devpm.workbench.nwbd.net/mock/` 能打开，种子合同能建项目、清空能删项目
 - [ ] 沙箱任务能跑（runner 有 docker.sock、sandbox 镜像已加载）
 - [ ] 产出上传 / 归档到 Nextcloud 正常
 
