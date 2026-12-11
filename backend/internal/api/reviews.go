@@ -75,6 +75,7 @@ func (a *API) reviewMyTask(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			_ = a.store.AddTaskEvent(r.Context(), task.ID, "review", "人工确认通过，产出归档后完成任务", user.ID, user.Name, "info", task.AttemptCount)
+			_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionReview, user.ID, user.Name, "人工复核通过")
 			a.emitEvent(r, "task.review_confirmed", "task", task.ID, task.ProjectID, map[string]any{
 				"decision": "通过", "comments": comments, "archive": true,
 			})
@@ -97,6 +98,7 @@ func (a *API) reviewMyTask(w http.ResponseWriter, r *http.Request) {
 			a.log.Warn("索引复核结果失败", "task", task.ID, "error", err)
 		}
 		_ = a.store.AddTaskEvent(r.Context(), task.ID, "review", "复核通过，任务完成", user.ID, user.Name, "success", task.AttemptCount)
+		_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionReview, user.ID, user.Name, "人工复核通过")
 		a.emitEvent(r, "task.review_confirmed", "task", task.ID, task.ProjectID, map[string]any{
 			"decision": "通过", "comments": comments,
 		})
@@ -119,6 +121,7 @@ func (a *API) reviewMyTask(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = a.store.AddTaskEvent(r.Context(), task.ID, "review",
 			fmt.Sprintf("项目经理要求返工（第 %d 轮）", round), user.ID, user.Name, "warn", task.AttemptCount)
+		_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionReview, user.ID, user.Name, "人工复核退回返工")
 		a.emitEvent(r, "task.rework_requested", "task", task.ID, task.ProjectID, map[string]any{
 			"name": task.Name, "round": round, "comments": comments, "by": "project_manager",
 		})

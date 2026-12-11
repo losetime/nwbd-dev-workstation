@@ -603,6 +603,7 @@ func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor str
 		id, status, summary, actor)
 	if err == nil {
 		_ = s.CleanupSkillInputs(ctx, id)
+		_ = s.AutoSettleLaborOnComplete(ctx, id, "", actor)
 	}
 	return err
 }

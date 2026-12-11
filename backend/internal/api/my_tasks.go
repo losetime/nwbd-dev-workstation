@@ -292,6 +292,10 @@ func (a *API) updateMyTaskStatus(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "更新任务状态失败", err)
 		return
 	}
+	if payload.Status == "已完成" {
+		_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "手动完成任务")
+		_ = a.store.AutoSettleLaborOnComplete(r.Context(), task.ID, user.ID, user.Name)
+	}
 	a.store.AddTaskEvent(r.Context(), task.ID, "status",
 		"状态 "+task.Status+" → "+payload.Status, user.ID, user.Name, "info", task.AttemptCount)
 	eventType := "task.status_changed"
@@ -390,6 +394,7 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "手动完成任务")
 	if err := a.store.CompleteTask(r.Context(), task.ID, "已完成", payload.Summary, user.Name); err != nil {
 		a.fail(w, "提交结果失败", err)
 		return

@@ -65,6 +65,7 @@ func (a *API) submitSkillInput(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = a.store.AddTaskEvent(r.Context(), task.ID, "input",
 		fmt.Sprintf("补充技能输入：%d 个文件", len(files)), user.ID, user.Name, "info", task.AttemptCount)
+	_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "补充技能输入")
 	a.emitEvent(r, "task.skill_input_submitted", "task", task.ID, task.ProjectID, map[string]any{
 		"files": len(files), "note": note, "by": user.Name,
 	})

@@ -59,6 +59,7 @@ func (a *API) confirmTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "NOT_CONFIRMABLE", "该产出当前不能确认", nil)
 		return
 	}
+	_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "确认产出")
 	_ = a.store.AddTaskEvent(r.Context(), task.ID, "artifact", "确认产出："+art.Name+"，等待归档", user.ID, user.Name, "info", task.AttemptCount)
 	a.emitEvent(r, "task.artifact_confirmed", "task", task.ID, task.ProjectID, map[string]any{
 		"artifact_id": art.ID, "name": art.Name,
@@ -117,6 +118,7 @@ func (a *API) confirmAllTaskArtifacts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "NOTHING_TO_CONFIRM", "没有待确认的产出", nil)
 		return
 	}
+	_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "批量确认产出")
 	a.emitEvent(r, "task.artifacts_confirmed", "task", task.ID, task.ProjectID, map[string]any{"count": count})
 	writeOK(w, map[string]any{"confirmed": count})
 }
@@ -146,7 +148,8 @@ func (a *API) restartTask(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "重启任务失败", err)
 		return
 	}
-	_ = a.store.AddTaskEvent(r.Context(), task.ID, "reopen", "任务重启，开始第 "+itoa(attempt)+" 次执行", user.ID, user.Name, "info", attempt)
+		_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "手动重启任务")
+_ = a.store.AddTaskEvent(r.Context(), task.ID, "reopen", "任务重启，开始第 "+itoa(attempt)+" 次执行", user.ID, user.Name, "info", attempt)
 	a.emitEvent(r, "task.restarted", "task", task.ID, task.ProjectID, map[string]any{
 		"attempt": attempt, "by": user.Name,
 	})

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"nwbd-dev-workstation/internal/store"
 	"fmt"
 	"net/http"
 	"strings"
@@ -62,6 +63,7 @@ func (a *API) reworkTask(w http.ResponseWriter, r *http.Request) {
 	_ = a.store.AddTaskEvent(r.Context(), task.ID, "rework",
 		fmt.Sprintf("退回返工：%s（附 %d 个参考文件）", note, len(files)),
 		user.ID, user.Name, "warn", attempt)
+	_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "退回返工")
 	a.emitEvent(r, "task.rework_requested", "task", task.ID, task.ProjectID, map[string]any{
 		"comment": note, "files": len(files), "attempt": attempt, "by": user.Name,
 	})
