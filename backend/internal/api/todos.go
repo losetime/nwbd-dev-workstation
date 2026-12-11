@@ -172,6 +172,36 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		pending = append(pending, view)
 	}
 
+	inboundNotices, err := a.store.ListPendingInboundNotices(ctx, user.ID)
+	if err != nil {
+		a.fail(w, "??????????", err)
+		return
+	}
+	for _, n := range inboundNotices {
+		kind := n.Kind
+		label := "????"
+		targetType, targetID, detail := "project", n.ProjectID, n.Content
+		switch n.Kind {
+		case "price_compare":
+			label = "????"
+			targetType, targetID = "task", n.TaskID
+			if detail == "" {
+				detail = "?????????????????"
+			}
+		case "quality_review_reject":
+			label = "????"
+			targetType, targetID = "project", n.ProjectID
+			if detail == "" {
+				detail = "???????????????"
+			}
+		}
+		view := pendingView(kind, label, n.Title, detail,
+			n.ProjectID, n.ProjectName, targetType, targetID, n.CreatedAt, "")
+		view["notice_id"] = n.ID
+		view["file_url"] = n.FileURL
+		pending = append(pending, view)
+	}
+
 	sort.SliceStable(pending, func(i, j int) bool {
 		ti, _ := pending[i]["occurred_at"].(time.Time)
 		tj, _ := pending[j]["occurred_at"].(time.Time)

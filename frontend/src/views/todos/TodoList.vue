@@ -4,9 +4,11 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import {
+    confirmInboundNotice,
     decideProjectDecision,
     listTodos,
     markTodoDone,
+    rejectInboundNotice,
     type PendingItem,
     type PendingKind,
     type RecentExecution,
@@ -28,10 +30,13 @@ const running = ref<RunningExecution[]>([]);
 const recent = ref<RecentExecution[]>([]);
 const expandedRun = ref("");
 const counts = ref<TodoCounts>({ pending: 0, running: 0, total: 0 });
-const filter = ref<"all" | PendingKind>("all");
+const filter = ref<FilterKey>("all");
 const deciding = ref("");
 const restarting = ref("");
 const dismissingTodo = ref("");
+const confirmingNotice = ref("");
+const rejectTarget = ref<PendingItem | null>(null);
+const rejectReason = ref("");
 const monitorOpen = ref(false);
 let monitorTimer: number | undefined;
 
@@ -48,7 +53,8 @@ function fmtTime(value: string): string {
     });
 }
 
-const KINDS: { key: PendingKind; label: string }[] = [
+type FilterKey = "all" | PendingKind | "inbound";
+const KINDS: { key: FilterKey; label: string }[] = [
     { key: "decision", label: "待确认提议" },
     { key: "execution", label: "执行失败" },
     { key: "needs_input", label: "待补充输入" },
@@ -58,6 +64,7 @@ const KINDS: { key: PendingKind; label: string }[] = [
     { key: "artifact_confirm", label: "产出待确认" },
     { key: "artifact_uploaded", label: "产出已上传" },
     { key: "task_missing_owner", label: "任务缺少负责人" },
+    { key: "inbound", label: "外部入站事项" },
     { key: "overdue", label: "逾期" },
 ];
 
@@ -166,11 +173,51 @@ async function dismissUploaded(item: PendingItem): Promise<void> {
 }
 
 /** 待处理标签按类型着色。 */
+
+async function confirmNotice(item: PendingItem): Promise<void> {
+    const id = item.notice_id || "";
+    if (!id || confirmingNotice.value) return;
+    confirmingNotice.value = id;
+    try {
+        await confirmInboundNotice(id);
+        toast.success("已确认");
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "确认失败");
+    } finally {
+        confirmingNotice.value = "";
+    }
+}
+
+function openReject(item: PendingItem): void {
+    rejectTarget.value = item;
+    rejectReason.value = "";
+}
+
+async function submitReject(): Promise<void> {
+    const item = rejectTarget.value;
+    const id = item?.notice_id || "";
+    const reason = rejectReason.value.trim();
+    if (!item || !id || !reason || confirmingNotice.value) return;
+    confirmingNotice.value = id;
+    try {
+        await rejectInboundNotice(id, reason);
+        toast.success("已拒绝");
+        rejectTarget.value = null;
+        rejectReason.value = "";
+        await load();
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "拒绝失败");
+    } finally {
+        confirmingNotice.value = "";
+    }
+}
+
 function kindTone(kind: string): string {
     if (kind === "execution" || kind === "gate" || kind === "overdue") {
         return "border-danger/40 bg-danger-soft text-danger";
     }
-    if (kind === "decision" || kind === "needs_input" || kind === "artifact_confirm" || kind === "task_missing_owner") {
+    if (kind === "decision" || kind === "needs_input" || kind === "artifact_confirm" || kind === "task_missing_owner" || kind === "price_compare" || kind === "quality_review_reject") {
         return "border-amber-500/40 bg-amber-50 text-amber-700";
     }
     if (kind === "artifact_uploaded") {
@@ -378,6 +425,36 @@ onMounted(() => {
                                     去加人
                                 </button>
                             </template>
+                            <template v-else-if="item.kind === 'price_compare'">
+                                <a
+                                    v-if="item.file_url"
+                                    class="!px-1 !py-0.5 text-[10.5px] text-accent hover:underline"
+                                    :href="item.file_url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    @click.stop
+                                >查看比价文件</a>
+                                <button
+                                    class="btn-solid !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="confirmingNotice === item.notice_id"
+                                    @click.stop="confirmNotice(item)"
+                                >通过</button>
+                                <button
+                                    class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="confirmingNotice === item.notice_id"
+                                    @click.stop="openReject(item)"
+                                >拒绝</button>
+                            </template>
+                            <template v-else-if="item.kind === 'quality_review_reject'">
+                                <button
+                                    class="btn-solid !px-2 !py-0.5 text-[10.5px]"
+                                    type="button"
+                                    :disabled="confirmingNotice === item.notice_id"
+                                    @click.stop="confirmNotice(item)"
+                                >确认</button>
+                            </template>
                             <span v-else class="cursor-pointer hover:text-ink" @click="open(item)">查看 →</span>
                         </div>
                     </li>
@@ -452,6 +529,26 @@ onMounted(() => {
             <template #footer>
                 <span class="mr-auto self-center text-[11px] text-ink-faint">每 10 秒自动刷新</span>
                 <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="load(true)">刷新</button>
+            </template>
+        </Modal>
+
+        <Modal :open="!!rejectTarget" title="拒绝比价" width="520px" @close="rejectTarget = null">
+            <div class="space-y-3">
+                <p class="text-[12px] text-ink-soft">请填写拒绝原因（必填），将记录到任务时间线。</p>
+                <textarea
+                    v-model="rejectReason"
+                    class="min-h-[120px] w-full rounded-md border border-line bg-white px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
+                    placeholder="请输入拒绝原因"
+                />
+            </div>
+            <template #footer>
+                <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="rejectTarget = null">取消</button>
+                <button
+                    class="btn-solid !py-1.5 text-[12px]"
+                    type="button"
+                    :disabled="!rejectReason.trim() || confirmingNotice === (rejectTarget?.notice_id || '')"
+                    @click="submitReject"
+                >提交拒绝</button>
             </template>
         </Modal>
     </section>

@@ -80,6 +80,11 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("PATCH /api/notifications/{id}/read", a.markNotificationRead)
 	mux.HandleFunc("POST /api/notifications/read-all", a.markAllNotificationsRead)
 
+	mux.HandleFunc("POST /api/public/integrations/procurement/price-compare", a.receiveProcurementPriceCompare)
+	mux.HandleFunc("POST /api/public/integrations/quality/review-rejected", a.receiveQualityReviewRejected)
+	mux.HandleFunc("POST /api/inbound-notices/{id}/confirm", a.confirmInboundNotice)
+	mux.HandleFunc("POST /api/inbound-notices/{id}/reject", a.rejectInboundNotice)
+
 	mux.HandleFunc("GET /api/users", a.listUsers)
 	mux.HandleFunc("GET /api/users/managers", a.listManagers)
 	mux.HandleFunc("PATCH /api/users/{id}", a.updateUser)

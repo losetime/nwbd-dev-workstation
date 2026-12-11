@@ -161,6 +161,19 @@ func (s *Store) GetProject(ctx context.Context, id string) (*Project, error) {
 	return &p, nil
 }
 
+// GetProjectByCode ???????????????
+func (s *Store) GetProjectByCode(ctx context.Context, code string) (*Project, error) {
+	row := s.pool.QueryRow(ctx, `SELECT `+projectColumns+projectStats+` FROM project p WHERE p.code = $1 AND p.deleted_at IS NULL`, code)
+	p, err := scanProject(row, true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 // ProjectInput 新建项目。
 type ProjectInput struct {
 	Code               string

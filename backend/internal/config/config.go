@@ -77,6 +77,12 @@ type Config struct {
 	QualityNoticeSource    string
 	QualityNoticeTimeout   time.Duration
 
+	// ????????????? / ???????????????
+	ProcurementNotifyAppID     string
+	ProcurementNotifyAppSecret string
+	QualityInboundAppID        string
+	QualityInboundAppSecret    string
+
 	// Nextcloud：项目文件的唯一存储（原 nwbd-file-manage 已合并进来）
 	NextcloudBase     string
 	NextcloudUser     string
@@ -196,6 +202,11 @@ func Load() (Config, error) {
 		QualityNoticeAppSecret: env("NWBD_WS_QUALITY_NOTICE_APP_SECRET", ""),
 		QualityNoticeSource:    env("NWBD_WS_QUALITY_NOTICE_SOURCE", "rd"),
 		QualityNoticeTimeout:   time.Duration(envInt("NWBD_WS_QUALITY_NOTICE_TIMEOUT_SECONDS", 5)) * time.Second,
+
+		ProcurementNotifyAppID:     env("NWBD_WS_PROCUREMENT_NOTIFY_APP_ID", ""),
+		ProcurementNotifyAppSecret: env("NWBD_WS_PROCUREMENT_NOTIFY_APP_SECRET", ""),
+		QualityInboundAppID:        env("NWBD_WS_QUALITY_INBOUND_APP_ID", ""),
+		QualityInboundAppSecret:    env("NWBD_WS_QUALITY_INBOUND_APP_SECRET", ""),
 
 		NextcloudBase:        strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
 		NextcloudUser:        env("NWBD_WS_NEXTCLOUD_USER", ""),

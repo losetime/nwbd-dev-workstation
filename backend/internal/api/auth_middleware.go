@@ -70,6 +70,9 @@ func isPublicPath(path string) bool {
 	if strings.HasPrefix(path, "/api/public/files/") {
 		return true
 	}
+	if strings.HasPrefix(path, "/api/public/integrations/") {
+		return true
+	}
 	switch path {
 	case "/api/health", "/api/ready",
 		"/api/auth/config", "/api/auth/device", "/api/auth/device/poll", "/api/auth/dingtalk/exchange":

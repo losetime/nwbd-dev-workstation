@@ -11,7 +11,9 @@ export type PendingKind =
     | "artifact_confirm"
     | "artifact_uploaded"
     | "task_missing_owner"
-    | "needs_input";
+    | "needs_input"
+    | "price_compare"
+    | "quality_review_reject";
 
 export interface PendingItem {
     kind: PendingKind;
@@ -26,6 +28,10 @@ export interface PendingItem {
     level: string;
     /** 「产出已上传」对应的系统待办 ID。 */
     todo_id?: string;
+    /** ?????? ID */
+    notice_id?: string;
+    /** ?????????? */
+    file_url?: string;
 }
 
 export interface ExecutionRow {
@@ -79,10 +85,23 @@ export function listTodos(): Promise<TodosResult> {
 }
 
 /** 标记系统待办已处理。 */
+/** 标记系统待办已处理 */
 export function markTodoDone(id: string): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>(`/api/todos/${id}/done`, { method: "PATCH" });
 }
 
+/** 外部入站事项：确认 */
+export function confirmInboundNotice(id: string): Promise<{ ok: boolean; status: string }> {
+    return request<{ ok: boolean; status: string }>(`/api/inbound-notices/${id}/confirm`, { method: "POST" });
+}
+
+/** 外部入站事项：拒绝（仅比价确认） */
+export function rejectInboundNotice(id: string, reason: string): Promise<{ ok: boolean; status: string }> {
+    return request<{ ok: boolean; status: string }>(`/api/inbound-notices/${id}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+    });
+}
 /** 侧边栏徽章用：只取计数，不取条目。 */
 export function getTodoCount(): Promise<TodoCounts> {
     return request<{ counts: TodoCounts }>("/api/todos?count=1").then((d) => d.counts);
