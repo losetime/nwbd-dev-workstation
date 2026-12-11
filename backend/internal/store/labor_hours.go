@@ -15,10 +15,10 @@ import (
 type ManualLaborAction string
 
 const (
-	LaborActionReview  ManualLaborAction = "review"  // 人工复核产出：0.5h
-	LaborActionOther   ManualLaborAction = "other"   // 其他人工操作：0.25h
-	laborReviewHours                      = 0.5
-	laborOtherHours                       = 0.25
+	LaborActionReview ManualLaborAction = "review" // 人工复核产出：0.5h
+	LaborActionOther  ManualLaborAction = "other"  // 其他人工操作：0.25h
+	laborReviewHours                    = 0.5
+	laborOtherHours                     = 0.25
 )
 
 func laborActionHours(action ManualLaborAction) float64 {

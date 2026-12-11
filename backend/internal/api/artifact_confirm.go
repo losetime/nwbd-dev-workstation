@@ -148,8 +148,8 @@ func (a *API) restartTask(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "重启任务失败", err)
 		return
 	}
-		_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "手动重启任务")
-_ = a.store.AddTaskEvent(r.Context(), task.ID, "reopen", "任务重启，开始第 "+itoa(attempt)+" 次执行", user.ID, user.Name, "info", attempt)
+	_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "手动重启任务")
+	_ = a.store.AddTaskEvent(r.Context(), task.ID, "reopen", "任务重启，开始第 "+itoa(attempt)+" 次执行", user.ID, user.Name, "info", attempt)
 	a.emitEvent(r, "task.restarted", "task", task.ID, task.ProjectID, map[string]any{
 		"attempt": attempt, "by": user.Name,
 	})

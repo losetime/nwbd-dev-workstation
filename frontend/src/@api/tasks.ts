@@ -612,3 +612,97 @@ export function sendTaskChatMessage(id: string, content: string): Promise<{ mess
 export function saveTaskChatArtifact(id: string): Promise<{ job_id: string }> {
     return request<{ job_id: string }>(`/api/my/tasks/${id}/conversation/save`, { method: "POST" });
 }
+/** 开发任务包（TT18 编码 / TT19 自测试）。 */
+export interface TaskPackageAcceptance {
+    text: string;
+    done?: boolean;
+}
+
+export interface TaskPackageStep {
+    text: string;
+    done?: boolean;
+}
+
+export interface TaskPackage {
+    id: string;
+    task_id: string;
+    seq: number;
+    module_name: string;
+    module_path: string;
+    scope: { allow?: string[]; deny?: string[] };
+    requirements: { title?: string; content?: string; source?: string }[] | string[];
+    design: { title?: string; content?: string; source?: string }[] | string[];
+    stack: { language?: string; framework?: string; build?: string; test?: string };
+    steps: TaskPackageStep[];
+    acceptance: TaskPackageAcceptance[];
+    status: "待执行" | "执行中" | "待复核" | "已通过";
+    created_by: string;
+    created_by_name: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface TaskPackageList {
+    items: TaskPackage[];
+    total: number;
+    passed: number;
+}
+
+export function listTaskPackages(taskId: string): Promise<TaskPackageList> {
+    return request<TaskPackageList>(`/api/my/tasks/${taskId}/packages`);
+}
+
+export function generateTaskPackages(taskId: string, replace = false): Promise<TaskPackageList> {
+    return request<TaskPackageList>(`/api/my/tasks/${taskId}/packages/generate`, {
+        method: "POST",
+        body: JSON.stringify({ replace }),
+    });
+}
+
+export function createTaskPackage(
+    taskId: string,
+    payload: { module_name: string; module_path?: string; acceptance?: TaskPackageAcceptance[] },
+): Promise<TaskPackage> {
+    return request<TaskPackage>(`/api/my/tasks/${taskId}/packages`, {
+        method: "POST",
+        body: JSON.stringify({
+            module_name: payload.module_name,
+            module_path: payload.module_path ?? "",
+            scope: { allow: payload.module_path ? [payload.module_path] : [], deny: [] },
+            acceptance: (payload.acceptance ?? [{ text: "构建通过", done: false }, { text: "相关测试通过", done: false }]),
+            steps: [
+                { text: "确认实现方案", done: false },
+                { text: "完成开发与自测", done: false },
+                { text: "联调验证", done: false },
+                { text: "提交复核", done: false },
+            ],
+        }),
+    });
+}
+
+export function updateTaskPackage(
+    taskId: string,
+    packageId: string,
+    payload: Partial<{
+        module_name: string;
+        module_path: string;
+        scope: TaskPackage["scope"];
+        steps: TaskPackageStep[];
+        acceptance: TaskPackageAcceptance[];
+        status: TaskPackage["status"];
+    }>,
+): Promise<TaskPackage> {
+    return request<TaskPackage>(`/api/my/tasks/${taskId}/packages/${packageId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+    });
+}
+
+export function deleteTaskPackage(taskId: string, packageId: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/my/tasks/${taskId}/packages/${packageId}`, { method: "DELETE" });
+}
+
+/** 导出任务包（markdown）下载地址。 */
+export function taskPackageExportURL(taskId: string, packageId: string, format: "md" | "json" = "md"): string {
+    return `/api/my/tasks/${taskId}/packages/${packageId}/export?format=${format}`;
+}

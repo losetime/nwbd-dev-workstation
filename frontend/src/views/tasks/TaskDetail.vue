@@ -9,22 +9,28 @@ import {
     confirmTaskArtifact,
     confirmTaskReview,
     createSubtask,
+    createTaskPackage,
     deleteSubtask,
+    deleteTaskPackage,
     dismissTaskRestart,
+    generateTaskPackages,
     getMyTask,
     getTimesheet,
     listSkillInputs,
     listSkills,
+    listTaskPackages,
     priorityTone,
     restartTask,
     saveTimesheet,
     setTaskExecutionMode,
     skillInputFileURL,
     startTask,
+    taskPackageExportURL,
     taskTone,
     updateMyTask,
     updateMyTaskStatus,
     updateSubtask,
+    updateTaskPackage,
     uploadArtifact,
     artifactPreviewURL,
     templatePreviewURL,
@@ -34,6 +40,9 @@ import {
     type Subtask,
     type TaskArtifact,
     type TaskEvent,
+    type TaskPackage,
+    type TaskPackageAcceptance,
+    type TaskPackageStep,
     type TaskReview,
     type TimesheetInfo,
 } from "@/@api/tasks";
@@ -101,6 +110,19 @@ const editForm = ref<TaskFormModel>(emptyTaskForm());
 const skills = ref<SkillItem[]>([]);
 const projectStages = ref<string[]>([]);
 const projectMembers = ref<MemberOption[]>([]);
+
+// 开发任务包（TT18 编码 / TT19 自测试）
+const packages = ref<TaskPackage[]>([]);
+const packageBusy = ref(false);
+const packageExpanded = ref<Record<string, boolean>>({});
+const newPackageName = ref("");
+const newPackagePath = ref("");
+
+const supportsPackages = computed(
+    () => task.value?.task_type_code === "TT18" || task.value?.task_type_code === "TT19",
+);
+const canEditPackages = computed(() => isOwner.value || canEdit.value);
+const packagePassed = computed(() => packages.value.filter((p) => p.status === "已通过").length);
 
 const timesheet = ref<TimesheetInfo | null>(null);
 const tsRows = ref<{ date: string; suggested: number; already: number; hours: string }[]>([]);
@@ -251,6 +273,7 @@ async function load(silent = false): Promise<void> {
         canEdit.value = data.can_edit;
         canOperate.value = data.can_operate;
         isOwner.value = data.is_owner;
+        await loadPackages();
         try {
             skillInputs.value = await listSkillInputs(taskId.value);
         } catch {
@@ -405,6 +428,152 @@ async function removeSubtask(): Promise<void> {
         subtaskBusy.value = false;
         subtaskDeleteOpen.value = false;
         subtaskDeleteTarget.value = null;
+    }
+}
+
+async function loadPackages(): Promise<void> {
+    if (!task.value) {
+        packages.value = [];
+        return;
+    }
+    if (task.value.task_type_code !== "TT18" && task.value.task_type_code !== "TT19") {
+        packages.value = [];
+        return;
+    }
+    try {
+        const data = await listTaskPackages(taskId.value);
+        packages.value = data.items ?? [];
+    } catch {
+        packages.value = [];
+    }
+}
+
+function togglePackageExpanded(id: string): void {
+    packageExpanded.value = { ...packageExpanded.value, [id]: !packageExpanded.value[id] };
+}
+
+async function addPackage(): Promise<void> {
+    const name = newPackageName.value.trim();
+    if (!name || packageBusy.value) return;
+    packageBusy.value = true;
+    try {
+        const pkg = await createTaskPackage(taskId.value, {
+            module_name: name,
+            module_path: newPackagePath.value.trim(),
+        });
+        packages.value = [...packages.value, pkg];
+        newPackageName.value = "";
+        newPackagePath.value = "";
+        toast.success("已新增任务包");
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "新增任务包失败");
+    } finally {
+        packageBusy.value = false;
+    }
+}
+
+async function generatePackages(): Promise<void> {
+    if (packageBusy.value) return;
+    if (packages.value.length && !window.confirm("已存在任务包，重新拆解会覆盖现有任务包，继续？")) {
+        return;
+    }
+    packageBusy.value = true;
+    try {
+        const data = await generateTaskPackages(taskId.value, packages.value.length > 0);
+        packages.value = data.items ?? [];
+        toast.success(`已拆解出 ${data.total} 个模块任务包`);
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "自动拆解失败");
+    } finally {
+        packageBusy.value = false;
+    }
+}
+
+async function patchPackage(
+    pkg: TaskPackage,
+    payload: Parameters<typeof updateTaskPackage>[2],
+): Promise<void> {
+    if (packageBusy.value) return;
+    packageBusy.value = true;
+    try {
+        const updated = await updateTaskPackage(taskId.value, pkg.id, payload);
+        packages.value = packages.value.map((item) => (item.id === updated.id ? updated : item));
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "更新任务包失败");
+    } finally {
+        packageBusy.value = false;
+    }
+}
+
+function packageAcceptance(pkg: TaskPackage): TaskPackageAcceptance[] {
+    return Array.isArray(pkg.acceptance) ? pkg.acceptance : [];
+}
+
+function packageSteps(pkg: TaskPackage): TaskPackageStep[] {
+    return Array.isArray(pkg.steps) ? pkg.steps : [];
+}
+
+function togglePackageAcceptance(pkg: TaskPackage, index: number): void {
+    const items = packageAcceptance(pkg).map((item, i) =>
+        i === index ? { ...item, done: !item.done } : item,
+    );
+    void patchPackage(pkg, { acceptance: items });
+}
+
+function togglePackageStep(pkg: TaskPackage, index: number): void {
+    const items = packageSteps(pkg).map((item, i) =>
+        i === index ? { ...item, done: !item.done } : item,
+    );
+    void patchPackage(pkg, { steps: items });
+}
+
+function setPackageStatus(pkg: TaskPackage, status: TaskPackage["status"]): void {
+    void patchPackage(pkg, { status });
+}
+
+async function removePackage(pkg: TaskPackage): Promise<void> {
+    if (packageBusy.value) return;
+    if (!window.confirm(`删除任务包「${pkg.module_name}」？`)) return;
+    packageBusy.value = true;
+    try {
+        await deleteTaskPackage(taskId.value, pkg.id);
+        packages.value = packages.value.filter((item) => item.id !== pkg.id);
+        toast.success("任务包已删除");
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "删除任务包失败");
+    } finally {
+        packageBusy.value = false;
+    }
+}
+
+function packageRequirementText(pkg: TaskPackage): string {
+    const list = pkg.requirements;
+    if (!Array.isArray(list)) return "";
+    return list
+        .map((item) => (typeof item === "string" ? item : [item.title, item.content].filter(Boolean).join("：")))
+        .filter(Boolean)
+        .join("\n");
+}
+
+function packageDesignText(pkg: TaskPackage): string {
+    const list = pkg.design;
+    if (!Array.isArray(list)) return "";
+    return list
+        .map((item) => (typeof item === "string" ? item : [item.title, item.content].filter(Boolean).join("：")))
+        .filter(Boolean)
+        .join("\n");
+}
+
+function packageTone(status: TaskPackage["status"]): string {
+    switch (status) {
+        case "已通过":
+            return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+        case "待复核":
+            return "border-amber-500/30 bg-amber-50 text-amber-700";
+        case "执行中":
+            return "border-sky-500/30 bg-sky-50 text-sky-700";
+        default:
+            return "border-line bg-paper text-ink-soft";
     }
 }
 
@@ -752,6 +921,145 @@ onUnmounted(() => {
                         <h3 class="font-display text-[15px] text-ink">任务描述</h3>
                         <p v-if="task.description" class="mt-2 whitespace-pre-wrap text-[12.5px] leading-6 text-ink-soft">{{ task.description }}</p>
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未填写描述</p>
+                    </section>
+
+                    <!-- 开发任务包：只对编码、自测试任务显示 -->
+                    <section v-if="supportsPackages" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-display text-[15px] text-ink">开发任务包</h3>
+                                <span v-if="packages.length" class="text-[10.5px] text-ink-faint">
+                                    {{ packagePassed }} / {{ packages.length }} 已通过
+                                </span>
+                            </div>
+                            <button
+                                v-if="canEditPackages"
+                                class="btn-quiet !py-1 text-[11.5px]"
+                                type="button"
+                                :disabled="packageBusy"
+                                @click="generatePackages"
+                            >
+                                {{ packageBusy ? "处理中…" : "按设计文档拆解" }}
+                            </button>
+                        </div>
+
+                        <ul v-if="packages.length" class="mt-2 divide-y divide-line">
+                            <li v-for="pkg in packages" :key="pkg.id" class="py-1.5">
+                                <div class="flex flex-wrap items-center gap-2 text-[12.5px]">
+                                    <button
+                                        class="shrink-0 text-ink-faint"
+                                        type="button"
+                                        @click="togglePackageExpanded(pkg.id)"
+                                    >
+                                        {{ packageExpanded[pkg.id] ? "▾" : "▸" }}
+                                    </button>
+                                    <span class="min-w-0 flex-1 truncate font-medium text-ink">{{ pkg.module_name }}</span>
+                                    <span class="shrink-0 rounded border px-1.5 py-0.5 text-[10px]" :class="packageTone(pkg.status)">
+                                        {{ pkg.status }}
+                                    </span>
+                                    <select
+                                        v-if="canEditPackages"
+                                        class="field !w-auto !py-0.5 !text-[10.5px]"
+                                        :value="pkg.status"
+                                        :disabled="packageBusy || (!isOwner && pkg.status === '已通过')"
+                                        @change="setPackageStatus(pkg, ($event.target as HTMLSelectElement).value as TaskPackage['status'])"
+                                    >
+                                        <option value="待执行">待执行</option>
+                                        <option value="执行中">执行中</option>
+                                        <option value="待复核">待复核</option>
+                                        <option value="已通过">已通过</option>
+                                    </select>
+                                    <a
+                                        class="shrink-0 text-[10.5px] text-accent"
+                                        :href="taskPackageExportURL(taskId, pkg.id, 'md')"
+                                    >导出</a>
+                                    <button
+                                        v-if="canEditPackages"
+                                        class="shrink-0 text-[10.5px] text-ink-faint hover:text-danger"
+                                        type="button"
+                                        :disabled="packageBusy"
+                                        @click="removePackage(pkg)"
+                                    >删除</button>
+                                </div>
+
+                                <div v-if="packageExpanded[pkg.id]" class="mt-2 space-y-2 rounded-lg border border-line bg-white px-3 py-2 text-[11.5px] leading-6 text-ink-soft">
+                                    <p v-if="pkg.module_path">
+                                        模块路径：<code class="font-mono text-[11px]">{{ pkg.module_path }}</code>
+                                    </p>
+                                    <div v-if="pkg.scope?.allow?.length || pkg.scope?.deny?.length">
+                                        <p class="text-[10.5px] text-ink-faint">改动范围</p>
+                                        <p v-for="v in pkg.scope?.allow ?? []" :key="'a' + v" class="text-emerald-700">允许：<code class="font-mono text-[10.5px]">{{ v }}</code></p>
+                                        <p v-for="v in pkg.scope?.deny ?? []" :key="'d' + v" class="text-danger">禁止：<code class="font-mono text-[10.5px]">{{ v }}</code></p>
+                                    </div>
+                                    <p v-if="packageRequirementText(pkg)" class="whitespace-pre-wrap">
+                                        <span class="text-[10.5px] text-ink-faint">需求摘录：</span>{{ packageRequirementText(pkg) }}
+                                    </p>
+                                    <p v-if="packageDesignText(pkg)" class="whitespace-pre-wrap">
+                                        <span class="text-[10.5px] text-ink-faint">设计摘录：</span>{{ packageDesignText(pkg) }}
+                                    </p>
+                                    <div v-if="pkg.stack?.language || pkg.stack?.build || pkg.stack?.test">
+                                        <p class="text-[10.5px] text-ink-faint">技术栈与命令</p>
+                                        <p v-if="pkg.stack?.language || pkg.stack?.framework">
+                                            {{ [pkg.stack?.language, pkg.stack?.framework].filter(Boolean).join(" / ") }}
+                                        </p>
+                                        <p v-if="pkg.stack?.build">构建：<code class="font-mono text-[10.5px]">{{ pkg.stack.build }}</code></p>
+                                        <p v-if="pkg.stack?.test">测试：<code class="font-mono text-[10.5px]">{{ pkg.stack.test }}</code></p>
+                                    </div>
+                                    <div v-if="packageSteps(pkg).length">
+                                        <p class="text-[10.5px] text-ink-faint">执行步骤</p>
+                                        <label v-for="(step, idx) in packageSteps(pkg)" :key="'s' + idx" class="flex items-center gap-2">
+                                            <input
+                                                class="h-3.5 w-3.5 accent-ink"
+                                                type="checkbox"
+                                                :checked="!!step.done"
+                                                :disabled="!canEditPackages || packageBusy"
+                                                @change="togglePackageStep(pkg, idx)"
+                                            />
+                                            <span :class="step.done ? 'text-ink-faint line-through' : ''">{{ step.text }}</span>
+                                        </label>
+                                    </div>
+                                    <div v-if="packageAcceptance(pkg).length">
+                                        <p class="text-[10.5px] text-ink-faint">验收标准（负责人确认）</p>
+                                        <label v-for="(item, idx) in packageAcceptance(pkg)" :key="'c' + idx" class="flex items-center gap-2">
+                                            <input
+                                                class="h-3.5 w-3.5 accent-ink"
+                                                type="checkbox"
+                                                :checked="!!item.done"
+                                                :disabled="!canEditPackages || packageBusy"
+                                                @change="togglePackageAcceptance(pkg, idx)"
+                                            />
+                                            <span :class="item.done ? 'text-ink-faint line-through' : ''">{{ item.text }}</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </li>
+                        </ul>
+                        <p v-else class="mt-2 text-[12px] text-ink-faint">
+                            还没有开发任务包。可以「按设计文档拆解」，也可以手动新增模块。
+                        </p>
+
+                        <div v-if="canEditPackages" class="mt-2 flex flex-wrap gap-2 border-t border-line pt-2">
+                            <input
+                                v-model="newPackageName"
+                                class="field min-w-0 flex-1 !py-1 !text-[12px]"
+                                placeholder="模块名，例如：用户与权限模块"
+                                @keyup.enter="addPackage"
+                            />
+                            <input
+                                v-model="newPackagePath"
+                                class="field min-w-0 flex-1 !py-1 !text-[12px]"
+                                placeholder="代码路径（可选）"
+                                @keyup.enter="addPackage"
+                            />
+                            <button
+                                class="btn-quiet shrink-0 whitespace-nowrap !py-1 text-[11.5px]"
+                                type="button"
+                                :disabled="packageBusy"
+                                @click="addPackage"
+                            >
+                                新增
+                            </button>
+                        </div>
                     </section>
 
                     <!-- 子任务：研发自己拆的执行步骤 -->

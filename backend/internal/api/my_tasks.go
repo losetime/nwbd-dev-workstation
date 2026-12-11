@@ -287,6 +287,12 @@ func (a *API) updateMyTaskStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if payload.Status == "已完成" {
+		if gate := a.taskPackageGate(r.Context(), task); gate != "" {
+			writeError(w, http.StatusConflict, "PACKAGES_NOT_READY", gate, nil)
+			return
+		}
+	}
 
 	if err := a.store.UpdateTaskStatus(r.Context(), task.ID, payload.Status, nil); err != nil {
 		a.fail(w, "更新任务状态失败", err)
@@ -405,6 +411,10 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+	if gate := a.taskPackageGate(r.Context(), task); gate != "" {
+		writeError(w, http.StatusConflict, "PACKAGES_NOT_READY", gate, nil)
+		return
 	}
 	_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "手动完成任务")
 	if err := a.store.CompleteTask(r.Context(), task.ID, "已完成", payload.Summary, user.Name); err != nil {
