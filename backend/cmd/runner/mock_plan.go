@@ -59,12 +59,12 @@ func runMockPlanTask(
 		return false
 	}
 	_ = st.ApplyReviewPass(ctx, task.ID)
-	_ = st.CompleteTask(ctx, task.ID, "已完成", "测试环境：直接返回项目策划文档", agent.Name)
-	_ = st.AddTaskEvent(ctx, task.ID, "run", "测试环境直接返回项目策划文档："+name,
+	_ = st.MarkArtifactsPendingConfirm(ctx, task.ID, task.AttemptCount)
+	_ = st.ClearAgentTask(ctx, task.ID)
+	_ = st.AddTaskEvent(ctx, task.ID, "review", "复核通过，产出待负责人确认："+name,
 		agent.ID, agent.Name, "success", task.AttemptCount)
-	emit(ctx, st, log, "agent", agent.ID, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
-		"stage": task.Stage, "task_type_code": task.TaskTypeCode,
-		"summary": "测试环境直接返回项目策划文档",
+	emit(ctx, st, log, "agent", agent.ID, "task.review_passed", "task", task.ID, task.ProjectID, map[string]any{
+		"artifact": name, "round": 1, "mock": true,
 	})
 	log.Info("mock 项目策划任务完成", "task", task.ID, "file", name,
 		"delay_seconds", delay, "artifact", artifact.ID)

@@ -84,5 +84,23 @@ func uploadConfirmedArtifact(
 	emit(ctx, st, log, "system", "", "task.artifact_archived", "task", up.TaskID, up.ProjectID, map[string]any{
 		"artifact_id": up.ArtifactID, "file_path": filePath, "name": archiveName, "folder": folder,
 	})
+
+	// 项目策划只有一份产出：负责人确认并归档成功后，任务才算完成。
+	if up.IsPlan {
+		_ = st.SetTaskArchive(ctx, up.TaskID, "已归档", "")
+		if err := st.CompleteTask(ctx, up.TaskID, "已完成", "项目策划书已归档到 Nextcloud 并回填阶段计划与预算", "系统"); err != nil {
+			log.Warn("项目策划任务完成失败", "task", up.TaskID, "error", err)
+		} else {
+			stage := ""
+			if task, err := st.GetBoardTask(ctx, up.TaskID); err == nil && task != nil {
+				stage = task.Stage
+			}
+			_ = st.AddTaskEvent(ctx, up.TaskID, "done", "项目策划书已归档，任务完成", "", "system", "success", up.Attempt)
+			emit(ctx, st, log, "system", "", "task.completed", "task", up.TaskID, up.ProjectID, map[string]any{
+				"name": archiveName, "stage": stage, "task_type_code": up.TaskTypeCode,
+				"summary": "项目策划书已归档到 Nextcloud 并回填阶段计划与预算", "plan": true,
+			})
+		}
+	}
 	log.Info("产出已归档", "artifact", up.ArtifactID, "task", up.TaskID, "path", filePath)
 }
