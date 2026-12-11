@@ -797,7 +797,7 @@ func handleProjectCreated(ctx context.Context, st *store.Store, log *slog.Logger
 	if project.Status == "已取消" {
 		return nil
 	}
-	// 创建后提醒项目经理和部门经理去完善执行配置、补项目人员（只发通知，不占待办）。
+	// 创建后通知部门经理完善执行配置/补人员，单独通知项目经理关注即可（只发通知，不占待办）。
 	notifyProjectSetup(ctx, st, log, project)
 	tasks, err := st.ListTasks(ctx, project.ID)
 	if err != nil {
@@ -851,33 +851,53 @@ func hasActiveManager(ctx context.Context, st *store.Store, projectID string) bo
 	return err == nil && len(managers) > 0
 }
 
-// notifyProjectSetup 项目创建后提醒项目经理 / 部门经理检查执行配置、添加项目人员。
+// notifyProjectSetup 项目创建后分别通知：
+//   - 部门经理：可以调整人员/执行配置，提醒去完善；
+//   - 项目经理：不能改人员和执行配置，只提醒关注项目。
 //
-// 这条只是提醒，不是待办项；同一项目只发一次（dedupe key 带项目 ID）。
+// 这条只是提醒，不是待办项；同一项目同一类提醒只发一次（dedupe key 带项目 ID）。
 func notifyProjectSetup(ctx context.Context, st *store.Store, log *slog.Logger, project *store.Project) {
-	ids := make([]string, 0, 8)
+	managerIDs := map[string]bool{}
 	if managers, err := st.ProjectManagerIDs(ctx, project.ID); err == nil {
-		ids = append(ids, managers...)
+		for _, uid := range managers {
+			if uid != "" {
+				managerIDs[uid] = true
+			}
+		}
 	} else {
 		log.Warn("读取项目经理失败", "project", project.ID, "error", err)
 	}
+
+	bossIDs := map[string]bool{}
 	if bosses, err := st.DeptManagerIDs(ctx); err == nil {
-		ids = append(ids, bosses...)
+		for _, uid := range bosses {
+			if uid != "" {
+				bossIDs[uid] = true
+			}
+		}
 	} else {
 		log.Warn("读取部门经理失败", "project", project.ID, "error", err)
 	}
 
 	title := "项目「" + project.Name + "」已创建"
-	body := "请检查项目执行配置，并添加项目人员。"
-	seen := map[string]bool{}
-	for _, uid := range ids {
-		if uid == "" || seen[uid] {
+	link := "/projects/" + project.ID
+
+	// 部门经理：负责人员与执行配置，保留原来的操作提醒。
+	for uid := range bossIDs {
+		if _, err := st.CreateNotification(ctx, uid, "project_setup", title,
+			"请检查项目执行配置，并添加项目人员。", link, "project_setup:"+project.ID); err != nil {
+			log.Warn("项目创建提醒写入失败", "project", project.ID, "user", uid, "error", err)
+		}
+	}
+
+	// 项目经理：只提醒关注；如果同时是部门经理，已经收到上面的操作提醒，不重复发。
+	for uid := range managerIDs {
+		if bossIDs[uid] {
 			continue
 		}
-		seen[uid] = true
-		if _, err := st.CreateNotification(ctx, uid, "project_setup", title, body,
-			"/projects/"+project.ID, "project_setup:"+project.ID); err != nil {
-			log.Warn("项目创建提醒写入失败", "project", project.ID, "user", uid, "error", err)
+		if _, err := st.CreateNotification(ctx, uid, "project_created", title,
+			"请关注项目进展。", link, "project_created:"+project.ID); err != nil {
+			log.Warn("项目经理项目创建提醒写入失败", "project", project.ID, "user", uid, "error", err)
 		}
 	}
 }
