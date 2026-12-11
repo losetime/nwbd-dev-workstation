@@ -120,21 +120,25 @@ func (s *Store) TaskRuleSkipped(ctx context.Context, projectID, stageKey, taskTy
 // contractDefaultTasks 是「合同实施项目」默认生成的任务类型。
 // 未列出的任务类型默认跳过，部门经理/项目经理可在项目执行配置里手动打开。
 //
-// 与 2026-12-10 确认的流程图一致：只保留 15 个核心任务，
+// 与 2026-12-10 确认的流程图一致：只保留核心任务，
 // 验收汇报PPT按例外保留（图上未标红但需要生成）。
+// 2026-12-11 追加需求评审、软件设计评审、验收意见三个归零任务。
 var contractDefaultTasks = map[string]bool{
 	"TT01": true, // 项目策划
 	"TT02": true, // 首次对接
 	"TT07": true, // 需求对接
 	"TT08": true, // 需求规格说明书文档
+	"TT10": true, // 需求评审意见归零
 	"TT11": true, // 总体技术方案文档
 	"TT15": true, // 软件设计说明文档
+	"TT17": true, // 软件设计说明评审意见归零
 	"TT18": true, // 编码
 	"TT19": true, // 自测试
 	"TT20": true, // 软件测试用例文档
 	"TT23": true, // 出厂测试
 	"TT31": true, // 研制总结报告文档
 	"TT32": true, // 验收汇报PPT（例外保留）
+	"TT33": true, // 验收意见归零
 	"TT34": true, // 项目硬件采购清单
 }
 
