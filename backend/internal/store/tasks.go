@@ -592,7 +592,11 @@ func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor str
 			result_artifacts = COALESCE((
 				SELECT array_agg(a.name ORDER BY a.created_at DESC)
 				FROM task_artifact a
-				WHERE a.task_id = task.id AND a.attempt = task.attempt_count
+				WHERE a.task_id = task.id AND a.attempt = CASE
+					WHEN EXISTS (SELECT 1 FROM task_artifact cur WHERE cur.task_id = task.id AND cur.attempt = task.attempt_count)
+						THEN task.attempt_count
+					ELSE COALESCE((SELECT MAX(prev.attempt) FROM task_artifact prev WHERE prev.task_id = task.id), task.attempt_count)
+				END
 			), '{}'),
 			result_agent = NULLIF($4, ''),
 			finished_at = now(),

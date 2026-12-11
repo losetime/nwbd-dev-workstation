@@ -373,25 +373,37 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 
 	// 结果里的产出由服务端按本次执行轮次选取（见 store.CompleteTask），
 	// 不采用 payload.Artifacts，避免历史产出串进本次结果。
-	// 「项目策划」任务至少要有一版当前轮次的产出（未确认也可以）。
+	// 「项目策划」任务至少要有一版策划书产出（本次轮次优先；重开未重跑时可沿用历史产出）。
 	isPlan := isPlanTask(task)
+	reusedPlanAttempt := 0
 	if isPlan {
 		arts, artErr := a.store.ListArtifacts(r.Context(), task.ID)
 		if artErr != nil {
 			a.fail(w, "读取产出失败", artErr)
 			return
 		}
-		hasPlan := false
+		hasCurrentPlan := false
+		latestPrev := 0
 		for i := range arts {
-			if arts[i].Attempt == task.AttemptCount && strings.HasSuffix(strings.ToLower(arts[i].Name), ".docx") {
-				hasPlan = true
+			if !strings.HasSuffix(strings.ToLower(arts[i].Name), ".docx") {
+				continue
+			}
+			if arts[i].Attempt == task.AttemptCount {
+				hasCurrentPlan = true
 				break
 			}
+			if arts[i].Attempt > latestPrev {
+				latestPrev = arts[i].Attempt
+			}
 		}
-		if !hasPlan {
-			writeError(w, http.StatusUnprocessableEntity, "PLAN_REQUIRED",
-				"请先在「产出」里上传项目策划书（.docx）再完成任务", nil)
-			return
+		if !hasCurrentPlan {
+			if latestPrev > 0 {
+				reusedPlanAttempt = latestPrev
+			} else {
+				writeError(w, http.StatusUnprocessableEntity, "PLAN_REQUIRED",
+					"请先在「产出」里上传项目策划书（.docx）再完成任务", nil)
+				return
+			}
 		}
 	}
 	_ = a.store.RecordManualLabor(r.Context(), task.ID, store.LaborActionOther, user.ID, user.Name, "手动完成任务")
@@ -400,6 +412,9 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.store.AddTaskEvent(r.Context(), task.ID, "done", "任务已完成", user.ID, user.Name, "success", task.AttemptCount)
+	if reusedPlanAttempt > 0 {
+		a.store.AddTaskEvent(r.Context(), task.ID, "artifact", fmt.Sprintf("沿用第 %d 次执行的项目策划书产出完成任务", reusedPlanAttempt), user.ID, user.Name, "info", task.AttemptCount)
+	}
 
 	// 策划书内容写回项目：进度计划 → 阶段计划，经费计划 → 预算
 	if isPlan {

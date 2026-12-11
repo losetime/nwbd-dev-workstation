@@ -150,6 +150,17 @@ const isRunning = computed(() => task.value?.status === "进行中");
 const currentArtifacts = computed(() =>
     artifacts.value.filter((a) => a.attempt === (task.value?.attempt_count ?? 0)),
 );
+const reusablePlanArtifact = computed(() => {
+    if (!task.value) return null;
+    const isPlan = task.value.task_type_code === "TT01" || task.value.task_type === "项目策划" || task.value.name === "项目策划";
+    if (!isPlan) return null;
+    const hasCurrent = currentArtifacts.value.some((a) => a.name.toLowerCase().endsWith(".docx"));
+    if (hasCurrent) return null;
+    const prev = artifacts.value
+        .filter((a) => a.name.toLowerCase().endsWith(".docx") && a.attempt !== (task.value?.attempt_count ?? 0))
+        .sort((a, b) => (b.attempt - a.attempt) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    return prev[0] ?? null;
+});
 
 const approvalLocked = computed(() => {
     if (task.value?.task_type !== "项目策划") return false;
@@ -1237,8 +1248,11 @@ onUnmounted(() => {
             <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
                 执行结果只归档<strong class="text-ink-soft">本次执行</strong>的产出，历史产出不并入。
             </p>
-            <p v-if="task?.task_type === '项目策划'" class="mt-1 text-[10.5px] leading-relaxed text-ink-faint">
+            <p v-if="task?.task_type === '项目策划' && !reusablePlanArtifact" class="mt-1 text-[10.5px] leading-relaxed text-ink-faint">
                 项目策划任务：产出就是项目策划书（.docx）。完成后会按策划书里的进度计划与经费计划填充项目阶段计划与预算，没上传策划书不能完成。
+            </p>
+            <p v-if="reusablePlanArtifact" class="mt-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10.5px] leading-relaxed text-amber-800">
+                本次执行没有新的策划书产出，将沿用第 {{ reusablePlanArtifact.attempt }} 次执行的产出完成任务：<span class="font-mono">{{ reusablePlanArtifact.name }}</span>
             </p>
             <div v-if="currentArtifacts.length" class="rounded-lg mt-2 border border-line bg-white px-3 py-2">
                 <p class="text-[10.5px] text-ink-faint">本次执行的产出（{{ currentArtifacts.length }}）</p>
@@ -1246,7 +1260,7 @@ onUnmounted(() => {
                     <li v-for="a in currentArtifacts" :key="a.id" class="truncate font-mono text-[11px] text-ink-soft">{{ a.name }}</li>
                 </ul>
             </div>
-            <p v-else class="mt-2 text-[11px] text-ink-faint">本次执行还没有上传产出。</p>
+            <p v-else class="mt-2 text-[11px] text-ink-faint">{{ reusablePlanArtifact ? "本次执行未上传新产出（将沿用历史策划书）。" : "本次执行还没有上传产出。" }}</p>
             <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
             <template #footer>
                 <button class="btn-quiet" type="button" @click="modal = ''">取消</button>
