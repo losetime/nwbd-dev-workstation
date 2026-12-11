@@ -96,6 +96,13 @@ type Config struct {
 	MockContractDocx string
 	// MockContractName 是上传到 Nextcloud 后使用的文件名；留空取源文件名。
 	MockContractName string
+	// MockPlanDocx 是本地测试时 TT01 项目策划任务直接返回的 docx。
+	// 留空则不启用；runner 容器内路径，需要 compose 挂载。
+	MockPlanDocx string
+	// MockPlanDelaySeconds 是直接返回前等待的秒数，默认 10。
+	MockPlanDelaySeconds int
+	// MockPlanName 是直接返回时使用的文件名；留空取源文件名。
+	MockPlanName string
 
 	// 线上技能库（nwbd-skills）
 	SkillsBase    string
@@ -190,16 +197,19 @@ func Load() (Config, error) {
 		QualityNoticeSource:    env("NWBD_WS_QUALITY_NOTICE_SOURCE", "rd"),
 		QualityNoticeTimeout:   time.Duration(envInt("NWBD_WS_QUALITY_NOTICE_TIMEOUT_SECONDS", 5)) * time.Second,
 
-		NextcloudBase:      strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
-		NextcloudUser:      env("NWBD_WS_NEXTCLOUD_USER", ""),
-		NextcloudPassword:  env("NWBD_WS_NEXTCLOUD_PASSWORD", ""),
-		NextcloudRoot:      env("NWBD_WS_NEXTCLOUD_ROOT", "项目"),
-		NextcloudTimeout:   time.Duration(envInt("NWBD_WS_NEXTCLOUD_TIMEOUT_SECONDS", 30)) * time.Second,
-		FileCommentEnabled: envBool("NWBD_WS_FILE_COMMENT_ENABLED", true),
-		FileCommentUser:    env("NWBD_WS_FILE_COMMENT_USER", ""),
-		DevToken:           env("NWBD_WS_DEV_TOKEN", ""),
-		MockContractDocx:   env("NWBD_WS_MOCK_CONTRACT_DOCX", ""),
-		MockContractName:   env("NWBD_WS_MOCK_CONTRACT_NAME", ""),
+		NextcloudBase:        strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
+		NextcloudUser:        env("NWBD_WS_NEXTCLOUD_USER", ""),
+		NextcloudPassword:    env("NWBD_WS_NEXTCLOUD_PASSWORD", ""),
+		NextcloudRoot:        env("NWBD_WS_NEXTCLOUD_ROOT", "项目"),
+		NextcloudTimeout:     time.Duration(envInt("NWBD_WS_NEXTCLOUD_TIMEOUT_SECONDS", 30)) * time.Second,
+		FileCommentEnabled:   envBool("NWBD_WS_FILE_COMMENT_ENABLED", true),
+		FileCommentUser:      env("NWBD_WS_FILE_COMMENT_USER", ""),
+		DevToken:             env("NWBD_WS_DEV_TOKEN", ""),
+		MockContractDocx:     env("NWBD_WS_MOCK_CONTRACT_DOCX", ""),
+		MockContractName:     env("NWBD_WS_MOCK_CONTRACT_NAME", ""),
+		MockPlanDocx:         env("NWBD_WS_MOCK_PLAN_DOCX", ""),
+		MockPlanDelaySeconds: envInt("NWBD_WS_MOCK_PLAN_DELAY_SECONDS", 10),
+		MockPlanName:         env("NWBD_WS_MOCK_PLAN_NAME", ""),
 
 		SkillsBase:    strings.TrimRight(env("NWBD_WS_SKILLS_BASE", "http://8.160.178.247:18138"), "/"),
 		SkillsToken:   env("NWBD_WS_SKILLS_TOKEN", ""),
