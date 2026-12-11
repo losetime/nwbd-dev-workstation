@@ -27,6 +27,36 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # 本地联调 Nextcloud（SQLite，数据在命名卷里；不依赖外部数据库）
+  # 管理入口：http://127.0.0.1:8081
+  nextcloud:
+    image: nextcloud:35.0.3-apache
+    container_name: nwbd-ws-nextcloud
+    restart: unless-stopped
+    environment:
+      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER:-admin}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:-admin}
+      NEXTCLOUD_TRUSTED_DOMAINS: ${NEXTCLOUD_TRUSTED_DOMAINS:-localhost 127.0.0.1 nextcloud host.docker.internal}
+      SQLITE_DATABASE: ${NEXTCLOUD_SQLITE_DATABASE:-nextcloud}
+      TZ: Asia/Shanghai
+    volumes:
+      - nextcloud_data:/var/www/html
+    ports:
+      - "127.0.0.1:8081:80"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/status.php >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+      retries: 10
+    networks:
+      - nwbd-dev-workstation-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   api:
     build:
       context: ../backend
@@ -257,7 +287,8 @@ services:
       NWBD_WS_MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-300}
       NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
       # Nextcloud 项目目录与文件归档
-      NWBD_WS_NEXTCLOUD_BASE: ${NEXTCLOUD_BASE:-https://files.workbench.nwbd.net}
+      # runner 走 host 网络，用宿主发布的 8081，不能用 compose 服务名
+      NWBD_WS_NEXTCLOUD_BASE: ${NEXTCLOUD_BASE_RUNNER:-http://127.0.0.1:8081}
       NWBD_WS_NEXTCLOUD_USER: ${NEXTCLOUD_USER:-}
       NWBD_WS_NEXTCLOUD_PASSWORD: ${NEXTCLOUD_PASSWORD:-}
       NWBD_WS_NEXTCLOUD_ROOT: ${NEXTCLOUD_ROOT:-项目}
@@ -375,4 +406,7 @@ volumes:
   # 技能包缓存：按 name@sha256 存解压后的技能，同一版本只下一次
   skill_cache:
     name: nwbd-ws-skill-cache
+  # 本地 Nextcloud 数据（含 SQLite 库和用户文件）
+  nextcloud_data:
+    name: nwbd-ws-nextcloud-data
 
