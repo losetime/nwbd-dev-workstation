@@ -786,6 +786,10 @@ func (s *Store) CreateTask(ctx context.Context, projectID string, in TaskInput) 
 	if in.ExecutionMode != "human" {
 		in.ExecutionMode = "agent"
 	}
+	// 编码/自测试任务默认人工执行（本地 devagent 或人工完成），避免线上执行器抢跑。
+	if IsCodingTaskType(in.TaskTypeCode) {
+		in.ExecutionMode = "human"
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return "", err
