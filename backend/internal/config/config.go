@@ -182,7 +182,7 @@ func Load() (Config, error) {
 		QualityNoticeURL:       strings.TrimRight(env("NWBD_WS_QUALITY_NOTICE_URL", ""), "/"),
 		QualityNoticeAppID:     env("NWBD_WS_QUALITY_NOTICE_APP_ID", ""),
 		QualityNoticeAppSecret: env("NWBD_WS_QUALITY_NOTICE_APP_SECRET", ""),
-		QualityNoticeSource:    env("NWBD_WS_QUALITY_NOTICE_SOURCE", "prod"),
+		QualityNoticeSource:    env("NWBD_WS_QUALITY_NOTICE_SOURCE", "rd"),
 		QualityNoticeTimeout:   time.Duration(envInt("NWBD_WS_QUALITY_NOTICE_TIMEOUT_SECONDS", 5)) * time.Second,
 
 		NextcloudBase:      strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
