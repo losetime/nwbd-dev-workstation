@@ -36,6 +36,37 @@ func uploadConfirmedArtifact(
 	}
 	// 平台自建项目没有合同目录，产出留在平台。
 	if strings.TrimSpace(project.ContractInstanceID) == "" {
+		if up.IsPlan {
+			archiveName := strings.TrimSpace(up.ArchiveName)
+			if archiveName == "" {
+				archiveName = store.ArtifactUploadName(up.Name, time.Now())
+			}
+			if doc, perr := plandoc.ParseBytes(content); perr == nil {
+				parsed, _ := json.Marshal(doc)
+				_ = st.SaveProjectPlan(ctx, store.ProjectPlanInput{
+					ProjectID: up.ProjectID, TaskID: up.TaskID, FileName: archiveName,
+					ContentType: up.ContentType, SizeBytes: int64(len(content)),
+					Content: content, Parsed: parsed, UploadedBy: up.OwnerID,
+				})
+				if err := applyPlan(ctx, st, up.ProjectID, doc); err != nil {
+					log.Warn("按策划书回填项目失败", "task", up.TaskID, "error", err)
+				}
+				_ = st.DeleteArtifactBlob(ctx, up.ArtifactID)
+			}
+			_ = st.MarkArtifactPlatformConfirmed(ctx, up.ArtifactID)
+			_ = st.SetTaskArchive(ctx, up.TaskID, "平台存储", "平台自建项目，未归档到文件管理")
+			_ = st.CompleteTask(ctx, up.TaskID, "已完成", "项目策划书已保存到平台并回填项目", "系统")
+			stage := ""
+			if task, err := st.GetBoardTask(ctx, up.TaskID); err == nil && task != nil {
+				stage = task.Stage
+			}
+			_ = st.AddTaskEvent(ctx, up.TaskID, "done", "项目策划书已保存到平台，任务完成", "", "system", "success", up.Attempt)
+			emit(ctx, st, log, "system", "", "task.completed", "task", up.TaskID, up.ProjectID, map[string]any{
+				"stage": stage, "task_type_code": up.TaskTypeCode,
+				"summary": "项目策划书已保存到平台并回填项目", "plan": true,
+			})
+			return
+		}
 		_ = st.MarkArtifactPlatformConfirmed(ctx, up.ArtifactID)
 		_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已确认（平台存储）", "", "system", "success", up.Attempt)
 		emit(ctx, st, log, "system", "", "task.artifact_confirmed", "task", up.TaskID, up.ProjectID, map[string]any{
@@ -61,15 +92,14 @@ func uploadConfirmedArtifact(
 		return
 	}
 
+	var planDoc *plandoc.Document
 	if up.IsPlan {
 		if doc, perr := plandoc.ParseBytes(content); perr == nil {
+			planDoc = doc
 			parsed, _ := json.Marshal(doc)
 			if err := st.SavePublishedPlan(ctx, up.ProjectID, up.TaskID, archiveName,
 				up.ContentType, int64(len(content)), parsed, filePath, up.OwnerID); err != nil {
 				log.Warn("保存项目策划书台账失败", "task", up.TaskID, "error", err)
-			}
-			if err := applyPlan(ctx, st, up.ProjectID, doc); err != nil {
-				log.Warn("按策划书回填项目失败", "task", up.TaskID, "error", err)
 			}
 		}
 	}
@@ -86,13 +116,42 @@ func uploadConfirmedArtifact(
 	})
 
 	// 项目策划只有一份产出：负责人确认并归档成功后，任务才算完成。
+	// 合同实施项目的项目策划还要等待 04 审批通过后才能完成。
 	if up.IsPlan {
+		task, _ := st.GetBoardTask(ctx, up.TaskID)
+		contractProject := strings.TrimSpace(project.ContractInstanceID) != ""
+		approvalPassed := task != nil && task.ApprovalStatus == "已通过"
+		approvalStarted := task != nil && strings.TrimSpace(task.ApprovalInstanceID) != ""
+
+		if contractProject && !approvalPassed {
+			status := "待审批"
+			msg := "项目策划书已归档，等待 04 项目策划审批通过后完成任务"
+			if !approvalStarted {
+				status = "待发起"
+				msg = "项目策划书已归档，等待发起 04 项目策划审批后完成任务"
+			}
+			_ = st.SetTaskArchive(ctx, up.TaskID, status, msg)
+			_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", msg, "", "system", "info", up.Attempt)
+			log.Info("项目策划书已归档，等待审批后完成", "task", up.TaskID, "approval_status", func() string {
+				if task == nil {
+					return ""
+				}
+				return task.ApprovalStatus
+			}())
+			return
+		}
+
+		if planDoc != nil {
+			if err := applyPlan(ctx, st, up.ProjectID, planDoc); err != nil {
+				log.Warn("按策划书回填项目失败", "task", up.TaskID, "error", err)
+			}
+		}
 		_ = st.SetTaskArchive(ctx, up.TaskID, "已归档", "")
 		if err := st.CompleteTask(ctx, up.TaskID, "已完成", "项目策划书已归档到 Nextcloud 并回填阶段计划与预算", "系统"); err != nil {
 			log.Warn("项目策划任务完成失败", "task", up.TaskID, "error", err)
 		} else {
 			stage := ""
-			if task, err := st.GetBoardTask(ctx, up.TaskID); err == nil && task != nil {
+			if task != nil {
 				stage = task.Stage
 			}
 			_ = st.AddTaskEvent(ctx, up.TaskID, "done", "项目策划书已归档，任务完成", "", "system", "success", up.Attempt)

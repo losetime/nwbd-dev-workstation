@@ -12,6 +12,7 @@ import (
 
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/planapproval"
+	"nwbd-dev-workstation/internal/plandoc"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -70,14 +71,26 @@ func ApplyTask(
 	})
 	log.Info("审批状态已同步", "task", task.ID, "status", status)
 
-	// 3. 项目策划书审批通过且任务已完成 → 推进阶段。
-	if status == "已通过" && task.Status == "已完成" && task.TaskTypeCode == store.TaskTypeProjectPlanCode {
-		payload, _ := json.Marshal(map[string]any{"stage": task.Stage, "task_type_code": task.TaskTypeCode})
-		if err := st.EmitEvent(ctx, store.EventInput{
-			Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
-			ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
-		}); err != nil {
-			log.Warn("写入策划书通过事件失败", "task", task.ID, "error", err)
+	// 3. 项目策划书审批通过：若任务已完成则推进阶段；若产出已归档但任务未完成则补齐回填并完成任务。
+	if status == "已通过" && task.TaskTypeCode == store.TaskTypeProjectPlanCode {
+		if task.Status == "已完成" {
+			payload, _ := json.Marshal(map[string]any{"stage": task.Stage, "task_type_code": task.TaskTypeCode})
+			if err := st.EmitEvent(ctx, store.EventInput{
+				Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
+				ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
+			}); err != nil {
+				log.Warn("写入策划书通过事件失败", "task", task.ID, "error", err)
+			}
+		} else if task.ReviewStatus == "通过" {
+			if err := finalizeApprovedPlanTask(ctx, st, log, task); err != nil {
+				log.Warn("审批通过后完成项目策划任务失败", "task", task.ID, "error", err)
+			} else {
+				payload, _ := json.Marshal(map[string]any{"stage": task.Stage, "task_type_code": task.TaskTypeCode})
+				_ = st.EmitEvent(ctx, store.EventInput{
+					Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
+					ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
+				})
+			}
 		}
 	}
 
@@ -126,4 +139,36 @@ func notify(
 			log.Warn("写站内通知失败", "user", userID, "kind", kind, "error", err)
 		}
 	}
+}
+
+func finalizeApprovedPlanTask(ctx context.Context, st *store.Store, log *slog.Logger, task *store.BoardTask) error {
+	plan, err := st.GetProjectPlan(ctx, task.ProjectID)
+	if err != nil {
+		return err
+	}
+	if plan == nil || len(plan.Parsed) == 0 || string(plan.Parsed) == "{}" {
+		// 没有可回填的解析结果，仍允许完成任务（产出已归档）。
+		log.Warn("项目策划审批通过但缺少可回填的策划书解析结果，仅完成任务", "task", task.ID, "project", task.ProjectID)
+	} else {
+		doc, err := plandoc.ParseBytes(plan.Parsed)
+		if err != nil {
+			return err
+		}
+		apply := store.PlanApplyFromDoc(*doc)
+		if _, err := st.ApplyProjectPlan(ctx, task.ProjectID, apply); err != nil {
+			return err
+		}
+	}
+	if err := st.SetTaskArchive(ctx, task.ID, "已归档", ""); err != nil {
+		log.Warn("更新项目策划归档状态失败", "task", task.ID, "error", err)
+	}
+	if err := st.CompleteTask(ctx, task.ID, "已完成", "项目策划书已归档并通过 04 审批，任务完成", "系统"); err != nil {
+		return err
+	}
+	_ = st.AddTaskEvent(ctx, task.ID, "done", "04 审批通过，项目策划任务完成", "", "system", "success", task.AttemptCount)
+	emit(ctx, st, log, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
+		"stage": task.Stage, "task_type_code": task.TaskTypeCode,
+		"summary": "项目策划书已归档并通过 04 审批，任务完成", "plan": true, "approval_passed": true,
+	})
+	return nil
 }
