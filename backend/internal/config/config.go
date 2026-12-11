@@ -70,6 +70,12 @@ type Config struct {
 
 	// MaxUploadMB 单文件上限
 	MaxUploadMB int
+	// QualityNoticeURL 是质量部工作台的归档通知接收地址；留空表示不推送。
+	QualityNoticeURL       string
+	QualityNoticeAppID     string
+	QualityNoticeAppSecret string
+	QualityNoticeSource    string
+	QualityNoticeTimeout   time.Duration
 
 	// Nextcloud：项目文件的唯一存储（原 nwbd-file-manage 已合并进来）
 	NextcloudBase     string
@@ -172,6 +178,12 @@ func Load() (Config, error) {
 		DirectorySyncMinutes: envInt("NWBD_WS_DIRECTORY_SYNC_MINUTES", 0),
 
 		MaxUploadMB: envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
+
+		QualityNoticeURL:       strings.TrimRight(env("NWBD_WS_QUALITY_NOTICE_URL", ""), "/"),
+		QualityNoticeAppID:     env("NWBD_WS_QUALITY_NOTICE_APP_ID", ""),
+		QualityNoticeAppSecret: env("NWBD_WS_QUALITY_NOTICE_APP_SECRET", ""),
+		QualityNoticeSource:    env("NWBD_WS_QUALITY_NOTICE_SOURCE", "prod"),
+		QualityNoticeTimeout:   time.Duration(envInt("NWBD_WS_QUALITY_NOTICE_TIMEOUT_SECONDS", 5)) * time.Second,
 
 		NextcloudBase:      strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
 		NextcloudUser:      env("NWBD_WS_NEXTCLOUD_USER", ""),

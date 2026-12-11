@@ -27,6 +27,7 @@ import (
 	"nwbd-dev-workstation/internal/planapproval"
 	"nwbd-dev-workstation/internal/plandoc"
 	"nwbd-dev-workstation/internal/procurement"
+	"nwbd-dev-workstation/internal/qualitynotice"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -52,6 +53,7 @@ func main() {
 	}
 	defer pool.Close()
 	st := store.New(pool)
+	qualitynotice.Configure(cfg, st, log)
 	modelName := cfg.ModelName
 	if agent, err := st.AgentByRole(ctx, "orchestrator"); err == nil && agent != nil && strings.TrimSpace(agent.ModelName) != "" {
 		modelName = agent.ModelName
@@ -642,6 +644,10 @@ func deriveAndEmit(ctx context.Context, st *store.Store, log *slog.Logger, proje
 	emit(ctx, st, log, "agent", "", "project.status_changed", "project", projectID, projectID, map[string]any{
 		"to": status, "automatic": true,
 	})
+	if status == "已结束" {
+		// 自动结项也算归档完成，通知质量部。
+		qualitynotice.NotifyArchiveAsync(projectID)
+	}
 	log.Info("项目状态自动更新", "project", projectID, "status", status)
 }
 

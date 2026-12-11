@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"nwbd-dev-workstation/internal/domain"
+	"nwbd-dev-workstation/internal/qualitynotice"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -128,6 +129,10 @@ func (a *API) updateProjectStatus(w http.ResponseWriter, r *http.Request) {
 	a.emitEvent(r, "project.status_changed", "project", id, id, map[string]any{
 		"from": fromStatus, "to": payload.Status, "name": project.Name,
 	})
+	// 项目归档完成：通知质量部（异步，不影响状态修改结果）。
+	if payload.Status == "已结束" && fromStatus != "已结束" {
+		qualitynotice.NotifyArchiveAsync(id)
+	}
 	writeOK(w, projectView(project))
 }
 
