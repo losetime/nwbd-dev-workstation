@@ -158,7 +158,7 @@ const approvalLocked = computed(() => {
 });
 
 const canConfirmArtifacts = computed(
-    () => isOwner.value && !approvalLocked.value && task.value?.review_status !== "待复核",
+    () => isOwner.value && !approvalLocked.value && task.value?.review_status === "通过",
 );
 
 const pendingArtifacts = computed(() =>
@@ -884,7 +884,7 @@ onUnmounted(() => {
                             <textarea
                                 v-model="reviewComments"
                                 class="field h-20 resize-none"
-                                placeholder="返工意见（通过可留空）"
+                                placeholder="确认通过可留空；退回返工留空则按 Agent 复核意见"
                             ></textarea>
                             <div class="mt-2 flex gap-2">
                                 <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="reviewSaving" @click="decideReview('通过')">
@@ -908,6 +908,9 @@ onUnmounted(() => {
                             <span class="text-[10.5px] text-ink-faint">{{ pendingArtifacts.length }} 个</span>
                         </div>
                         <p v-if="task.review_status === '待复核'" class="mt-2 text-[11.5px] text-ink-faint">复核中，复核通过后才能确认。</p>
+                        <p v-else-if="task.review_status === '待确认'" class="mt-2 text-[11.5px] text-ink-faint">
+                            复核待确认，先在上方处理复核意见；复核通过后才能确认产出。
+                        </p>
                         <p v-else-if="approvalLocked" class="mt-2 text-[11.5px] text-ink-faint">04 已进入评审，产出暂不能确认。</p>
                         <ul class="mt-2 divide-y divide-line">
                             <li v-for="a in pendingArtifacts" :key="a.id" class="py-2 text-[12px]">
@@ -929,7 +932,7 @@ onUnmounted(() => {
                                         {{ confirming === a.id ? "确认中…" : a.confirm_status === "失败" ? "重试" : "确认" }}
                                     </button>
                                     <button
-                                        v-if="isOwner && task.review_status !== '待复核' && !approvalLocked"
+                                        v-if="canConfirmArtifacts"
                                         class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
                                         type="button"
                                         @click="reworkOpen = true"

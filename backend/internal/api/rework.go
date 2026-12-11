@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 // POST /api/my/tasks/{id}/rework 退回返工。
@@ -24,8 +25,8 @@ func (a *API) reworkTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "TASK_FINISHED", "任务已完成，不能再退回返工", nil)
 		return
 	}
-	if task.ReviewStatus != "通过" && task.ReviewStatus != "待确认" {
-		writeError(w, http.StatusConflict, "REWORK_NOT_ALLOWED", "当前任务不在可退回阶段", nil)
+	if task.ReviewStatus != "通过" {
+		writeError(w, http.StatusConflict, "REWORK_NOT_ALLOWED", "复核通过后才能退回返工", nil)
 		return
 	}
 	if task.OwnerID != user.ID {
@@ -37,9 +38,12 @@ func (a *API) reworkTask(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if note == "" {
-		writeError(w, http.StatusUnprocessableEntity, "EMPTY_COMMENT", "请填写返工意见", nil)
-		return
+	// 留空时沿用上一轮复核者意见；项目经理/负责人主动填写则覆盖。
+	if strings.TrimSpace(note) == "" {
+		note = strings.TrimSpace(task.ExecutorFeedback)
+	}
+	if strings.TrimSpace(note) == "" {
+		note = "按上一轮复核意见返工"
 	}
 
 	if err := a.store.RejectPendingArtifacts(r.Context(), task.ID, task.AttemptCount); err != nil {

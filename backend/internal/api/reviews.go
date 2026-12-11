@@ -105,8 +105,12 @@ func (a *API) reviewMyTask(w http.ResponseWriter, r *http.Request) {
 			"task_type_code": task.TaskTypeCode, "summary": summary, "review": true,
 		})
 	case "返工":
+		// 留空时沿用复核者已给出的意见；只有项目经理主动填写时才覆盖。
 		if comments == "" {
-			comments = "项目经理要求返工"
+			comments = strings.TrimSpace(task.ExecutorFeedback)
+		}
+		if comments == "" {
+			comments = "按上一轮复核意见返工"
 		}
 		round := task.ReviewRounds + 1
 		if err := a.store.ApplyReviewRework(r.Context(), task.ID, comments, round); err != nil {

@@ -28,12 +28,12 @@ func (a *API) confirmTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以确认产出", nil)
 		return
 	}
-	if approvalNodeLocked(task.ApprovalNodeName) {
-		writeError(w, http.StatusConflict, "APPROVAL_LOCKED", "04 已进入评审，产出暂不能确认", nil)
+	if task.ReviewStatus != "通过" {
+		writeError(w, http.StatusConflict, "REVIEW_NOT_PASSED", "复核通过后才能确认产出", nil)
 		return
 	}
-	if task.ReviewStatus == "待复核" {
-		writeError(w, http.StatusConflict, "REVIEW_PENDING", "产出正在复核，复核通过后才能确认", nil)
+	if approvalNodeLocked(task.ApprovalNodeName) {
+		writeError(w, http.StatusConflict, "APPROVAL_LOCKED", "04 已进入评审，产出暂不能确认", nil)
 		return
 	}
 	art, err := a.store.GetArtifact(r.Context(), r.PathValue("artifactId"))
@@ -85,12 +85,12 @@ func (a *API) confirmAllTaskArtifacts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以确认产出", nil)
 		return
 	}
-	if approvalNodeLocked(task.ApprovalNodeName) {
-		writeError(w, http.StatusConflict, "APPROVAL_LOCKED", "04 已进入评审，产出暂不能确认", nil)
+	if task.ReviewStatus != "通过" {
+		writeError(w, http.StatusConflict, "REVIEW_NOT_PASSED", "复核通过后才能确认产出", nil)
 		return
 	}
-	if task.ReviewStatus == "待复核" {
-		writeError(w, http.StatusConflict, "REVIEW_PENDING", "产出正在复核，复核通过后才能确认", nil)
+	if approvalNodeLocked(task.ApprovalNodeName) {
+		writeError(w, http.StatusConflict, "APPROVAL_LOCKED", "04 已进入评审，产出暂不能确认", nil)
 		return
 	}
 	arts, err := a.store.ListArtifacts(r.Context(), task.ID)

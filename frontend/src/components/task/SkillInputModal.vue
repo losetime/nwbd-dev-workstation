@@ -35,7 +35,7 @@ watch(
 const existingFiles = computed(() => (props.request?.files ?? []).filter((f) => !f.deleted));
 const isRework = computed(() => props.mode === "rework");
 const canSubmit = computed(() => {
-    if (isRework.value) return note.value.trim() !== "";
+    if (isRework.value) return true;
     return Boolean(props.request) && (files.value.length > 0 || note.value.trim() !== "");
 });
 
@@ -77,7 +77,7 @@ async function submit(): Promise<void> {
                     <h3 class="font-display text-[15px] text-ink">{{ isRework ? "退回返工" : "补充技能输入" }}</h3>
                     <p class="mt-0.5 text-[11px] text-ink-faint">
                         {{ isRework
-                            ? "指出这版的问题和希望怎么改；提交后任务会重新执行，可附参考文件"
+                            ? "可留空按上一轮复核意见返工；也可以写自己的意见并附参考文件"
                             : (request?.message || "上传技能需要的文件，补充后继续执行") }}
                     </p>
                 </div>
@@ -112,13 +112,13 @@ async function submit(): Promise<void> {
                 </ul>
 
                 <label class="mt-3 flex flex-col gap-1">
-                    <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">{{ isRework ? "返工意见 *" : "备注" }}</span>
+                    <span class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">{{ isRework ? "返工意见" : "备注" }}</span>
                     <textarea
                         v-model="note"
                         class="field !text-[12.5px]"
                         rows="4"
                         :placeholder="isRework
-                            ? '例如：第三章技术指标与合同不一致；请按上传的指标表重写，并补充验收标准'
+                            ? '留空则按上一轮复核意见返工；例如：第三章技术指标与合同不一致，请按上传的指标表重写'
                             : '例如：docx 是需求规格说明书，pptx 是公司蓝色模板；没有大纲'"
                     ></textarea>
                 </label>
