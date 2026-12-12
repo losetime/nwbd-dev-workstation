@@ -147,6 +147,16 @@ if ($changed) {
 }
 $env:Path = "$BinDir;$env:Path"
 
+# 预置平台地址，之后直接 nwai login 即可
+$cfgDir = Join-Path $env:USERPROFILE ".nwai"
+$cfgFile = Join-Path $cfgDir "config.json"
+if (-not (Test-Path $cfgFile)) {
+    New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+    $cfg = '{"platform":"' + $Platform + '","token":"","user":null,"model":null,"projects":{}}'
+    Set-Content -Path $cfgFile -Value $cfg -Encoding UTF8
+    Write-Ok "已写入平台地址：$Platform"
+}
+
 Write-Host ""
 Write-Host "安装完成。" -ForegroundColor Green
 Write-Host "下一步："
