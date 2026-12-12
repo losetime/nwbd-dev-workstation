@@ -368,15 +368,7 @@ onMounted(() => {
                                     :disabled="deciding === item.target_id"
                                     @click.stop="decide(item, '已批准')"
                                 >
-                                    批准
-                                </button>
-                                <button
-                                    class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
-                                    type="button"
-                                    :disabled="deciding === item.target_id"
-                                    @click.stop="decide(item, '已拒绝')"
-                                >
-                                    拒绝
+                                    确认
                                 </button>
                             </template>
                             <template v-else-if="item.kind === 'restart'">

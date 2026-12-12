@@ -1015,15 +1015,7 @@ onMounted(load);
                                     :disabled="deciding === d.id"
                                     @click="decideStage(d, '已批准')"
                                 >
-                                    {{ d.action === "procurement.approval_start" ? "批准并发起" : "批准并执行" }}
-                                </button>
-                                <button
-                                    class="btn-quiet !py-1.5 text-[12px]"
-                                    type="button"
-                                    :disabled="deciding === d.id"
-                                    @click="decideStage(d, '已拒绝')"
-                                >
-                                    拒绝
+                                    确认
                                 </button>
                             </template>
                             <span v-else class="text-[11px] text-ink-faint">

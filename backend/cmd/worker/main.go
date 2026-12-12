@@ -529,6 +529,18 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 
 	// 注意：resolveNextStage 内部会再取一次 stageAfter，这里必须传当前阶段，
 	// 传 nextStage 会再跳一个阶段（例如从项目策划直接跳到系统设计）。
+	// 门禁通过即视为本阶段完成：立即写入实际完成时间，不等待下一阶段提议审批。
+	for _, m := range milestones {
+		if m.Stage == stage && m.Status != "已完成" && m.Status != "已取消" {
+			done := "已完成"
+			actual := time.Now()
+			if err := st.UpdateMilestone(ctx, projectID, m.ID,
+				store.MilestoneUpdate{Status: &done, ActualDone: &actual}); err != nil {
+				return err
+			}
+		}
+	}
+
 	resolved, err := resolveNextStage(ctx, st, log, client, project, book, stage)
 	if err != nil {
 		return err
@@ -577,6 +589,10 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 	}
 	drafts := make([]map[string]any, 0, len(nextTemplates))
 	for _, tpl := range nextTemplates {
+		// 和执行配置保持一致：跳过的任务不进入提议清单。
+		if st.TaskRuleSkipped(ctx, project.ID, nextStage, tpl.TaskTypeCode) {
+			continue
+		}
 		drafts = append(drafts, map[string]any{
 			"template_id": tpl.ID, "name": tpl.Name, "task_type_code": tpl.TaskTypeCode,
 			"estimate_hours": tpl.EstimateHours, "capability": tpl.Capability,
