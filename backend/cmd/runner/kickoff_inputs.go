@@ -20,9 +20,9 @@ const kickoffInputPrompt = "首次对接需要投标技术方案（docx/pdf，�
 	"对接日期：\n参会人：\n客户关注点：\n\n" +
 	"参考素材（同类项目 PPT/方案）可选，有就一起上传。填好点「保存并继续执行」。"
 
-// kickoffAutoInputs 组装 TT02 的系统自动输入：合同、项目策划、项目背景。
+// projectDocAutoInputs 组装依赖项目文档的任务（TT02/TT07）的系统自动输入：合同、项目策划、项目背景。
 // 返回的文件会与用户上传的输入合并后一起交给沙箱。
-func kickoffAutoInputs(
+func projectDocAutoInputs(
 	ctx context.Context, st *store.Store, deps *skillDeps, log *slog.Logger,
 	task *store.BoardTask, project *store.Project,
 ) []sandbox.InputFile {

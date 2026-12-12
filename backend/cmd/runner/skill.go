@@ -77,12 +77,19 @@ func runSkillTask(
 	// 首次对接：自动带入合同、项目策划、项目背景；投标技术方案必须人工提供。
 	if task.TaskTypeCode == store.TaskTypeClientKickoffCode {
 		project, _ := st.GetProject(ctx, task.ProjectID)
-		autoFiles := kickoffAutoInputs(ctx, st, deps, log, task, project)
+		autoFiles := projectDocAutoInputs(ctx, st, deps, log, task, project)
 		files = mergeInputFiles(files, autoFiles)
 		if !hasBidProposal(files) {
 			requestSkillInput(ctx, st, log, task, kickoffInputPrompt, agent)
 			return
 		}
+		if request == nil {
+			request = &store.SkillInputRequest{}
+		}
+	} else if task.TaskTypeCode == store.TaskTypeRequirementsCode {
+		// 需求对接：自动带入合同、项目策划、项目背景；调研资料和答复由用户补充。
+		project, _ := st.GetProject(ctx, task.ProjectID)
+		files = mergeInputFiles(files, projectDocAutoInputs(ctx, st, deps, log, task, project))
 		if request == nil {
 			request = &store.SkillInputRequest{}
 		}
@@ -140,7 +147,7 @@ func runSkillTask(
 		return
 	}
 	if result.WorkDir != "" {
-		if result.Status == "ok" {
+		if result.Status == "ok" || result.Status == "needs_input" {
 			defer deps.sandbox.Cleanup(result.WorkDir)
 		} else {
 			log.Warn("保留失败工作区便于排查", "task", task.ID, "dir", result.WorkDir)
@@ -152,6 +159,23 @@ func runSkillTask(
 
 	switch result.Status {
 	case "needs_input":
+		// 阶段产出（如需求分析问题清单）先入库，用户补充输入后再继续执行。
+		if outputs, readErr := sandbox.ReadOutputs(result.WorkDir, result.Files); readErr == nil && len(outputs) > 0 {
+			if primary, ok := pickPrimaryOutput(outputs); ok {
+				meta, _ := json.Marshal(map[string]any{
+					"skill_name": pkg.Name, "skill_version": pkg.Version, "skill_sha": pkg.SHA256,
+					"files": result.Files, "stage": "needs_input",
+				})
+				fileName := safeFileName(task.Name) + filepath.Ext(primary.Name)
+				if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, fileName, "",
+					contentTypeFor(fileName), int64(len(primary.Content)), primary.Content, task.OwnerID, meta); err != nil {
+					log.Warn("保存阶段产出失败", "task", task.ID, "error", err)
+				} else {
+					_ = st.AddTaskEvent(ctx, task.ID, "artifact",
+						"阶段产出："+fileName+"（等待补充输入后继续）", "", "system", "info", task.AttemptCount)
+				}
+			}
+		}
 		finishSkillRun(ctx, st, log, runID, "等待输入", "等待补充输入："+result.Message)
 		requestSkillInput(ctx, st, log, task, result.Message, agent)
 		return

@@ -16,6 +16,9 @@ const TaskTypeProjectPlanCode = "TT01"
 // TaskTypeClientKickoffCode 是「首次对接」的字典编码：自动带合同/策划/项目背景，投标技术方案需人工提供。
 const TaskTypeClientKickoffCode = "TT02"
 
+// TaskTypeRequirementsCode 是「需求对接」的字典编码：自动带合同/策划/项目背景，调研资料和答复需人工补充。
+const TaskTypeRequirementsCode = "TT07"
+
 // TaskTypeProcurementListCode 是「项目硬件采购清单」的字典编码：采购生产阶段完成后发起采购审批。
 const TaskTypeProcurementListCode = "TT34"
 
