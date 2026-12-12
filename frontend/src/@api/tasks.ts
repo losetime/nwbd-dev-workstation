@@ -77,6 +77,24 @@ export interface BoardTask {
     executor_error: string;
     /** 执行方式：agent / human。 */
     execution_mode: string;
+    /** 技能输入清单：平台已提供 / 上游带入 / 待上传。 */
+    input_requirements?: TaskInputRequirement[];
+}
+
+/** 技能输入清单的一项。 */
+export interface TaskInputRequirement {
+    key: string;
+    title: string;
+    description?: string;
+    required: boolean;
+    accept?: string[];
+    source: "platform" | "upstream" | "upload" | "optional" | string;
+    /** provided = 已提供，pending = 待上传，optional = 可选，waiting = 等待上游。 */
+    status: "provided" | "pending" | "optional" | "waiting" | string;
+    file_name?: string;
+    from_task?: string;
+    from_task_type?: string;
+    note?: string;
 }
 
 export interface TaskStats {

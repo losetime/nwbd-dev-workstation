@@ -57,50 +57,81 @@ func runSkillTask(
 	inputsOptional := !skillInputsRequired(skillDir) ||
 		task.TaskTypeCode == store.TaskTypeProjectPlanCode
 
+	manifest, manifestErr := skills.ReadManifest(skillDir)
+	if manifestErr != nil {
+		log.Warn("解析技能输入声明失败，按未声明处理", "task", task.ID, "error", manifestErr)
+	}
+
 	request, files, err := latestSkillInputs(ctx, st, task.ID)
 	if err != nil {
 		log.Warn("读取技能输入失败", "task", task.ID, "error", err)
 	}
-	if request == nil && task.TaskTypeCode == store.TaskTypeProjectPlanCode {
-		// 合同项目：自动下载 03 表单里的合同初稿；下载失败转待补充并说明原因。
-		project, _ := st.GetProject(ctx, task.ProjectID)
-		if project != nil && project.ContractInstanceID != "" {
-			if !ensureContractDraftInput(ctx, st, deps, log, task, agent, project) {
-				return
-			}
-			request, files, err = latestSkillInputs(ctx, st, task.ID)
-			if err != nil {
-				log.Warn("读取技能输入失败", "task", task.ID, "error", err)
-			}
-		}
-	}
-	// 首次对接：自动带入合同、项目策划、项目背景；投标技术方案必须人工提供。
-	if task.TaskTypeCode == store.TaskTypeClientKickoffCode {
-		project, _ := st.GetProject(ctx, task.ProjectID)
-		autoFiles := projectDocAutoInputs(ctx, st, deps, log, task, project)
+	if len(manifest.Inputs) > 0 {
+		// 技能声明了输入契约：平台按契约解析自动输入、上游产出和待上传项。
+		plan, autoFiles, pending, waiting := resolveDeclaredInputs(ctx, st, deps, log, task, manifest, files)
+		_ = st.SetTaskInputRequirements(ctx, task.ID, marshalInputPlan(plan))
 		files = mergeInputFiles(files, autoFiles)
-		if !hasBidProposal(files) {
-			requestSkillInput(ctx, st, log, task, kickoffInputPrompt, agent)
+		if len(waiting) > 0 {
+			reason := "等待上游产出：" + waiting[0].Title
+			if waiting[0].Note != "" {
+				reason += "（" + waiting[0].Note + "）"
+			}
+			_ = st.AddTaskEvent(ctx, task.ID, "input", reason, "", "平台", "warn", task.AttemptCount)
+			_ = st.DeferAgentTask(ctx, task.ID, reason)
+			return
+		}
+		if len(pending) > 0 {
+			requestSkillInput(ctx, st, log, task, inputPlanMessage(plan), agent)
 			return
 		}
 		if request == nil {
 			request = &store.SkillInputRequest{}
 		}
-	} else if task.TaskTypeCode == store.TaskTypeRequirementsCode {
-		// 需求对接：自动带入合同、项目策划、项目背景；调研资料和答复由用户补充。
-		project, _ := st.GetProject(ctx, task.ProjectID)
-		files = mergeInputFiles(files, projectDocAutoInputs(ctx, st, deps, log, task, project))
+	} else {
+		if request == nil && task.TaskTypeCode == store.TaskTypeProjectPlanCode {
+			// 合同项目：自动下载 03 表单里的合同初稿；下载失败转待补充并说明原因。
+			project, _ := st.GetProject(ctx, task.ProjectID)
+			if project != nil && project.ContractInstanceID != "" {
+				if !ensureContractDraftInput(ctx, st, deps, log, task, agent, project) {
+					return
+				}
+				request, files, err = latestSkillInputs(ctx, st, task.ID)
+				if err != nil {
+					log.Warn("读取技能输入失败", "task", task.ID, "error", err)
+				}
+			}
+		}
+		// 首次对接：自动带入合同、项目策划、项目背景；投标技术方案必须人工提供。
+		if task.TaskTypeCode == store.TaskTypeClientKickoffCode {
+			project, _ := st.GetProject(ctx, task.ProjectID)
+			autoFiles := projectDocAutoInputs(ctx, st, deps, log, task, project)
+			files = mergeInputFiles(files, autoFiles)
+			if !hasBidProposal(files) {
+				requestSkillInput(ctx, st, log, task, kickoffInputPrompt, agent)
+				return
+			}
+			if request == nil {
+				request = &store.SkillInputRequest{}
+			}
+		} else if task.TaskTypeCode == store.TaskTypeRequirementsCode {
+			// 需求对接：自动带入合同、项目策划、项目背景；调研资料和答复由用户补充。
+			project, _ := st.GetProject(ctx, task.ProjectID)
+			files = mergeInputFiles(files, projectDocAutoInputs(ctx, st, deps, log, task, project))
+			if request == nil {
+				request = &store.SkillInputRequest{}
+			}
+		}
+		if request == nil && !inputsOptional {
+			msg := "请补充该技能需要的文件（如需求文档、调研记录、参考模板等）后点「保存并继续执行」；不确定需要什么时，可先上传现有资料，技能会指出缺少项。"
+			if desc := strings.TrimSpace(manifest.Description); desc != "" {
+				msg += "\n\n技能说明：" + truncate(desc, 300)
+			}
+			requestSkillInput(ctx, st, log, task, msg, agent)
+			return
+		}
 		if request == nil {
 			request = &store.SkillInputRequest{}
 		}
-	}
-	if request == nil && !inputsOptional {
-		requestSkillInput(ctx, st, log, task,
-			"请补充该技能需要的文件（如需求文档、调研记录、参考模板等）后点「保存并继续执行」；不确定需要什么时，可先上传现有资料，技能会指出缺少项。", agent)
-		return
-	}
-	if request == nil {
-		request = &store.SkillInputRequest{}
 	}
 
 	runID, err := st.StartRun(ctx, store.RunInput{

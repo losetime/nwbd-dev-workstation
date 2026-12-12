@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"path"
@@ -93,11 +94,18 @@ func taskView(t *store.BoardTask) map[string]any {
 		"executor_actor_id":    t.ExecutorActorID,
 		"executor_error":       t.ExecutorError,
 		"execution_mode":       t.ExecutionMode,
+		"input_requirements":   json.RawMessage(inputRequirements(t)),
 	}
 }
 
-func skillView(t *store.BoardTask) any {
-	// 兼容字段：旧脚本只认 skill，取第一个绑定的技能。
+func inputRequirements(t *store.BoardTask) []byte {
+	if len(t.InputRequirements) == 0 {
+		return []byte("[]")
+	}
+	return t.InputRequirements
+}
+
+func skillView(t *store.BoardTask) any { // 兼容字段：旧脚本只认 skill，取第一个绑定的技能。
 	if len(t.Skills) > 0 {
 		return map[string]any{"name": t.Skills[0].Name, "version": t.Skills[0].Version}
 	}

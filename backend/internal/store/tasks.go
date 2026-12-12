@@ -78,6 +78,8 @@ type BoardTask struct {
 	// SubtaskTotal / SubtaskDone 子任务进度（0/0 表示没有子任务）
 	SubtaskTotal int
 	SubtaskDone  int
+	// InputRequirements 是技能输入清单快照（JSON 数组）。
+	InputRequirements []byte
 }
 
 // TaskLink 是任务上的外部链接。
@@ -107,6 +109,7 @@ const boardTaskColumns = `t.id, t.project_id, p.name, COALESCE(t.stage, ''), t.n
 	COALESCE(t.executor_error, ''),
 	COALESCE(t.execution_mode, 'agent'),
 	COALESCE(t.chat_session_id, ''),
+	COALESCE(t.input_requirements, '[]'::jsonb),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done)`
 
@@ -130,6 +133,7 @@ func scanBoardTask(row pgx.Row) (BoardTask, error) {
 		&t.ExecutorError,
 		&t.ExecutionMode,
 		&t.ChatSessionID,
+		&t.InputRequirements,
 		&t.SubtaskTotal, &t.SubtaskDone)
 	if err != nil {
 		return t, err

@@ -248,6 +248,39 @@ const pendingArtifacts = computed(() =>
     }),
 );
 
+const inputRequirements = computed(() => task.value?.input_requirements ?? []);
+
+function inputRequirementLabel(status: string): string {
+    switch (status) {
+        case "provided":
+            return "已提供";
+        case "pending":
+            return "待上传";
+        case "waiting":
+            return "等待上游";
+        default:
+            return "可选";
+    }
+}
+
+function inputRequirementTone(status: string): string {
+    switch (status) {
+        case "provided":
+            return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+        case "pending":
+            return "border-amber-500/40 bg-amber-50 text-amber-700";
+        case "waiting":
+            return "border-danger/30 bg-danger-soft text-danger";
+        default:
+            return "border-line bg-paper text-ink-soft";
+    }
+}
+
+function inputAcceptText(accept?: string[]): string {
+    if (!accept?.length) return "";
+    return accept.map((ext) => ext.replace(/^\./, "")).join("/");
+}
+
 /** 阶段产出：补充输入前的中间文件，只供下载，不参与复核/确认。 */
 const stageArtifacts = computed(() =>
     currentArtifacts.value.filter((a) => a.confirm_status === "阶段产出"),
@@ -1207,6 +1240,37 @@ onUnmounted(() => {
                                 备注：{{ latestInputRequest.note }}
                             </p>
                         </div>
+                    </section>
+
+                    <section v-if="inputRequirements.length" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-display text-[15px] text-ink">技能输入</h3>
+                            <span class="text-[10.5px] text-ink-faint">{{ inputRequirements.length }} 项</span>
+                        </div>
+                        <p class="mt-2 text-[11.5px] leading-5 text-ink-faint">
+                            平台已准备的输入会直接带入；标记「待上传」的需要在「补充输入」里上传。
+                        </p>
+                        <ul class="mt-2 divide-y divide-line">
+                            <li v-for="item in inputRequirements" :key="item.key" class="py-2 text-[12px]">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="rounded border px-1.5 py-0.5 text-[10px]" :class="inputRequirementTone(item.status)">
+                                        {{ inputRequirementLabel(item.status) }}
+                                    </span>
+                                    <span class="text-ink">{{ item.title }}</span>
+                                    <span v-if="item.required" class="text-[10px] text-danger">必填</span>
+                                    <span v-else class="text-[10px] text-ink-faint">可选</span>
+                                    <span v-if="inputAcceptText(item.accept)" class="text-[10.5px] text-ink-faint">
+                                        {{ inputAcceptText(item.accept) }}
+                                    </span>
+                                </div>
+                                <div v-if="item.file_name || item.note" class="mt-1 text-[11px] leading-5 text-ink-soft">
+                                    <span v-if="item.file_name">文件：{{ item.file_name }}</span>
+                                    <span v-if="item.from_task_type" class="ml-1 text-ink-faint">（来自 {{ item.from_task_type }}）</span>
+                                    <span v-if="item.note" class="ml-1">{{ item.note }}</span>
+                                </div>
+                                <p v-if="item.description" class="mt-1 text-[11px] leading-5 text-ink-faint">{{ item.description }}</p>
+                            </li>
+                        </ul>
                     </section>
 
                     <section v-if="task.review_status || task.executor_feedback || review" class="shell-card px-5 py-4">
