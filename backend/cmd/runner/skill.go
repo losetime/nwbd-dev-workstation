@@ -247,26 +247,29 @@ func runSkillTask(
 	})
 
 	// 先保存次要交付物，最后保存主交付物：复核按最新产出读取，主交付物必须最后落库。
+	// 只有声明 outputs: multiple 的技能才保存全部交付物，避免把中间稿误当产出。
 	savedNames := make([]string, 0, 4)
-	for _, f := range outputs {
-		if f.Name == primary.Name {
-			continue
+	if manifest.MultiOutput {
+		for _, f := range outputs {
+			if f.Name == primary.Name {
+				continue
+			}
+			switch strings.ToLower(filepath.Ext(f.Name)) {
+			case ".docx", ".pptx", ".pdf", ".xlsx":
+			default:
+				continue
+			}
+			name := safeFileName(filepath.Base(f.Name))
+			if name == "" {
+				continue
+			}
+			if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, name, "",
+				contentTypeFor(name), int64(len(f.Content)), f.Content, task.OwnerID, secondaryMeta); err != nil {
+				log.Warn("保存附加产出失败", "task", task.ID, "file", name, "error", err)
+				continue
+			}
+			savedNames = append(savedNames, name)
 		}
-		switch strings.ToLower(filepath.Ext(f.Name)) {
-		case ".docx", ".pptx", ".pdf", ".xlsx":
-		default:
-			continue
-		}
-		name := safeFileName(filepath.Base(f.Name))
-		if name == "" {
-			continue
-		}
-		if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, name, "",
-			contentTypeFor(name), int64(len(f.Content)), f.Content, task.OwnerID, secondaryMeta); err != nil {
-			log.Warn("保存附加产出失败", "task", task.ID, "file", name, "error", err)
-			continue
-		}
-		savedNames = append(savedNames, name)
 	}
 	fileName := safeFileName(task.Name) + filepath.Ext(primary.Name)
 	artifact, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, fileName, "",

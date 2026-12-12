@@ -16,6 +16,7 @@ func TestParseManifestInputList(t *testing.T) {
 	text := `---
 name: demo
 description: 演示
+outputs: multiple
 inputs:
   - key: requirements_analysis
     title: 需求分析报告
@@ -33,6 +34,9 @@ inputs:
 	}
 	if !m.InputsDeclared || len(m.Inputs) != 2 {
 		t.Fatalf("unexpected manifest: %+v", m)
+	}
+	if !m.MultiOutput {
+		t.Fatal("outputs: multiple should enable multi output")
 	}
 	if m.Inputs[0].Source != "upstream" || !m.Inputs[0].Required {
 		t.Fatalf("first spec = %+v", m.Inputs[0])

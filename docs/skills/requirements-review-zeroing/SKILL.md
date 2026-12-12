@@ -1,6 +1,7 @@
 ---
 name: requirements-review-zeroing
 description: 汇总软件需求评审意见，逐条建立归零表并修改需求规格说明书，输出《需求评审意见归零报告》和《需求规格说明书（评审修改版）》。用于需求评审后的意见整改与归零核查，不代替评审专家下结论，不编造验证结果。
+outputs: multiple
 inputs:
   - key: srs
     title: 软件需求规格说明书

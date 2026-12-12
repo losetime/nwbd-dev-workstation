@@ -33,6 +33,8 @@ type Manifest struct {
 	// InputsDeclared 表示技能显式声明了 inputs；Inputs 为空且 Declared 为 true 表示 inputs: optional/none。
 	InputsDeclared bool
 	Inputs         []InputSpec
+	// MultiOutput 表示技能会交付多份文件（outputs: multiple），平台保存全部交付物。
+	MultiOutput bool
 }
 
 // ReadManifest 读取技能目录下的 SKILL.md 并解析 frontmatter。
@@ -65,12 +67,21 @@ func ParseManifest(text string) (Manifest, error) {
 		Name        string    `yaml:"name"`
 		Description string    `yaml:"description"`
 		Inputs      yaml.Node `yaml:"inputs"`
+		Outputs     yaml.Node `yaml:"outputs"`
 	}
 	if err := yaml.Unmarshal([]byte(strings.Join(lines[1:end], "\n")), &raw); err != nil {
 		return m, err
 	}
 	m.Name = strings.TrimSpace(raw.Name)
 	m.Description = strings.TrimSpace(raw.Description)
+	if raw.Outputs.Kind == yaml.ScalarNode {
+		switch strings.ToLower(strings.Trim(strings.TrimSpace(raw.Outputs.Value), `"'`)) {
+		case "multiple", "multi", "all":
+			m.MultiOutput = true
+		}
+	} else if raw.Outputs.Kind == yaml.SequenceNode {
+		m.MultiOutput = true
+	}
 
 	switch raw.Inputs.Kind {
 	case 0:
