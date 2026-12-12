@@ -72,6 +72,16 @@ func (s *Store) SaveProjectPlan(ctx context.Context, in ProjectPlanInput) error 
 }
 
 // GetProjectPlan 取项目策划书（不含文件原文）。
+// GetProjectPlanContent 取平台存储的策划书原文（已归档到 Nextcloud 时为空）。
+func (s *Store) GetProjectPlanContent(ctx context.Context, projectID string) ([]byte, error) {
+	var content []byte
+	err := s.pool.QueryRow(ctx, `SELECT content FROM project_plan WHERE project_id = $1`, projectID).Scan(&content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return content, err
+}
+
 func (s *Store) GetProjectPlan(ctx context.Context, projectID string) (*ProjectPlan, error) {
 	row := s.pool.QueryRow(ctx, `SELECT `+projectPlanColumns+`
 		FROM project_plan p LEFT JOIN app_user u ON u.id = p.uploaded_by

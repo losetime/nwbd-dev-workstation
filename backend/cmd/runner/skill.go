@@ -74,6 +74,19 @@ func runSkillTask(
 			}
 		}
 	}
+	// 首次对接：自动带入合同、项目策划、项目背景；投标技术方案必须人工提供。
+	if task.TaskTypeCode == store.TaskTypeClientKickoffCode {
+		project, _ := st.GetProject(ctx, task.ProjectID)
+		autoFiles := kickoffAutoInputs(ctx, st, deps, log, task, project)
+		files = mergeInputFiles(files, autoFiles)
+		if !hasBidProposal(files) {
+			requestSkillInput(ctx, st, log, task, kickoffInputPrompt, agent)
+			return
+		}
+		if request == nil {
+			request = &store.SkillInputRequest{}
+		}
+	}
 	if request == nil && !inputsOptional {
 		requestSkillInput(ctx, st, log, task,
 			"该任务由技能执行，请补充输入文件（内容文档、样式模板等）后点「保存并继续执行」。", agent)
