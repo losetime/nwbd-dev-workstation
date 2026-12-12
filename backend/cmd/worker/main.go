@@ -527,11 +527,22 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		return nil
 	}
 
-	resolved, err := resolveNextStage(ctx, st, log, client, project, book, nextStage)
+	// 注意：resolveNextStage 内部会再取一次 stageAfter，这里必须传当前阶段，
+	// 传 nextStage 会再跳一个阶段（例如从项目策划直接跳到系统设计）。
+	resolved, err := resolveNextStage(ctx, st, log, client, project, book, stage)
 	if err != nil {
 		return err
 	}
 	nextStage = resolved
+	if nextStage != "" {
+		risk = gateRiskLevel(project, book, nextStage)
+		if criteria, err = json.Marshal(map[string]any{
+			"stage": stage, "next_stage": nextStage, "required_tasks": required,
+			"eval_failures": evalFailures,
+		}); err == nil {
+			_, _ = st.UpsertGate(ctx, projectID, stage, status, risk, criteria, result)
+		}
+	}
 
 	// 最后一个阶段：门禁通过即完成当前里程碑，项目状态派生为已结束
 	if nextStage == "" {
