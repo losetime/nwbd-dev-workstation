@@ -239,8 +239,35 @@ func runSkillTask(
 	qa := collectQA(outputs)
 	meta, _ := json.Marshal(map[string]any{
 		"skill_name": pkg.Name, "skill_version": pkg.Version, "skill_sha": pkg.SHA256,
-		"files": result.Files, "qa": qa, "sandbox_id": sandboxName(task.ID, runID),
+		"files": result.Files, "qa": qa, "sandbox_id": sandboxName(task.ID, runID), "role": "primary",
 	})
+	secondaryMeta, _ := json.Marshal(map[string]any{
+		"skill_name": pkg.Name, "skill_version": pkg.Version, "skill_sha": pkg.SHA256,
+		"files": result.Files, "sandbox_id": sandboxName(task.ID, runID), "role": "secondary",
+	})
+
+	// 先保存次要交付物，最后保存主交付物：复核按最新产出读取，主交付物必须最后落库。
+	savedNames := make([]string, 0, 4)
+	for _, f := range outputs {
+		if f.Name == primary.Name {
+			continue
+		}
+		switch strings.ToLower(filepath.Ext(f.Name)) {
+		case ".docx", ".pptx", ".pdf", ".xlsx":
+		default:
+			continue
+		}
+		name := safeFileName(filepath.Base(f.Name))
+		if name == "" {
+			continue
+		}
+		if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, name, "",
+			contentTypeFor(name), int64(len(f.Content)), f.Content, task.OwnerID, secondaryMeta); err != nil {
+			log.Warn("保存附加产出失败", "task", task.ID, "file", name, "error", err)
+			continue
+		}
+		savedNames = append(savedNames, name)
+	}
 	fileName := safeFileName(task.Name) + filepath.Ext(primary.Name)
 	artifact, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, fileName, "",
 		contentTypeFor(fileName), int64(len(primary.Content)), primary.Content, task.OwnerID, meta)
@@ -249,13 +276,14 @@ func runSkillTask(
 		finishSkillFailure(ctx, st, deps, log, agent, task, "保存产出失败："+err.Error())
 		return
 	}
+	savedNames = append(savedNames, fileName)
 	_ = st.FinishRun(ctx, runID, "成功", 0, 0, 0, "")
-	_ = st.AppendExecutionMessage(ctx, task.ID, fmt.Sprintf("技能执行完成（%s v%d），产出：%s", pkg.Name, pkg.Version, fileName))
+	_ = st.AppendExecutionMessage(ctx, task.ID, fmt.Sprintf("技能执行完成（%s v%d），产出：%s", pkg.Name, pkg.Version, strings.Join(savedNames, "、")))
 	_ = st.AddTaskEvent(ctx, task.ID, "run",
-		fmt.Sprintf("技能执行完成：%s（%d 个文件）", fileName, len(outputs)), agent.ID, agent.Name, "success", task.AttemptCount)
+		fmt.Sprintf("技能执行完成：%s（%d 个文件）", strings.Join(savedNames, "、"), len(outputs)), agent.ID, agent.Name, "success", task.AttemptCount)
 	emit(ctx, st, log, "agent", agent.ID, "task.skill_output", "task", task.ID, task.ProjectID, map[string]any{
 		"run_id": runID, "skill": pkg.Name, "skill_version": pkg.Version,
-		"artifact": fileName, "files": len(outputs),
+		"artifact": fileName, "artifacts": savedNames, "files": len(outputs),
 	})
 	log.Info("技能执行完成", "task", task.ID, "skill", pkg.Name, "version", pkg.Version,
 		"file", fileName, "duration", result.Duration, "artifact", artifact.ID)

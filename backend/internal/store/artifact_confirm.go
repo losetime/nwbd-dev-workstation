@@ -40,6 +40,20 @@ func (s *Store) MarkArtifactsPendingConfirm(ctx context.Context, taskID string, 
 	return err
 }
 
+// AttemptArtifactsSettled 判断本轮产出是否全部处理完：没有待确认/待上传/上传中/失败/已退回。
+func (s *Store) AttemptArtifactsSettled(ctx context.Context, taskID string, attempt int) (bool, error) {
+	var pending int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM task_artifact
+		WHERE task_id = $1 AND attempt = $2
+		  AND confirm_status IN ('待确认', '待上传', '上传中', '失败', '已退回')`,
+		taskID, attempt).Scan(&pending)
+	if err != nil {
+		return false, err
+	}
+	return pending == 0, nil
+}
+
 // MarkArtifactStageOutput 标记阶段产出（如问题清单）：仅用于下载/预览，不参与复核和归档确认。
 func (s *Store) MarkArtifactStageOutput(ctx context.Context, artifactID string) error {
 	if artifactID == "" {

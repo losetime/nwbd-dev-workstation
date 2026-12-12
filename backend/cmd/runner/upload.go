@@ -76,6 +76,10 @@ func uploadConfirmedArtifact(
 			_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已确认，等待审批通过后完成任务", "", "system", "info", up.Attempt)
 			return
 		}
+		if settled, err := st.AttemptArtifactsSettled(ctx, up.TaskID, up.Attempt); err == nil && !settled {
+			_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "还有产出待确认，全部确认后任务完成", "", "system", "info", up.Attempt)
+			return
+		}
 		if err := st.CompleteTask(ctx, up.TaskID, "已完成", "产出已确认并保存在平台", "系统"); err != nil {
 			log.Warn("任务自动完成失败", "task", up.TaskID, "error", err)
 		} else {
@@ -181,13 +185,18 @@ func uploadConfirmedArtifact(
 			})
 		}
 	} else {
-		_ = st.SetTaskArchive(ctx, up.TaskID, "已归档", "")
 		if pendingApproval, err := st.GetBoardTask(ctx, up.TaskID); err == nil && pendingApproval != nil &&
 			strings.TrimSpace(pendingApproval.ApprovalInstanceID) != "" && pendingApproval.ApprovalStatus != "已通过" {
 			_ = st.SetTaskArchive(ctx, up.TaskID, "待审批", "审批通过后完成任务")
 			_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已归档，等待审批通过后完成任务", "", "system", "info", up.Attempt)
 			return
 		}
+		if settled, err := st.AttemptArtifactsSettled(ctx, up.TaskID, up.Attempt); err == nil && !settled {
+			_ = st.SetTaskArchive(ctx, up.TaskID, "待归档", "还有产出待确认")
+			_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已归档，还有产出待确认", "", "system", "info", up.Attempt)
+			return
+		}
+		_ = st.SetTaskArchive(ctx, up.TaskID, "已归档", "")
 		if err := st.CompleteTask(ctx, up.TaskID, "已完成", "产出已归档到 Nextcloud", "系统"); err != nil {
 			log.Warn("任务自动完成失败", "task", up.TaskID, "error", err)
 		} else {
