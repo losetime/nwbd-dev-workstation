@@ -5,8 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
+
+	"nwbd-dev-workstation/internal/store"
 )
 
 func TestPostSuccess(t *testing.T) {
@@ -70,5 +74,47 @@ func TestPostDoesNotRetry401(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("calls = %d, want 1", calls)
+	}
+}
+
+func TestArchiveBodyIncludesDirNameAndFileURL(t *testing.T) {
+	n := &Notifier{
+		appID:         "app",
+		secret:        "sec",
+		source:        "local",
+		nextcloudBase: "https://files.workbench.nwbd.net",
+		nextcloudRoot: "项目",
+	}
+	project := &store.Project{ID: "p1", Code: "26HT112", Name: "课程考核管理系统"}
+	fd := &store.FileDir{ProjectID: "p1", DirName: "26HT112-课程考核管理系统"}
+
+	body := n.archiveBody(project, fd)
+	if body["dirName"] != "26HT112-课程考核管理系统" {
+		t.Fatalf("dirName = %#v", body["dirName"])
+	}
+	fileURL, _ := body["fileUrl"].(string)
+	want := "https://files.workbench.nwbd.net/index.php/apps/files/?dir=" + url.QueryEscape("/项目/26HT112-课程考核管理系统")
+	if fileURL != want {
+		t.Fatalf("fileUrl = %q, want %q", fileURL, want)
+	}
+	if body["projectCode"] != "26HT112" || body["eventId"] != "archive:p1" {
+		t.Fatalf("body = %#v", body)
+	}
+}
+
+func TestArchiveBodyOmitsDirFieldsWhenMissing(t *testing.T) {
+	n := &Notifier{appID: "app", secret: "sec", source: "local", nextcloudBase: "https://files.workbench.nwbd.net", nextcloudRoot: "项目"}
+	project := &store.Project{ID: "p2", Code: "P2", Name: "无目录项目"}
+
+	body := n.archiveBody(project, nil)
+	if _, ok := body["dirName"]; ok {
+		t.Fatalf("dirName should be omitted: %#v", body["dirName"])
+	}
+	if _, ok := body["fileUrl"]; ok {
+		t.Fatalf("fileUrl should be omitted: %#v", body["fileUrl"])
+	}
+	archivedAt, _ := body["archivedAt"].(string)
+	if strings.TrimSpace(archivedAt) == "" {
+		t.Fatalf("archivedAt missing")
 	}
 }

@@ -1,7 +1,7 @@
 // Package qualitynotice 在项目归档完成时通知质量部工作台。
 //
 // 契约见「归档通知接收契约（质量部工作台 · 与研发部对接）」：
-// POST /api/sso/notices，body 带 appId/appSecret + eventId + projectCode/projectName。
+// POST /api/sso/notices，body 含 appId/appSecret + eventId + projectCode/projectName。
 package qualitynotice
 
 import (
@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -30,13 +31,15 @@ type Result struct {
 
 // Notifier 负责一次归档通知的发送。
 type Notifier struct {
-	url    string
-	appID  string
-	secret string
-	source string
-	http   *http.Client
-	store  *store.Store
-	log    *slog.Logger
+	url             string
+	appID           string
+	secret          string
+	source          string
+	nextcloudBase   string
+	nextcloudRoot   string
+	http            *http.Client
+	store           *store.Store
+	log             *slog.Logger
 }
 
 var active *Notifier
@@ -44,13 +47,15 @@ var active *Notifier
 // Configure 装配全局通知器；URL 或凭据为空时不启用。
 func Configure(cfg config.Config, st *store.Store, log *slog.Logger) {
 	n := &Notifier{
-		url:    strings.TrimSpace(cfg.QualityNoticeURL),
-		appID:  strings.TrimSpace(cfg.QualityNoticeAppID),
-		secret: strings.TrimSpace(cfg.QualityNoticeAppSecret),
-		source: strings.TrimSpace(cfg.QualityNoticeSource),
-		http:   &http.Client{Timeout: cfg.QualityNoticeTimeout},
-		store:  st,
-		log:    log,
+		url:           strings.TrimSpace(cfg.QualityNoticeURL),
+		appID:         strings.TrimSpace(cfg.QualityNoticeAppID),
+		secret:        strings.TrimSpace(cfg.QualityNoticeAppSecret),
+		source:        strings.TrimSpace(cfg.QualityNoticeSource),
+		nextcloudBase: strings.TrimRight(strings.TrimSpace(cfg.NextcloudBase), "/"),
+		nextcloudRoot: strings.Trim(strings.TrimSpace(cfg.NextcloudRoot), "/"),
+		http:          &http.Client{Timeout: cfg.QualityNoticeTimeout},
+		store:         st,
+		log:           log,
 	}
 	active = n
 	if n.Enabled() {
@@ -65,7 +70,7 @@ func (n *Notifier) Enabled() bool {
 
 // NotifyArchiveAsync 异步推送项目归档通知，不阻塞状态变更。
 func NotifyArchiveAsync(projectID string) {
-	if !active.Enabled() || strings.TrimSpace(projectID) == "" {
+	if active == nil || !active.Enabled() || strings.TrimSpace(projectID) == "" {
 		return
 	}
 	go active.notify(projectID)
@@ -84,6 +89,25 @@ func (n *Notifier) notify(projectID string) {
 		return
 	}
 
+	var fd *store.FileDir
+	if n.store != nil {
+		fd, err = n.store.FileDir(ctx, projectID)
+		if err != nil {
+			n.log.Warn("读取项目目录失败，归档通知将不带目录信息", "project", projectID, "error", err)
+		}
+	}
+
+	body := n.archiveBody(project, fd)
+	result, err := n.post(ctx, body)
+	if err != nil {
+		n.log.Warn("质量部归档通知发送失败", "project", projectID, "code", project.Code, "error", err)
+		return
+	}
+	n.log.Info("质量部归档通知已发送", "project", projectID, "code", project.Code,
+		"duplicate", result.Duplicate, "task_code", result.TaskCode, "task_created", result.TaskCreated)
+}
+
+func (n *Notifier) archiveBody(project *store.Project, fd *store.FileDir) map[string]any {
 	body := map[string]any{
 		"appId":       n.appID,
 		"appSecret":   n.secret,
@@ -94,13 +118,22 @@ func (n *Notifier) notify(projectID string) {
 		"source":      n.source,
 		"note":        "研发工作台项目归档完成",
 	}
-	result, err := n.post(ctx, body)
-	if err != nil {
-		n.log.Warn("质量部归档通知发送失败", "project", projectID, "code", project.Code, "error", err)
-		return
+	dirName := ""
+	if fd != nil {
+		dirName = strings.TrimSpace(fd.DirName)
 	}
-	n.log.Info("质量部归档通知已发送", "project", projectID, "code", project.Code,
-		"duplicate", result.Duplicate, "task_code", result.TaskCode, "task_created", result.TaskCreated)
+	if dirName != "" {
+		body["dirName"] = dirName
+		if n.nextcloudBase != "" {
+			root := n.nextcloudRoot
+			if root == "" {
+				root = "项目"
+			}
+			dir := "/" + root + "/" + dirName
+			body["fileUrl"] = n.nextcloudBase + "/index.php/apps/files/?dir=" + url.QueryEscape(dir)
+		}
+	}
+	return body
 }
 
 // post 发送通知；网络错误/5xx 重试一次，4xx 不重试。
