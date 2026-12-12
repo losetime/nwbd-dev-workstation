@@ -37,6 +37,12 @@ export interface TaskApproval {
     instance_id: string;
     title: string;
     status: string;
+    /** 本次同步是否顺手完成了策划任务 */
+    finalized?: boolean;
+    /** 收尾失败原因（审批已通过但任务未完成） */
+    finalize_error?: string;
+    task_status?: string;
+    archive_status?: string;
     raw_status: string;
     result: string;
     business_id: string;

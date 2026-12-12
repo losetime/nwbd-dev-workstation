@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"nwbd-dev-workstation/internal/approvalsync"
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/planapproval"
 	"nwbd-dev-workstation/internal/store"
@@ -101,8 +102,13 @@ func (a *API) syncTaskApproval(ctx context.Context, task *store.BoardTask) (map[
 		return nil, err
 	}
 	status := approvalStatus(inst)
-	if status != task.ApprovalStatus {
-		_ = a.store.SetTaskApproval(ctx, task.ID, status, "")
+	wasCompleted := task.Status == "已完成"
+	finalizeError := ""
+	if _, applyErr := approvalsync.ApplyTask(ctx, a.store, a.log, task, inst, true); applyErr != nil {
+		finalizeError = applyErr.Error()
+	}
+	if fresh, freshErr := a.store.GetBoardTask(ctx, task.ID); freshErr == nil && fresh != nil {
+		task = fresh
 	}
 	tasks := make([]map[string]any, 0, len(inst.Tasks))
 	for _, t := range inst.Tasks {
@@ -119,15 +125,19 @@ func (a *API) syncTaskApproval(ctx context.Context, task *store.BoardTask) (map[
 		})
 	}
 	return map[string]any{
-		"instance_id": inst.ID,
-		"title":       inst.Title,
-		"status":      status,
-		"raw_status":  inst.Status,
-		"result":      inst.Result,
-		"business_id": inst.BusinessID,
-		"create_time": inst.CreateTime,
-		"tasks":       tasks,
-		"operations":  ops,
+		"instance_id":    inst.ID,
+		"title":          inst.Title,
+		"status":         status,
+		"finalized":      !wasCompleted && task.Status == "已完成",
+		"finalize_error": finalizeError,
+		"task_status":    task.Status,
+		"archive_status": task.ArchiveStatus,
+		"raw_status":     inst.Status,
+		"result":         inst.Result,
+		"business_id":    inst.BusinessID,
+		"create_time":    inst.CreateTime,
+		"tasks":          tasks,
+		"operations":     ops,
 	}, nil
 }
 

@@ -282,7 +282,13 @@ async function load(silent = false): Promise<void> {
         if (data.can_operate && !silent) await loadTimesheet();
         if (data.task.approval_instance_id) {
             try {
-                approval.value = await getTaskApproval(taskId.value);
+                const info = await getTaskApproval(taskId.value);
+                approval.value = info;
+                if (info?.finalized) {
+                    await load(true);
+                } else if (info?.finalize_error) {
+                    toast.error(`审批已通过但任务收尾失败：${info.finalize_error}`);
+                }
             } catch {
                 approval.value = null;
             }

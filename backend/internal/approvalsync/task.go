@@ -7,6 +7,7 @@ package approvalsync
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -21,7 +22,7 @@ import (
 // 幂等：状态没变化时不写库；通知按 dedupe key 去重。
 func ApplyTask(
 	ctx context.Context, st *store.Store, log *slog.Logger,
-	task *store.BoardTask, inst *dingtalk.ProcessInstance,
+	task *store.BoardTask, inst *dingtalk.ProcessInstance, force bool,
 ) (bool, error) {
 	if task == nil || inst == nil {
 		return false, nil
@@ -58,43 +59,29 @@ func ApplyTask(
 
 	// 2. 审批状态。
 	status := planapproval.StatusText(inst)
-	if status == "" || status == task.ApprovalStatus {
+	if status == "" {
 		return changed, nil
 	}
-	if err := st.SetTaskApproval(ctx, task.ID, status, ""); err != nil {
+	statusChanged := status != task.ApprovalStatus
+	if statusChanged {
+		if err := st.SetTaskApproval(ctx, task.ID, status, ""); err != nil {
+			return changed, err
+		}
+		changed = true
+		_ = st.AddTaskEvent(ctx, task.ID, "approval", "审批状态："+status, "", "system", "info", task.AttemptCount)
+		emit(ctx, st, log, "approval.status_changed", "task", task.ID, task.ProjectID, map[string]any{
+			"status": status, "approval_instance": task.ApprovalInstanceID,
+		})
+		log.Info("审批状态已同步", "task", task.ID, "status", status)
+	}
+	task.ApprovalStatus = status
+
+	// 3. 项目策划：审批通过后统一收尾（不依赖状态是否变化）
+	if _, err := FinalizePlanTask(ctx, st, log, task, force); err != nil {
 		return changed, err
 	}
-	changed = true
-	_ = st.AddTaskEvent(ctx, task.ID, "approval", "钉钉审批："+status, "", "system", "info", task.AttemptCount)
-	emit(ctx, st, log, "approval.status_changed", "task", task.ID, task.ProjectID, map[string]any{
-		"status": status, "approval_instance": task.ApprovalInstanceID,
-	})
-	log.Info("审批状态已同步", "task", task.ID, "status", status)
 
-	// 3. 项目策划书审批通过：若任务已完成则推进阶段；若产出已归档但任务未完成则补齐回填并完成任务。
-	if status == "已通过" && task.TaskTypeCode == store.TaskTypeProjectPlanCode {
-		if task.Status == "已完成" {
-			payload, _ := json.Marshal(map[string]any{"stage": task.Stage, "task_type_code": task.TaskTypeCode})
-			if err := st.EmitEvent(ctx, store.EventInput{
-				Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
-				ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
-			}); err != nil {
-				log.Warn("写入策划书通过事件失败", "task", task.ID, "error", err)
-			}
-		} else if task.ReviewStatus == "通过" {
-			if err := finalizeApprovedPlanTask(ctx, st, log, task); err != nil {
-				log.Warn("审批通过后完成项目策划任务失败", "task", task.ID, "error", err)
-			} else {
-				payload, _ := json.Marshal(map[string]any{"stage": task.Stage, "task_type_code": task.TaskTypeCode})
-				_ = st.EmitEvent(ctx, store.EventInput{
-					Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
-					ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
-				})
-			}
-		}
-	}
-
-	// 4. 采购审批不阻塞流程：拒绝/撤销只通知项目经理和负责人。
+	// 4. 采购审批被拒绝/撤销时通知项目经理和负责人
 	if task.TaskTypeCode == store.TaskTypeProcurementListCode && (status == "已拒绝" || status == "已撤销") {
 		ids := []string{task.OwnerID}
 		if managers, err := st.ProjectManagerIDs(ctx, task.ProjectID); err == nil {
@@ -150,7 +137,7 @@ func finalizeApprovedPlanTask(ctx context.Context, st *store.Store, log *slog.Lo
 		// 没有可回填的解析结果，仍允许完成任务（产出已归档）。
 		log.Warn("项目策划审批通过但缺少可回填的策划书解析结果，仅完成任务", "task", task.ID, "project", task.ProjectID)
 	} else {
-		doc, err := plandoc.ParseBytes(plan.Parsed)
+		doc, err := plandoc.ParseJSON(string(plan.Parsed))
 		if err != nil {
 			return err
 		}
@@ -171,4 +158,67 @@ func finalizeApprovedPlanTask(ctx context.Context, st *store.Store, log *slog.Lo
 		"summary": "项目策划书已归档并通过 04 审批，任务完成", "plan": true, "approval_passed": true,
 	})
 	return nil
+}
+
+// maxPlanFinalizeAttempts 策划收尾失败最多重试次数（钉钉重推）。
+const maxPlanFinalizeAttempts = 3
+
+// FinalizePlanTask 审批已通过的策划任务：回填计划、归档并完成任务。
+// force=true 时由人工/页面触发，不受重试上限限制。
+func FinalizePlanTask(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	task *store.BoardTask, force bool,
+) (bool, error) {
+	if task == nil || task.TaskTypeCode != store.TaskTypeProjectPlanCode {
+		return false, nil
+	}
+	if task.ApprovalStatus != "已通过" {
+		return false, nil
+	}
+	if task.Status == "已完成" || task.Status == "已取消" {
+		emitPlanApproved(ctx, st, log, task)
+		return false, nil
+	}
+	if task.ReviewStatus != "通过" {
+		return false, nil
+	}
+	if err := finalizeApprovedPlanTask(ctx, st, log, task); err != nil {
+		attempts, bumpErr := st.BumpPlanFinalizeAttempt(ctx, task.ID, err.Error())
+		if bumpErr != nil {
+			log.Warn("记录收尾失败次数失败", "task", task.ID, "error", bumpErr)
+		}
+		if force || attempts <= maxPlanFinalizeAttempts {
+			return false, err
+		}
+		_ = st.AddTaskEvent(ctx, task.ID, "plan",
+			fmt.Sprintf("项目策划收尾失败已达上限（%d 次）：%s", maxPlanFinalizeAttempts, err.Error()),
+			"", "system", "warn", task.AttemptCount)
+		ids := []string{task.OwnerID}
+		if managers, mErr := st.ProjectManagerIDs(ctx, task.ProjectID); mErr == nil {
+			ids = append(ids, managers...)
+		}
+		notify(ctx, st, log, ids, "plan_finalize_failed",
+			"项目策划收尾失败", "审批已通过，但收尾连续失败，请人工处理："+err.Error(),
+			"/tasks/"+task.ID, "plan_finalize_failed:"+task.ID)
+		log.Error("项目策划收尾失败已达上限", "task", task.ID, "attempts", attempts, "error", err)
+		return false, nil
+	}
+	_ = st.ResetPlanFinalize(ctx, task.ID)
+	emitPlanApproved(ctx, st, log, task)
+	return true, nil
+}
+
+// emitPlanApproved 触发下一阶段推进；同一任务只发一次。
+func emitPlanApproved(ctx context.Context, st *store.Store, log *slog.Logger, task *store.BoardTask) {
+	exists, err := st.HasDomainEvent(ctx, "task.plan_approved", task.ID)
+	if err == nil && exists {
+		return
+	}
+	payload, _ := json.Marshal(map[string]any{"stage": task.Stage, "task_type_code": task.TaskTypeCode})
+	if err := st.EmitEvent(ctx, store.EventInput{
+		Type: "task.plan_approved", AggregateType: "task", AggregateID: task.ID,
+		ProjectID: task.ProjectID, ActorType: "system", Payload: payload,
+	}); err != nil {
+		log.Warn("写入策划书通过事件失败", "task", task.ID, "error", err)
+	}
 }

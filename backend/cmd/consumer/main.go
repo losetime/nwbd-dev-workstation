@@ -181,7 +181,7 @@ func handleTaskApproval(
 		log.Error("拉取审批详情失败", "instance", instanceID, "error", err)
 		return dingevent.NewLaterResponse()
 	}
-	if _, err := approvalsync.ApplyTask(ctx, st, log, task, inst); err != nil {
+	if _, err := approvalsync.ApplyTask(ctx, st, log, task, inst, false); err != nil {
 		log.Error("回写审批状态失败", "task", task.ID, "error", err)
 		return dingevent.NewLaterResponse()
 	}
