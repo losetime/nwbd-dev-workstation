@@ -166,13 +166,23 @@ def main() -> None:
     ]
     print(f"[sandbox] skill={skill} model={model} inputs={len(inputs)}", flush=True)
     log_path = logs / "opencode.log"
+    try:
+        timeout_seconds = int((os.environ.get("NWBD_SANDBOX_TIMEOUT_SECONDS") or "1800").strip())
+    except ValueError:
+        timeout_seconds = 1800
+    if timeout_seconds <= 0:
+        timeout_seconds = 1800
     with log_path.open("w", encoding="utf-8") as log:
         try:
             proc = subprocess.run(
                 cmd, cwd=str(WORKSPACE), env=env,
                 stdout=log, stderr=subprocess.STDOUT, text=True,
+                timeout=timeout_seconds,
             )
             exit_code = proc.returncode
+        except subprocess.TimeoutExpired:
+            tail_text = tail(log_path.read_text(encoding="utf-8", errors="replace"), 1200)
+            finish("failed", f"沙箱执行超时（{timeout_seconds} 秒），最后日志：{tail_text}")
         except Exception as err:  # noqa: BLE001
             finish("failed", f"启动 OpenCode 失败：{err}")
 

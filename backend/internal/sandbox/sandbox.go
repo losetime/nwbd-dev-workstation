@@ -175,6 +175,7 @@ func (r *Runner) Run(ctx context.Context, job Job) (*Result, error) {
 		"-e", "NWBD_SKILL_NAME=" + job.SkillName,
 		"-e", "PYTHONIOENCODING=utf-8",
 		"-e", "LANG=C.UTF-8",
+		"-e", fmt.Sprintf("NWBD_SANDBOX_TIMEOUT_SECONDS=%d", sandboxInnerTimeout(r.cfg.Timeout)),
 	}
 	if job.InputsOptional {
 		args = append(args, "-e", "NWBD_SKILL_INPUTS_OPTIONAL=1")
@@ -220,14 +221,24 @@ func (r *Runner) Run(ctx context.Context, job Job) (*Result, error) {
 	}
 
 	startOut, startErr := r.docker(runCtx, "start", "-a", name)
+	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+		_, _ = r.docker(context.Background(), "kill", name)
+	}
 	result := &Result{Duration: time.Since(started), WorkDir: dir}
 	timeoutMessage := ""
+
+	// 把沙箱里 opencode 的日志也带出来，失败时才能看到卡在哪一步。
+	_, _ = r.docker(context.Background(), "cp", name+":/workspace/logs/opencode.log",
+		filepath.Join(dir, "logs", "opencode.log"))
 
 	// 无论成功失败都尽量把产出、结果和日志取回来。
 	_, _ = r.docker(context.Background(), "cp", name+":/workspace/output", filepath.Join(dir, "output"))
 	_, _ = r.docker(context.Background(), "cp", name+":/workspace/result.json", filepath.Join(dir, "result.json"))
 	logOut, _ := r.docker(context.Background(), "logs", name)
 	logs := strings.TrimSpace(startOut + "\n" + logOut)
+	if openLog, readErr := os.ReadFile(filepath.Join(dir, "logs", "opencode.log")); readErr == nil && len(openLog) > 0 {
+		logs += "\n--- opencode.log ---\n" + string(openLog)
+	}
 	_ = os.WriteFile(filepath.Join(dir, "logs", "sandbox.log"), []byte(logs), 0o644)
 	result.Logs = tail(logs, 8000)
 
@@ -541,3 +552,15 @@ func errorHint(logs string) string {
 
 // CopyDir 复制目录（工作区/技能包复制给对话使用）。
 func CopyDir(src, dst string) error { return copyDir(src, dst) }
+
+// sandboxInnerTimeout 给沙箱内部执行留出 60 秒余量，先于 runner 超时退出并写日志。
+func sandboxInnerTimeout(total time.Duration) int {
+	seconds := int(total.Seconds()) - 60
+	if seconds < 60 {
+		seconds = int(total.Seconds())
+	}
+	if seconds < 1 {
+		seconds = 60
+	}
+	return seconds
+}

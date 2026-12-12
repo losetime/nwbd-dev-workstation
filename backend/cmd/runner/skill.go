@@ -140,7 +140,11 @@ func runSkillTask(
 		return
 	}
 	if result.WorkDir != "" {
-		defer deps.sandbox.Cleanup(result.WorkDir)
+		if result.Status == "ok" {
+			defer deps.sandbox.Cleanup(result.WorkDir)
+		} else {
+			log.Warn("保留失败工作区便于排查", "task", task.ID, "dir", result.WorkDir)
+		}
 	}
 	if strings.TrimSpace(result.Logs) != "" {
 		_ = st.SaveRunLog(ctx, runID, result.Logs)
