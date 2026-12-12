@@ -128,6 +128,11 @@ services:
       NWBD_WS_MODEL_TLS12: ${MODEL_TLS12:-false}
       NWBD_WS_MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-300}
       NWBD_WS_MODEL_API_KEY_FILE: /run/secrets/model.env
+      # nwai 本地执行端（测试阶段下发模型配置）
+      NWBD_WS_NWAI_ENABLED: ${NWAI_ENABLED:-true}
+      NWBD_WS_NWAI_MODEL_SHARE: ${NWAI_MODEL_SHARE:-true}
+      NWBD_WS_NWAI_VERSION: ${NWAI_VERSION:-0.1.0}
+      NWBD_WS_NWAI_MIN_OPENCODE: ${NWAI_MIN_OPENCODE:-2.0.30}
     volumes:
       # 本地 mock 合同文件（只读）；MOCK_CONTRACT_FILE 在 .env 里指向 Downloads 里的文件
       - type: bind

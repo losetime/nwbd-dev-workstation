@@ -1,0 +1,17 @@
+{
+  "name": "@nwbd/nwai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "诺维 AI 本地执行端：拉取编码/自测试任务包，在本地 worktree 调用 OpenCode 执行，回传 diff 与日志。",
+  "bin": {
+    "nwai": "./bin/nwai.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node ./bin/nwai.mjs",
+    "pack": "node ./scripts/pack.mjs"
+  }
+}

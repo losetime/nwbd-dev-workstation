@@ -19,6 +19,7 @@ const TaskTypes = () => import("@/views/admin/TaskTypes.vue");
 const AgentCenter = () => import("@/views/admin/AgentCenter.vue");
 const Account = () => import("@/views/account/Account.vue");
 const Login = () => import("@/views/login/Login.vue");
+const NwaiAuthorize = () => import("@/views/nwai/NwaiAuthorize.vue");
 
 export const router = createRouter({
     history: createWebHistory(),
@@ -45,6 +46,7 @@ export const router = createRouter({
         },
         { path: "/account", name: "account", component: Account, meta: { title: "用户信息" } },
         { path: "/login", name: "login", component: Login, meta: { title: "登录", bare: true, public: true } },
+        { path: "/nwai/authorize", name: "nwai-authorize", component: NwaiAuthorize, meta: { title: "授权 nwai" } },
         { path: "/:pathMatch(.*)*", redirect: "/" },
     ],
 });

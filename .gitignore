@@ -6,3 +6,6 @@ dist/
 
 .env.server
 *.tar
+
+tools/nwai/dist/
+.nwai/

@@ -167,6 +167,33 @@ func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*s
 }
 
 // IssueForUser 为指定用户签发一个令牌（用于「切换用户」）。
+// IssueDeviceToken 为本地执行端（nwai）签发设备 token。
+// 与网页登录使用同一套权限，但 token 带设备标签，方便单独吊销。
+func (s *Service) IssueDeviceToken(ctx context.Context, userID, label string) (*store.Person, string, error) {
+	user, err := s.store.GetPerson(ctx, userID)
+	if err != nil {
+		return nil, "", err
+	}
+	if user == nil {
+		return nil, "", errors.New("user not found")
+	}
+	if user.Status != "在职" {
+		return nil, "", errors.New("user is not active")
+	}
+	if strings.TrimSpace(label) == "" {
+		label = "nwai"
+	}
+	token, expiresAt, tokenHash, err := s.issueToken()
+	if err != nil {
+		return nil, "", err
+	}
+	if err := s.store.InsertToken(ctx, store.NewID(), user.ID, label, tokenHash, expiresAt); err != nil {
+		return nil, "", err
+	}
+	s.log.Info("device token issued", "user", user.Name, "label", label)
+	return user, token, nil
+}
+
 func (s *Service) IssueForUser(ctx context.Context, userID string) (*store.Person, string, error) {
 	user, err := s.store.GetPerson(ctx, userID)
 	if err != nil {

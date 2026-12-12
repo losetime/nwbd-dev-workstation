@@ -10,7 +10,7 @@ function quoteArg(value) {
 
 /**
  * 调 opencode run 执行任务。
- * @param {{cwd: string, promptFile: string, logFile: string, model?: string, shared?: boolean}} opts
+ * @param {{cwd: string, command: string, promptFile: string, logFile: string, model?: string, shared?: boolean}} opts
  * @returns {Promise<number>} 退出码
  */
 export function runOpencode(opts) {
@@ -24,12 +24,13 @@ export function runOpencode(opts) {
     const log = fs.createWriteStream(opts.logFile, { flags: "a" });
     log.write(`\n=== ${new Date().toISOString()} opencode ${args.join(" ")} ===\n`);
 
+    const command = opts.command || "opencode";
     let child;
     if (process.platform === "win32") {
-      const commandLine = ["opencode", ...args].map(quoteArg).join(" ");
+      const commandLine = [quoteArg(command), ...args.map(quoteArg)].join(" ");
       child = spawn(commandLine, { cwd: opts.cwd, shell: true, env: { ...process.env } });
     } else {
-      child = spawn("opencode", args, { cwd: opts.cwd, env: { ...process.env } });
+      child = spawn(command, args, { cwd: opts.cwd, env: { ...process.env } });
     }
 
     child.stdout.on("data", (chunk) => {

@@ -3,12 +3,13 @@ import path from "node:path";
 
 export class PlatformApi {
   constructor(platform, token) {
-    this.platform = platform.replace(/\/+$/, "");
-    this.token = token;
+    this.platform = String(platform || "").replace(/\/+$/, "");
+    this.token = token || "";
   }
 
-  async request(pathname, { method = "GET", body, form, raw = false } = {}) {
-    const headers = { Authorization: `Bearer ${this.token}` };
+  async request(pathname, { method = "GET", body, form, auth = true } = {}) {
+    const headers = {};
+    if (auth && this.token) headers.Authorization = `Bearer ${this.token}`;
     let payload;
     if (form) {
       payload = form;
@@ -17,15 +18,8 @@ export class PlatformApi {
       payload = JSON.stringify(body);
     }
     const resp = await fetch(`${this.platform}${pathname}`, { method, headers, body: payload });
-    if (raw) {
-      if (!resp.ok) {
-        const text = await resp.text();
-        throw new Error(`HTTP ${resp.status} ${pathname}：${text.slice(0, 300)}`);
-      }
-      return resp;
-    }
-    let data = null;
     const text = await resp.text();
+    let data = null;
     try {
       data = text ? JSON.parse(text) : null;
     } catch {
@@ -77,6 +71,14 @@ export class PlatformApi {
     });
   }
 
+  modelConfig() {
+    return this.request("/api/nwai/model");
+  }
+
+  version() {
+    return this.request("/api/nwai/version", { auth: false });
+  }
+
   async uploadArtifact(taskId, filePath) {
     const name = path.basename(filePath);
     const data = fs.readFileSync(filePath);
@@ -84,4 +86,10 @@ export class PlatformApi {
     form.append("file", new Blob([data]), name);
     return this.request(`/api/my/tasks/${taskId}/artifacts`, { method: "POST", form });
   }
+}
+
+/** 用授权码 + verifier 换设备 token（无需登录态）。 */
+export async function exchangeToken(platform, payload) {
+  const client = new PlatformApi(platform, "");
+  return client.request("/api/nwai/token", { method: "POST", body: payload, auth: false });
 }

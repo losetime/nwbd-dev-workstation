@@ -63,8 +63,13 @@ type Config struct {
 	// 留空则用 PublicBaseURL + /login。
 	LoginRedirect string
 	// ActAsEnabled 打开「切换用户」：登录后可在页头切换成其他真实员工，便于测试。
-	ActAsEnabled         bool
-	TokenTTLDays         int
+	ActAsEnabled bool
+	TokenTTLDays int
+	// nwai 本地执行端
+	NwaiEnabled          bool
+	NwaiModelShare       bool
+	NwaiVersion          string
+	NwaiMinOpencode      string
 	RoleSyncMinutes      int
 	DirectorySyncMinutes int
 
@@ -192,6 +197,10 @@ func Load() (Config, error) {
 		LoginRedirect:        env("NWBD_WS_LOGIN_REDIRECT", ""),
 		ActAsEnabled:         envBool("NWBD_WS_ACT_AS_ENABLED", false),
 		TokenTTLDays:         envInt("NWBD_WS_TOKEN_TTL_DAYS", 30),
+		NwaiEnabled:          envBool("NWBD_WS_NWAI_ENABLED", true),
+		NwaiModelShare:       envBool("NWBD_WS_NWAI_MODEL_SHARE", false),
+		NwaiVersion:          env("NWBD_WS_NWAI_VERSION", "0.1.0"),
+		NwaiMinOpencode:      env("NWBD_WS_NWAI_MIN_OPENCODE", "2.0.30"),
 		RoleSyncMinutes:      envInt("NWBD_WS_ROLE_SYNC_MINUTES", 0),
 		DirectorySyncMinutes: envInt("NWBD_WS_DIRECTORY_SYNC_MINUTES", 0),
 

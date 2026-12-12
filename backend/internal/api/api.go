@@ -75,6 +75,12 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/auth/dingtalk/exchange", a.exchangeLogin)
 	mux.HandleFunc("GET /api/auth/me", a.me)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
+	// nwai 本地执行端：浏览器授权 + 模型配置 + 版本
+	mux.HandleFunc("GET /api/nwai/authorize/info", a.nwaiAuthorizeInfo)
+	mux.HandleFunc("POST /api/nwai/authorize/confirm", a.nwaiAuthorizeConfirm)
+	mux.HandleFunc("POST /api/nwai/token", a.nwaiToken)
+	mux.HandleFunc("GET /api/nwai/model", a.nwaiModel)
+	mux.HandleFunc("GET /api/nwai/version", a.nwaiVersion)
 
 	mux.HandleFunc("GET /api/notifications", a.listNotifications)
 	mux.HandleFunc("PATCH /api/notifications/{id}/read", a.markNotificationRead)
