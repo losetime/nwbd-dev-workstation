@@ -1221,12 +1221,37 @@ onUnmounted(() => {
                                 对话
                             </button>
                         </div>
-                        <p v-if="openSkillRequest" class="mt-2 text-[11.5px] leading-6 text-amber-700">
+                        <div v-if="inputRequirements.length" class="mt-2 border-t border-line pt-2">
+                            <p class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">技能输入</p>
+                            <ul class="mt-1 space-y-1.5">
+                                <li v-for="item in inputRequirements" :key="item.key" class="text-[12px]">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="rounded border px-1.5 py-0.5 text-[10px]" :class="inputRequirementTone(item.status)">
+                                            {{ inputRequirementLabel(item.status) }}
+                                        </span>
+                                        <span class="text-ink">{{ item.title }}</span>
+                                        <span class="text-[10px]" :class="item.required ? 'text-danger' : 'text-ink-faint'">
+                                            {{ item.required ? "必填" : "可选" }}
+                                        </span>
+                                        <span v-if="inputAcceptText(item.accept)" class="text-[10.5px] text-ink-faint">
+                                            {{ inputAcceptText(item.accept) }}
+                                        </span>
+                                    </div>
+                                    <div v-if="item.file_name || item.note" class="mt-0.5 text-[11px] leading-5 text-ink-soft">
+                                        <span v-if="item.file_name">文件：{{ item.file_name }}</span>
+                                        <span v-if="item.from_task_type" class="ml-1 text-ink-faint">（来自 {{ item.from_task_type }}）</span>
+                                        <span v-if="item.note" class="ml-1">{{ item.note }}</span>
+                                    </div>
+                                    <p v-if="item.description" class="mt-0.5 text-[11px] leading-5 text-ink-faint">{{ item.description }}</p>
+                                </li>
+                            </ul>
+                        </div>
+                        <p v-else-if="openSkillRequest" class="mt-2 text-[11.5px] leading-6 text-amber-700">
                             {{ openSkillRequest.message }}
                         </p>
                         <div v-if="latestInputFiles.length" class="mt-2 border-t border-line pt-2">
                             <p class="text-[10px] tracking-[0.08em] text-ink-faint uppercase">
-                                技能输入（第 {{ latestInputRequest?.round }} 轮）
+                                本轮已上传（第 {{ latestInputRequest?.round }} 轮）
                             </p>
                             <ul class="mt-1 space-y-1">
                                 <li v-for="file in latestInputFiles" :key="file.id" class="flex items-center gap-2 text-[12px]">
@@ -1240,37 +1265,6 @@ onUnmounted(() => {
                                 备注：{{ latestInputRequest.note }}
                             </p>
                         </div>
-                    </section>
-
-                    <section v-if="inputRequirements.length" class="shell-card px-5 py-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-display text-[15px] text-ink">技能输入</h3>
-                            <span class="text-[10.5px] text-ink-faint">{{ inputRequirements.length }} 项</span>
-                        </div>
-                        <p class="mt-2 text-[11.5px] leading-5 text-ink-faint">
-                            平台已准备的输入会直接带入；标记「待上传」的需要在「补充输入」里上传。
-                        </p>
-                        <ul class="mt-2 divide-y divide-line">
-                            <li v-for="item in inputRequirements" :key="item.key" class="py-2 text-[12px]">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="rounded border px-1.5 py-0.5 text-[10px]" :class="inputRequirementTone(item.status)">
-                                        {{ inputRequirementLabel(item.status) }}
-                                    </span>
-                                    <span class="text-ink">{{ item.title }}</span>
-                                    <span v-if="item.required" class="text-[10px] text-danger">必填</span>
-                                    <span v-else class="text-[10px] text-ink-faint">可选</span>
-                                    <span v-if="inputAcceptText(item.accept)" class="text-[10.5px] text-ink-faint">
-                                        {{ inputAcceptText(item.accept) }}
-                                    </span>
-                                </div>
-                                <div v-if="item.file_name || item.note" class="mt-1 text-[11px] leading-5 text-ink-soft">
-                                    <span v-if="item.file_name">文件：{{ item.file_name }}</span>
-                                    <span v-if="item.from_task_type" class="ml-1 text-ink-faint">（来自 {{ item.from_task_type }}）</span>
-                                    <span v-if="item.note" class="ml-1">{{ item.note }}</span>
-                                </div>
-                                <p v-if="item.description" class="mt-1 text-[11px] leading-5 text-ink-faint">{{ item.description }}</p>
-                            </li>
-                        </ul>
                     </section>
 
                     <section v-if="task.review_status || task.executor_feedback || review" class="shell-card px-5 py-4">
