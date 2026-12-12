@@ -1113,7 +1113,7 @@ onMounted(load);
                             </span>
                         </div>
 
-                        <div class="mt-2 overflow-x-auto">
+                        <div v-if="m.status !== '未开始' || tasksForStage(m.stage).length" class="mt-2 overflow-x-auto">
                             <table class="w-full table-fixed text-[12px]">
                                 <colgroup>
                                     <col style="width: 38%" />
@@ -1152,9 +1152,6 @@ onMounted(load);
                                         <td class="px-3 py-1.5">
                                             <span class="inline-block rounded border px-1.5 py-0.5 text-[10px] leading-none" :class="taskStatusTone(t.status)">{{ t.status }}</span>
                                         </td>
-                                    </tr>
-                                    <tr v-if="!tasksForStage(m.stage).length">
-                                        <td colspan="5" class="px-3 py-2 text-[11px] text-ink-faint">该里程碑下暂无任务</td>
                                     </tr>
                                 </tbody>
                             </table>
