@@ -21,7 +21,6 @@ import {
     listTaskPackages,
     priorityTone,
     restartTask,
-    saveTimesheet,
     setTaskExecutionMode,
     skillInputFileURL,
     startTask,
@@ -125,7 +124,7 @@ const canEditPackages = computed(() => isOwner.value || canEdit.value);
 const packagePassed = computed(() => packages.value.filter((p) => p.status === "已通过").length);
 
 const timesheet = ref<TimesheetInfo | null>(null);
-const tsRows = ref<{ date: string; suggested: number; already: number; hours: string }[]>([]);
+const timesheetDetailOpen = ref(false);
 const uploading = ref(false);
 
 const taskId = computed(() => String(route.params.id));
@@ -139,9 +138,56 @@ const latestInputFiles = computed(
     () => (latestInputRequest.value?.files ?? []).filter((file) => !file.deleted),
 );
 const agentEnabled = computed(() => (task.value?.execution_mode || (task.value?.executor_actor_id ? "agent" : "human")) === "agent");
-const tsTotal = computed(() =>
-    tsRows.value.reduce((sum, row) => sum + (Number(row.hours) || 0), 0),
-);
+const bookedRows = computed(() => {
+    const booked = timesheet.value?.booked ?? {};
+    return Object.entries(booked)
+        .map(([date, hours]) => ({ date, hours: Number(hours) || 0 }))
+        .sort((a, b) => b.date.localeCompare(a.date));
+});
+const bookedTotal = computed(() => bookedRows.value.reduce((sum, row) => sum + row.hours, 0));
+interface ReviewBlock {
+    label: string;
+    text: string;
+}
+
+const REVIEW_MARKER = /^(?:[（(](\d{1,2})[)）]|(\d{1,2})）|(\d{1,2})[.、]|([①②③④⑤⑥⑦⑧⑨⑩]))\s*/;
+
+function reviewMarkerLabel(match: RegExpMatchArray): string {
+    if (match[1]) return match[1];
+    if (match[2]) return match[2];
+    if (match[3]) return match[3];
+    if (match[4]) return String("①②③④⑤⑥⑦⑧⑨⑩".indexOf(match[4]) + 1);
+    return "";
+}
+
+const reviewBlocks = computed<ReviewBlock[]>(() => {
+    const text = (review.value?.comments || task.value?.executor_feedback || "").trim();
+    if (!text) return [];
+    let parts = text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    if (parts.length <= 1) {
+        parts = text
+            .replace(/(\d{1,2}）)/g, "\n$1")
+            .replace(/([（(]\d{1,2}[)）])/g, "\n$1")
+            .replace(/([①②③④⑤⑥⑦⑧⑨⑩])/g, "\n$1")
+            .replace(/\s+(?=\d{1,2}[.、]\s)/g, "\n")
+            .split(/\n+/)
+            .map((line) => line.trim())
+            .filter(Boolean);
+    }
+    return parts
+        .map((raw) => {
+            const match = raw.match(REVIEW_MARKER);
+            return {
+                label: match ? reviewMarkerLabel(match) : "",
+                text: raw.replace(REVIEW_MARKER, "").trim(),
+            };
+        })
+        .filter((item) => item.text);
+});
+
 const typeSkillNames = computed(
     () => task.value?.skills.filter((s) => s.source === "type").map((s) => s.name) ?? [],
 );
@@ -279,7 +325,7 @@ async function load(silent = false): Promise<void> {
         } catch {
             skillInputs.value = null;
         }
-        if (data.can_operate && !silent) await loadTimesheet();
+        if (!silent) await loadTimesheet();
         if (data.task.approval_instance_id) {
             try {
                 const info = await getTaskApproval(taskId.value);
@@ -304,14 +350,7 @@ async function load(silent = false): Promise<void> {
 
 async function loadTimesheet(): Promise<void> {
     try {
-        const info = await getTimesheet(taskId.value);
-        timesheet.value = info;
-        tsRows.value = info.suggestions.map((s) => ({
-            date: s.date,
-            suggested: s.suggested,
-            already: s.already,
-            hours: s.default > 0 ? String(s.default) : "",
-        }));
+        timesheet.value = await getTimesheet(taskId.value);
     } catch {
         timesheet.value = null;
     }
@@ -364,27 +403,6 @@ async function onUploadArtifact(event: Event): Promise<void> {
 
 function pickArtifact(): void {
     (document.getElementById("artifact-file") as HTMLInputElement | null)?.click();
-}
-
-/** 确认工时。 */
-async function confirmTimesheet(): Promise<void> {
-    const items = tsRows.value
-        .map((row) => ({ date: row.date, hours: Number(row.hours) || 0 }))
-        .filter((row) => row.hours > 0);
-    if (!items.length) {
-        toast.info("没有填写工时");
-        return;
-    }
-    saving.value = true;
-    try {
-        const result = await saveTimesheet(taskId.value, items);
-        toast.success(`已确认 ${result.total} 小时（${result.days} 天）`);
-        await load();
-    } catch (err) {
-        toast.error(err instanceof Error ? err.message : "确认工时失败");
-    } finally {
-        saving.value = false;
-    }
 }
 
 async function addSubtask(): Promise<void> {
@@ -1192,12 +1210,12 @@ onUnmounted(() => {
                                 {{ reviewStatusText || "复核" }}
                             </span>
                         </div>
-                        <p v-if="review?.comments" class="mt-2 whitespace-pre-wrap text-[12px] leading-6 text-ink-soft">
-                            {{ review.comments }}
-                        </p>
-                        <p v-else-if="task.executor_feedback" class="mt-2 whitespace-pre-wrap text-[12px] leading-6 text-ink-soft">
-                            上轮意见：{{ task.executor_feedback }}
-                        </p>
+                        <div v-if="reviewBlocks.length" class="mt-2 space-y-1.5">
+                            <div v-for="(block, index) in reviewBlocks" :key="index" class="flex gap-2 text-[12px] leading-6 text-ink-soft">
+                                <span v-if="block.label" class="w-4 shrink-0 text-right tabular-nums text-ink-faint">{{ block.label }}.</span>
+                                <span class="min-w-0 flex-1 whitespace-pre-wrap">{{ block.text }}</span>
+                            </div>
+                        </div>
                         <p class="mt-1 text-[10.5px] text-ink-faint">
                             <template v-if="review?.reviewer_name">
                                 {{ review.reviewer_name }} · 第 {{ review.round }} 轮 · {{ formatTime(review.created_at) }}
@@ -1269,41 +1287,6 @@ onUnmounted(() => {
                         </ul>
                     </section>
 
-                    <!-- 工时确认 -->
-                    <section v-if="canOperate" class="shell-card px-5 py-4">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-display text-[15px] text-ink">工时确认</h3>
-                            <span class="text-[10.5px] text-ink-faint">
-                                预估 {{ task.estimate_hours }} h · 已填 {{ task.actual_hours }} h
-                                <template v-if="timesheet && timesheet.rate"> · 费率 {{ timesheet.rate }} 元/时</template>
-                            </span>
-                        </div>
-
-                        <p v-if="timesheet?.reason" class="mt-2 border border-line bg-paper px-3 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-                            {{ timesheet.reason }}
-                        </p>
-
-                        <template v-else-if="tsRows.length">
-                            <p class="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
-                                系统按任务计划区间与预估工时自动生成每日建议（只摊到工作日）；填 0 跳过该天，确认后写入工时记录。
-                            </p>
-                            <div class="mt-2 max-h-[280px] space-y-1 overflow-y-auto pr-1">
-                                <div v-for="row in tsRows" :key="row.date" class="flex items-center gap-2 text-[12px]">
-                                    <span class="w-[104px] shrink-0 text-ink-soft">{{ row.date }}</span>
-                                    <span class="w-[64px] shrink-0 text-[10.5px] text-ink-faint">建议 {{ row.suggested }}</span>
-                                    <span class="w-[64px] shrink-0 text-[10.5px] text-ink-faint">已报 {{ row.already }}</span>
-                                    <input v-model="row.hours" class="field !py-1 !text-[12px] w-[80px]" type="number" step="0.5" min="0" />
-                                    <span class="text-[10.5px] text-ink-faint">h</span>
-                                </div>
-                            </div>
-                            <div class="mt-2 flex items-center justify-between border-t border-line pt-2">
-                                <span class="text-[12px] text-ink-soft">本次合计 <b class="text-ink">{{ tsTotal }}</b> h</span>
-                                <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="saving" @click="confirmTimesheet">
-                                    {{ saving ? "提交中…" : "确认工时" }}
-                                </button>
-                            </div>
-                        </template>
-                    </section>
 
                     <section v-if="task.result && task.status === '已完成'" class="shell-card px-5 py-4">
                         <div class="flex items-center justify-between">
@@ -1365,8 +1348,19 @@ onUnmounted(() => {
                                 <dd class="text-ink">{{ fmtDate(task.plan_start) || "—" }} ~ {{ fmtDate(task.plan_due) || "—" }}</dd>
                             </div>
                             <div class="flex justify-between py-1.5">
-                                <dt class="text-ink-faint">工时</dt>
-                                <dd class="text-ink">{{ task.estimate_hours }} / {{ task.actual_hours }} h</dd>
+                                <dt class="text-ink-faint">预估工时</dt>
+                                <dd class="text-ink">{{ task.estimate_hours }} h</dd>
+                            </div>
+                            <div class="flex justify-between py-1.5">
+                                <dt class="text-ink-faint">已记工时</dt>
+                                <dd class="text-ink">{{ task.actual_hours }} h</dd>
+                            </div>
+                            <div class="flex justify-between py-1.5">
+                                <dt class="text-ink-faint">工时差额</dt>
+                                <dd class="text-ink">
+                                    {{ Math.max(task.estimate_hours - task.actual_hours, 0).toFixed(2) }} h
+                                    <button class="ml-2 text-[11px] text-accent" type="button" @click="timesheetDetailOpen = true">明细</button>
+                                </dd>
                             </div>
                             <div v-if="task.status === '进行中'" class="flex justify-between py-1.5">
                                 <dt class="text-ink-faint">最后活动</dt>
@@ -1662,6 +1656,23 @@ onUnmounted(() => {
             :preview-endpoint="templatePreviewEndpoint"
             @close="templatePreviewOpen = false"
         />
+
+        <Modal :open="timesheetDetailOpen" title="工时明细" width="520px" @close="timesheetDetailOpen = false">
+            <div v-if="bookedRows.length" class="space-y-1">
+                <div v-for="row in bookedRows" :key="row.date" class="flex items-center justify-between text-[12px]">
+                    <span class="text-ink-soft">{{ row.date }}</span>
+                    <span class="text-ink">{{ row.hours }} h</span>
+                </div>
+                <div class="mt-2 flex items-center justify-between border-t border-line pt-2 text-[12px]">
+                    <span class="text-ink-faint">合计</span>
+                    <b class="text-ink">{{ bookedTotal }} h</b>
+                </div>
+            </div>
+            <p v-else class="text-[12px] text-ink-faint">还没有工时记录。</p>
+            <template #footer>
+                <button class="btn-quiet" type="button" @click="timesheetDetailOpen = false">关闭</button>
+            </template>
+        </Modal>
     </section>
 </template>
 

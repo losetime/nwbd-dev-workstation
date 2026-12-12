@@ -657,7 +657,9 @@ const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产�
 产出里的 [K#] 编号必须在给出的资料中存在，找不到就是无效引用，判返工。
 只输出 JSON，不要代码围栏：
 {"verdict":"通过"或"返工","comments":"给执行者的具体意见","evidence":{"key_points":["..."]}}
-如果产出缺章节、数据与事实不符、或明显编造，必须判返工。`
+如果产出缺章节、数据与事实不符、或明显编造，必须判返工。
+comments 必须分条：每条一行，以 "1. "、"2. " 开头，每条不超过 80 字，按严重程度排序；
+判返工时逐条列出必须修改的问题；判通过时列出 1-3 条通过依据；不要写成一整段。`
 
 func reviewUserPrompt(task *store.BoardTask, content string, checks []string, refs []store.KnowledgeRef, extraHits []store.KnowledgeHit, projectContext string) string {
 	var b strings.Builder

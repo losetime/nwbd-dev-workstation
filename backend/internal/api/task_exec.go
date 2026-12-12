@@ -412,8 +412,14 @@ func (a *API) getTaskTimesheet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	canView, err := a.canViewTask(r, user, task)
+	if err != nil || !canView {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "只能查看自己任务的工时", nil)
+		return
+	}
 
-	booked, err := a.store.BookedHours(r.Context(), task.ID, user.ID)
+	// 工时统一记在任务负责人名下，查看者（项目经理/部门经理）也看这份明细。
+	booked, err := a.store.BookedHours(r.Context(), task.ID, task.OwnerID)
 	if err != nil {
 		a.fail(w, "读取已报工时失败", err)
 		return
