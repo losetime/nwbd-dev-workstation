@@ -310,6 +310,7 @@ func taskViews(items []store.Task) []map[string]any {
 			"id":             t.ID,
 			"name":           t.Name,
 			"stage":          t.Stage,
+			"task_type_code": t.TaskTypeCode,
 			"owner_id":       t.OwnerID,
 			"owner_name":     t.OwnerName,
 			"job_type":       t.JobType,

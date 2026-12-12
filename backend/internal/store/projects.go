@@ -297,6 +297,7 @@ type Task struct {
 	ProjectID     string
 	Stage         string
 	Name          string
+	TaskTypeCode  string
 	OwnerID       string
 	OwnerName     string
 	JobType       string
@@ -313,7 +314,7 @@ type Task struct {
 // ListTasks 返回项目的任务，逾期优先、计划完成日升序。
 func (s *Store) ListTasks(ctx context.Context, projectID string) ([]Task, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT t.id, t.project_id, COALESCE(t.stage, ''), t.name, t.owner_id, u.name,
+		SELECT t.id, t.project_id, COALESCE(t.stage, ''), t.name, COALESCE(t.task_type_code, ''), t.owner_id, u.name,
 		       COALESCE(t.job_type, ''), t.plan_start, t.plan_due, t.actual_done, t.status,
 		       t.estimate_hours, t.actual_hours,
 		       (SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
@@ -329,7 +330,7 @@ func (s *Store) ListTasks(ctx context.Context, projectID string) ([]Task, error)
 	out := make([]Task, 0, 32)
 	for rows.Next() {
 		var t Task
-		if err := rows.Scan(&t.ID, &t.ProjectID, &t.Stage, &t.Name, &t.OwnerID, &t.OwnerName,
+		if err := rows.Scan(&t.ID, &t.ProjectID, &t.Stage, &t.Name, &t.TaskTypeCode, &t.OwnerID, &t.OwnerName,
 			&t.JobType, &t.PlanStart, &t.PlanDue, &t.ActualDone, &t.Status,
 			&t.EstimateHours, &t.ActualHours, &t.SubtaskTotal, &t.SubtaskDone); err != nil {
 			return nil, err

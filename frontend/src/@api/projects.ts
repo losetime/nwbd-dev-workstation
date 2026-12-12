@@ -58,6 +58,7 @@ export interface Task {
     id: string;
     name: string;
     stage: string;
+    task_type_code: string;
     owner_id: string;
     owner_name: string;
     job_type: string;

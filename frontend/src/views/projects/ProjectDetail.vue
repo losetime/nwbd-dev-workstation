@@ -89,9 +89,19 @@ async function load(): Promise<void> {
     loading.value = true;
     error.value = "";
     try {
-        detail.value = await getProject(projectId.value);
-        fileDir.value = await getProjectFileDir(projectId.value).catch(() => null);
-        changes.value = await listProjectChanges(projectId.value).catch(() => []);
+        const [projectDetail, dir, changeList, execCfg] = await Promise.all([
+            getProject(projectId.value),
+            getProjectFileDir(projectId.value).catch(() => null),
+            listProjectChanges(projectId.value).catch(() => []),
+            getExecutionConfig(projectId.value).catch(() => null),
+        ]);
+        detail.value = projectDetail;
+        fileDir.value = dir;
+        changes.value = changeList;
+        if (execCfg) {
+            execItems.value = execCfg.items;
+            execMembers.value = execCfg.members;
+        }
     } catch (err) {
         error.value = err instanceof Error ? err.message : "加载失败";
     } finally {
@@ -863,13 +873,34 @@ function taskStatusTone(status: string): string {
     return "border-line bg-paper text-ink-soft";
 }
 
+function execOrderIndex(stage: string, taskTypeCode: string): number {
+    const code = (taskTypeCode || "").trim();
+    if (!code) return Number.MAX_SAFE_INTEGER;
+    const idx = execItems.value.findIndex((it) => it.stage_key === stage && it.code === code);
+    return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
+}
+
+function sortTasksByExecOrder(list: Task[]): Task[] {
+    return list
+        .map((t, i) => ({ t, i }))
+        .sort((a, b) => {
+            const oa = execOrderIndex(a.t.stage, a.t.task_type_code || "");
+            const ob = execOrderIndex(b.t.stage, b.t.task_type_code || "");
+            if (oa !== ob) return oa - ob;
+            return a.i - b.i;
+        })
+        .map((x) => x.t);
+}
+
 function tasksForStage(stage: string): Task[] {
-    return (detail.value?.tasks ?? []).filter((t) => t.stage === stage);
+    const list = (detail.value?.tasks ?? []).filter((t) => t.stage === stage);
+    return sortTasksByExecOrder(list);
 }
 
 const orphanTasks = computed(() => {
     const stages = new Set((detail.value?.milestones ?? []).map((m) => m.stage));
-    return (detail.value?.tasks ?? []).filter((t) => !t.stage || !stages.has(t.stage));
+    const list = (detail.value?.tasks ?? []).filter((t) => !t.stage || !stages.has(t.stage));
+    return sortTasksByExecOrder(list);
 });
 
 function gateTone(status?: string): string {
