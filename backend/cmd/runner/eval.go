@@ -21,12 +21,12 @@ type evalKnowledge struct {
 }
 
 type evalReviewInput struct {
-	Context    string          `json:"context"`
-	TaskName   string          `json:"task_name"`
-	Stage      string          `json:"stage"`
-	Artifact   string          `json:"artifact"`
-	Checks     []string        `json:"checks"`
-	Knowledge  []evalKnowledge `json:"knowledge"`
+	Context   string          `json:"context"`
+	TaskName  string          `json:"task_name"`
+	Stage     string          `json:"stage"`
+	Artifact  string          `json:"artifact"`
+	Checks    []string        `json:"checks"`
+	Knowledge []evalKnowledge `json:"knowledge"`
 }
 
 type evalExpectations struct {
@@ -103,7 +103,7 @@ func execReviewEval(ctx context.Context, client *model.Client, run *store.EvalRu
 	task := &store.BoardTask{Name: in.TaskName, Stage: in.Stage}
 	result, err := client.Chat(ctx, run.ID, []model.Message{
 		{Role: "system", Content: reviewSystemPrompt},
-		{Role: "user", Content: reviewUserPrompt(task, in.Artifact, in.Checks, evalRefs(in.Knowledge), nil, in.Context)},
+		{Role: "user", Content: reviewUserPrompt(task, in.Artifact, in.Checks, evalRefs(in.Knowledge), nil, in.Context, "")},
 	}, 4096)
 	if err != nil {
 		return "", nil, model.Usage{}, err

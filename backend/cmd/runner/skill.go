@@ -127,11 +127,18 @@ func runSkillTask(
 	if task.TaskTypeCode == store.TaskTypeProjectPlanCode {
 		briefLimit = 12000
 	}
+	note := request.Note
+	if feedback := strings.TrimSpace(task.ExecutorFeedback); feedback != "" && task.ReviewStatus != "通过" {
+		if strings.TrimSpace(note) != "" {
+			note += "\n\n"
+		}
+		note += "上一轮复核返工意见（逐条修改）：\n" + feedback
+	}
 	job := sandbox.Job{
 		TaskID: task.ID, RunID: runID,
 		TaskName: task.Name, Stage: task.Stage,
 		SkillName: pkg.Name, SkillVersion: pkg.Version, SkillSHA: pkg.SHA256, SkillDir: skillDir,
-		Inputs: files, InputsOptional: inputsOptional, Note: request.Note,
+		Inputs: files, InputsOptional: inputsOptional, Note: note,
 		ProjectBrief: truncate(brief, briefLimit),
 		ModelBase:    deps.cfg.ModelBaseURL, ModelName: deps.cfg.ModelName, ModelKey: deps.cfg.ModelKey(),
 		Progress: func(text string) {

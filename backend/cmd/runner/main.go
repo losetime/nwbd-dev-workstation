@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -620,6 +621,19 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 			content += "\n\n## 技能自检（qa.md）\n" + qa
 		}
 		hits, _ = st.SearchKnowledge(ctx, task.ProjectID, task.Name+" "+task.Stage, 5)
+	} else if strings.HasSuffix(strings.ToLower(art.Name), ".docx") {
+		text, err := plandoc.PlainTextBytes(art.Content)
+		if err != nil || strings.TrimSpace(text) == "" {
+			evidence, _ := json.Marshal(map[string]any{"checks": []string{"Word 正文无法解析"}})
+			applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, "返工",
+				"Word 文件无法解析出正文，请重新生成。", evidence, model.Usage{})
+			return
+		}
+		content = text
+		if qa := qaFromMeta(art.Meta); qa != "" {
+			content += "\n\n## 技能自检（qa.md）\n" + qa
+		}
+		hits, _ = st.SearchKnowledge(ctx, task.ProjectID, task.Name+" "+task.Stage, 5)
 	} else {
 		content = string(art.Content)
 		hits, _ = st.SearchKnowledge(ctx, task.ProjectID, task.Name+" "+task.Stage, 5)
@@ -632,6 +646,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 	}
 
 	projectContext, _ := buildProjectContext(ctx, st, task)
+	inputContext := skillInputContext(ctx, st, task.ID)
 	reviewerModel := reviewer.ModelName
 	if fresh, err := st.AgentByID(ctx, reviewer.ID); err == nil && fresh != nil && strings.TrimSpace(fresh.ModelName) != "" {
 		reviewerModel = fresh.ModelName
@@ -643,7 +658,7 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 	_ = st.UpdateRunProgress(ctx, runID, "复核结论生成中")
 	result, err := client.Chat(ctx, runID, []model.Message{
 		{Role: "system", Content: reviewSystemPrompt},
-		{Role: "user", Content: reviewUserPrompt(task, content, checks, nil, hits, projectContext)},
+		{Role: "user", Content: reviewUserPrompt(task, content, checks, nil, hits, projectContext, inputContext)},
 	}, 16384)
 	if err != nil {
 		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, err.Error())
@@ -660,13 +675,14 @@ const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产�
 生成时的项目数据是执行者当时看到的事实来源，其中的日期、里程碑、状态、风险都可以作为依据，但产出不得与之矛盾。
 如果产出使用了 [K1] 这样的引用，核对项目资料是否支持；没有依据的内容视为编造，判返工。
 产出里的 [K#] 编号必须在给出的资料中存在，找不到就是无效引用，判返工。
+SRC-xx、Q-xx、合同条款等编号来自报告的分析依据和本次补充输入，能在这些内容中找到即为有效，不要要求它们出现在 [K#] 资料中。
 只输出 JSON，不要代码围栏：
 {"verdict":"通过"或"返工","comments":"给执行者的具体意见","evidence":{"key_points":["..."]}}
 如果产出缺章节、数据与事实不符、或明显编造，必须判返工。
 comments 必须分条：每条一行，以 "1. "、"2. " 开头，每条不超过 80 字，按严重程度排序；
 判返工时逐条列出必须修改的问题；判通过时列出 1-3 条通过依据；不要写成一整段。`
 
-func reviewUserPrompt(task *store.BoardTask, content string, checks []string, refs []store.KnowledgeRef, extraHits []store.KnowledgeHit, projectContext string) string {
+func reviewUserPrompt(task *store.BoardTask, content string, checks []string, refs []store.KnowledgeRef, extraHits []store.KnowledgeHit, projectContext, inputContext string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "任务：%s\n阶段：%s\n", task.Name, task.Stage)
 	if len(checks) > 0 {
@@ -698,6 +714,11 @@ func reviewUserPrompt(task *store.BoardTask, content string, checks []string, re
 		for _, hit := range extraHits {
 			fmt.Fprintf(&b, "- %s（%s）：%s\n", hit.Title, hit.SourceType, hit.Content)
 		}
+	}
+	if strings.TrimSpace(inputContext) != "" {
+		b.WriteString("\n本次补充输入（用于核对报告引用的 SRC／Q 编号）：\n")
+		b.WriteString(truncate(inputContext, 16000))
+		b.WriteString("\n")
 	}
 	limit := 20000
 	if len(task.Skills) > 0 {
@@ -732,10 +753,86 @@ func parseReview(raw string) (string, string, []byte) {
 			return verdict, strings.TrimSpace(out.Comments), evidence
 		}
 	}
+	// 模型偶尔输出结构不完整的 JSON（如多一个 ]），退回按字段抽取，避免把整段 JSON 当复核意见。
+	if verdict, comments, ok := extractReviewFields(text); ok {
+		return verdict, comments, []byte("{}")
+	}
 	if strings.Contains(text, "通过") && !strings.Contains(text, "返工") {
 		return "通过", text, []byte("{}")
 	}
 	return "返工", text, []byte("{}")
+}
+
+var (
+	reviewVerdictRe  = regexp.MustCompile(`"verdict"\s*:\s*"([^"]*)"`)
+	reviewCommentsRe = regexp.MustCompile(`"comments"\s*:\s*"((?:\\.|[^"\\])*)"`)
+)
+
+// skillInputContext 读取最近一轮已提交的补充输入文本，供复核核对报告中的 SRC／Q 引用。
+func skillInputContext(ctx context.Context, st *store.Store, taskID string) string {
+	reqs, err := st.ListSkillInputRequests(ctx, taskID)
+	if err != nil {
+		return ""
+	}
+	var picked *store.SkillInputRequest
+	for i := range reqs {
+		if reqs[i].Status == "已提交" {
+			picked = &reqs[i]
+			break
+		}
+	}
+	if picked == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, f := range picked.Files {
+		if f.Deleted || f.SizeBytes > 8<<20 {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(f.Name))
+		if ext != ".docx" && ext != ".md" && ext != ".txt" {
+			continue
+		}
+		full, err := st.GetSkillInputFile(ctx, f.ID)
+		if err != nil || full == nil || len(full.Content) == 0 {
+			continue
+		}
+		text := string(full.Content)
+		if ext == ".docx" {
+			if parsed, parseErr := plandoc.PlainTextBytes(full.Content); parseErr == nil {
+				text = parsed
+			}
+		}
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		fmt.Fprintf(&b, "### %s\n%s\n", f.Name, text)
+	}
+	return truncate(b.String(), 16000)
+}
+
+// extractReviewFields 从结构损坏的 JSON 文本中按字段抽取结论和意见。
+func extractReviewFields(text string) (string, string, bool) {
+	vm := reviewVerdictRe.FindStringSubmatch(text)
+	cm := reviewCommentsRe.FindStringSubmatch(text)
+	if vm == nil && cm == nil {
+		return "", "", false
+	}
+	verdict := "返工"
+	if len(vm) > 1 && strings.Contains(vm[1], "通过") {
+		verdict = "通过"
+	}
+	comments := ""
+	if len(cm) > 1 {
+		if err := json.Unmarshal([]byte(`"`+cm[1]+`"`), &comments); err != nil {
+			comments = cm[1]
+		}
+	}
+	comments = strings.TrimSpace(comments)
+	if comments == "" {
+		return "", "", false
+	}
+	return verdict, comments, true
 }
 
 func applyReviewOutcome(
@@ -1038,7 +1135,11 @@ func truncate(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
-	return s[:max]
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max])
 }
 
 func emit(

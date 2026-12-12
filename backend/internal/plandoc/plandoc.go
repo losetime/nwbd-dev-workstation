@@ -87,6 +87,42 @@ const maxDocumentXML = 32 << 20
 
 // ParseBytes 解析 docx 字节；文件不是 docx 时返回 ErrNotDocx。
 func ParseBytes(data []byte) (*Document, error) {
+	blocks, err := docxBlocks(data)
+	if err != nil {
+		return nil, err
+	}
+	return interpret(blocks), nil
+}
+
+// PlainTextBytes 抽取 docx 正文纯文本：段落逐行输出，表格按行列拼接。
+// 用于复核等需要阅读通用 docx 的场景，不复用项目策划的章节解释。
+func PlainTextBytes(data []byte) (string, error) {
+	blocks, err := docxBlocks(data)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, blk := range blocks {
+		if blk.table {
+			for _, row := range blk.rows {
+				line := strings.TrimSpace(strings.Join(row, " | "))
+				if line != "" {
+					b.WriteString(line)
+					b.WriteString("\n")
+				}
+			}
+			continue
+		}
+		if t := strings.TrimSpace(blk.text); t != "" {
+			b.WriteString(t)
+			b.WriteString("\n")
+		}
+	}
+	return b.String(), nil
+}
+
+// docxBlocks 读取 word/document.xml 并拆成段落与表格。
+func docxBlocks(data []byte) ([]block, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, ErrNotDocx
@@ -110,12 +146,11 @@ func ParseBytes(data []byte) (*Document, error) {
 	if err != nil || len(raw) == 0 {
 		return nil, ErrNotDocx
 	}
-
 	blocks, err := readBlocks(raw)
 	if err != nil {
 		return nil, ErrNotDocx
 	}
-	return interpret(blocks), nil
+	return blocks, nil
 }
 
 // block 是正文里的一段文字或一张表。
