@@ -28,7 +28,7 @@ RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         python3 python3-pip python3-venv \
-        libreoffice-impress libreoffice-core \
+        libreoffice-impress libreoffice-writer libreoffice-core \
         fonts-noto-cjk fonts-wqy-zenhei fonts-liberation \
         poppler-utils unzip git ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*

@@ -96,7 +96,7 @@ func runSkillTask(
 	}
 	if request == nil && !inputsOptional {
 		requestSkillInput(ctx, st, log, task,
-			"该任务由技能执行，请补充输入文件（内容文档、样式模板等）后点「保存并继续执行」。", agent)
+			"请补充该技能需要的文件（如需求文档、调研记录、参考模板等）后点「保存并继续执行」；不确定需要什么时，可先上传现有资料，技能会指出缺少项。", agent)
 		return
 	}
 	if request == nil {
