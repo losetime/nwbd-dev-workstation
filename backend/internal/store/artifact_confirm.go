@@ -54,6 +54,18 @@ func (s *Store) AttemptArtifactsSettled(ctx context.Context, taskID string, atte
 	return pending == 0, nil
 }
 
+// TaskArtifactsUploading 判断本轮是否有产出正在上传。
+func (s *Store) TaskArtifactsUploading(ctx context.Context, taskID string, attempt int) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM task_artifact
+			WHERE task_id = $1 AND attempt = $2
+			  AND confirm_status IN ('待上传', '上传中')
+		)`, taskID, attempt).Scan(&ok)
+	return ok, err
+}
+
 // MarkArtifactStageOutput 标记阶段产出（如问题清单）：仅用于下载/预览，不参与复核和归档确认。
 func (s *Store) MarkArtifactStageOutput(ctx context.Context, artifactID string) error {
 	if artifactID == "" {

@@ -34,6 +34,10 @@ func (a *API) reworkTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以退回返工", nil)
 		return
 	}
+	if uploading, err := a.store.TaskArtifactsUploading(r.Context(), task.ID, task.AttemptCount); err == nil && uploading {
+		writeError(w, http.StatusConflict, "ARTIFACT_UPLOADING", "产出正在上传，上传完成后再退回返工", nil)
+		return
+	}
 
 	note, files, ok := a.readSkillInputForm(w, r)
 	if !ok {

@@ -248,6 +248,11 @@ const pendingArtifacts = computed(() =>
     }),
 );
 
+/** 有产出正在上传时，禁止退回返工，避免上传中被作废。 */
+const artifactsUploading = computed(() =>
+    pendingArtifacts.value.some((a) => a.confirm_status === "待上传" || a.confirm_status === "上传中"),
+);
+
 const inputRequirements = computed(() => task.value?.input_requirements ?? []);
 
 function inputRequirementLabel(status: string): string {
@@ -1359,7 +1364,7 @@ onUnmounted(() => {
                                         {{ confirming === a.id ? "确认中…" : a.confirm_status === "失败" ? "重试" : "确认" }}
                                     </button>
                                     <button
-                                        v-if="canConfirmArtifacts"
+                                        v-if="canConfirmArtifacts && !artifactsUploading"
                                         class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
                                         type="button"
                                         @click="reworkOpen = true"
@@ -1369,6 +1374,7 @@ onUnmounted(() => {
                                 </div>
                             </li>
                         </ul>
+                        <p v-if="artifactsUploading" class="mt-2 text-[11px] text-ink-faint">产出上传中，上传完成后才能退回返工。</p>
                     </section>
 
 
