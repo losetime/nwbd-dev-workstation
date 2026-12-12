@@ -175,7 +175,7 @@ func FinalizePlanTask(
 	if task.ApprovalStatus != "已通过" {
 		return false, nil
 	}
-	if task.Status == "已完成" || task.Status == "已取消" {
+	if task.Status == "已完成" || task.Status == "已废弃" {
 		emitPlanApproved(ctx, st, log, task)
 		return false, nil
 	}

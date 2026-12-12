@@ -7,13 +7,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TaskTypeExistsInProject 判断项目里是否已经有该任务类型（已取消的不算）。
+// TaskTypeExistsInProject 判断项目里是否已经有该任务类型（已废弃的不算）。
 func (s *Store) TaskTypeExistsInProject(ctx context.Context, projectID, taskTypeCode string) (bool, error) {
 	var ok bool
 	err := s.pool.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM task
-			WHERE project_id = $1 AND task_type_code = $2 AND status <> '已取消'
+			WHERE project_id = $1 AND task_type_code = $2 AND status <> '已废弃'
 		)`, projectID, taskTypeCode).Scan(&ok)
 	return ok, err
 }

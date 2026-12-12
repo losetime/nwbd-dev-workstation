@@ -57,7 +57,7 @@ const projectColumns = `p.id, p.code, p.name, p.type, p.status, COALESCE(p.custo
 	COALESCE(p.contract_draft_url, ''), p.deleted_at`
 
 const projectStats = `,
-	(SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.status <> '已取消'),
+	(SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.status <> '已废弃'),
 	(SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.status = '已完成'),
 	(SELECT count(*) FROM risk r WHERE r.project_id = p.id AND r.status <> '已解决'),
 	(SELECT count(*) FROM project_member m WHERE m.project_id = p.id AND m.status = '参与中'),
@@ -309,6 +309,7 @@ type Task struct {
 	ActualHours   float64
 	SubtaskTotal  int
 	SubtaskDone   int
+	VoidReason    string
 }
 
 // ListTasks 返回项目的任务，逾期优先、计划完成日升序。
@@ -318,7 +319,8 @@ func (s *Store) ListTasks(ctx context.Context, projectID string) ([]Task, error)
 		       COALESCE(t.job_type, ''), t.plan_start, t.plan_due, t.actual_done, t.status,
 		       t.estimate_hours, t.actual_hours,
 		       (SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
-		       (SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done)
+		       (SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done),
+		       COALESCE(t.void_reason, '')
 		FROM task t JOIN app_user u ON u.id = t.owner_id
 		WHERE t.project_id = $1
 		ORDER BY (t.status IN ('未开始','进行中','已延期')) DESC, t.plan_due NULLS LAST, t.name`, projectID)
@@ -332,7 +334,7 @@ func (s *Store) ListTasks(ctx context.Context, projectID string) ([]Task, error)
 		var t Task
 		if err := rows.Scan(&t.ID, &t.ProjectID, &t.Stage, &t.Name, &t.TaskTypeCode, &t.OwnerID, &t.OwnerName,
 			&t.JobType, &t.PlanStart, &t.PlanDue, &t.ActualDone, &t.Status,
-			&t.EstimateHours, &t.ActualHours, &t.SubtaskTotal, &t.SubtaskDone); err != nil {
+			&t.EstimateHours, &t.ActualHours, &t.SubtaskTotal, &t.SubtaskDone, &t.VoidReason); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -347,13 +349,14 @@ func (s *Store) GetTask(ctx context.Context, id string) (*Task, error) {
 		       COALESCE(t.job_type, ''), t.plan_start, t.plan_due, t.actual_done, t.status,
 		       t.estimate_hours, t.actual_hours,
 		       (SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
-		       (SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done)
+		       (SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done),
+		       COALESCE(t.void_reason, '')
 		FROM task t JOIN app_user u ON u.id = t.owner_id
 		WHERE t.id = $1`, id)
 	var t Task
 	if err := row.Scan(&t.ID, &t.ProjectID, &t.Stage, &t.Name, &t.OwnerID, &t.OwnerName,
 		&t.JobType, &t.PlanStart, &t.PlanDue, &t.ActualDone, &t.Status,
-		&t.EstimateHours, &t.ActualHours, &t.SubtaskTotal, &t.SubtaskDone); err != nil {
+		&t.EstimateHours, &t.ActualHours, &t.SubtaskTotal, &t.SubtaskDone, &t.VoidReason); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
@@ -836,7 +839,7 @@ func (s *Store) CreateTask(ctx context.Context, projectID string, in TaskInput) 
 func (s *Store) UpdateTaskStatus(ctx context.Context, id, status string, done *time.Time) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE task SET status = $2, actual_done = COALESCE($3, actual_done), updated_at = now()
-		WHERE id = $1`, id, status, done)
+		WHERE id = $1 AND status <> '已废弃'`, id, status, done)
 	return err
 }
 

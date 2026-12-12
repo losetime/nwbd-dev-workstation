@@ -131,7 +131,12 @@ func main() {
 			if task, err := st.ClaimReviewTask(ctx, reviewer.ID); err != nil {
 				log.Error("认领复核任务失败", "error", err)
 			} else if task != nil {
-				reviewTask(ctx, st, cfg, log, deps, reviewer, task)
+				// 复核也可能在跑：任务被中止时一并停掉
+				reviewCtx, cancelReview := context.WithCancel(ctx)
+				stopWatch := watchExecutionCancel(reviewCtx, st, log, task.ID, cancelReview)
+				reviewTask(reviewCtx, st, cfg, log, deps, reviewer, task)
+				stopWatch()
+				cancelReview()
 				continue
 			}
 		}
@@ -216,7 +221,11 @@ func executorLoop(
 			client := model.New(cfg.ModelBaseURL, cfg.ModelKey(), modelNameFor(executor, cfg), cfg.ModelTimeout, cfg.ModelTLS12)
 			go func(task *store.BoardTask, executor store.Actor) {
 				defer func() { <-sem }()
-				runTask(ctx, st, log, client, deps, &executor, reviewer, task)
+				taskCtx, cancel := context.WithCancel(ctx)
+				defer cancel()
+				stopWatch := watchExecutionCancel(taskCtx, st, log, task.ID, cancel)
+				defer stopWatch()
+				runTask(taskCtx, st, log, client, deps, &executor, reviewer, task)
 			}(task, executor)
 			continue
 		}
@@ -250,6 +259,45 @@ func runTask(
 		return
 	}
 	runGenericTask(ctx, st, deps, log, client, agent, reviewer, task)
+}
+
+// watchExecutionCancel 轮询任务是否已被系统中止（前置依赖变更导致废弃）。
+// 一旦中止就取消本地执行上下文，让沙箱容器被 kill、执行立刻停住。
+func watchExecutionCancel(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	taskID string, cancel context.CancelFunc,
+) func() {
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				cancelled, err := st.ExecutionCancelled(ctx, taskID)
+				if err != nil {
+					log.Warn("检查任务中止标记失败", "task", taskID, "error", err)
+					continue
+				}
+				if cancelled {
+					log.Info("任务已被中止，停止本地执行", "task", taskID)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	var once sync.Once
+	return func() { once.Do(func() { close(done) }) }
+}
+
+// bgContext 执行上下文取消后的收尾用独立上下文，否则写库会跟着失败。
+func bgContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 15*time.Second)
 }
 func enterReview(
 	ctx context.Context, st *store.Store, log *slog.Logger, agent, reviewer *store.Actor,
@@ -555,6 +603,15 @@ func planNumber(raw string) (float64, bool) {
 }
 
 func finishFailure(ctx context.Context, st *store.Store, log *slog.Logger, agent *store.Actor, task *store.BoardTask, runID, message string) {
+	// 任务已被废弃（前置依赖变更中止）：只结束执行记录，不再写失败状态和事件
+	bg, cancelBG := bgContext()
+	if t, err := st.GetTask(bg, task.ID); err == nil && t != nil && t.Status == "已废弃" {
+		_ = st.FinishRun(bg, runID, "取消", 0, 0, 0, "任务已废弃，执行已中止")
+		cancelBG()
+		log.Info("任务已废弃，跳过失败收尾", "task", task.ID, "run", runID)
+		return
+	}
+	cancelBG()
 	_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, message)
 	_ = st.DeferAgentTask(ctx, task.ID, message)
 	_ = st.AddTaskEvent(ctx, task.ID, "run", "平台执行失败："+message, agent.ID, agent.Name, "warn", task.AttemptCount)

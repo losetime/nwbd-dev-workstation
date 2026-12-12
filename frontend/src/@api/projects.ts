@@ -66,6 +66,8 @@ export interface Task {
     plan_due: string | null;
     actual_done: string | null;
     status: string;
+    /** 废弃原因（状态为「已废弃」时展示） */
+    void_reason?: string;
     estimate_hours: number;
     actual_hours: number;
     subtask_total: number;

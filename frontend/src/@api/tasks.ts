@@ -2,7 +2,7 @@
 
 import { query, request } from "@/@api/http";
 
-export type TaskStatus = "未开始" | "进行中" | "已完成" | "已延期" | "已取消";
+export type TaskStatus = "未开始" | "进行中" | "已完成" | "已延期" | "已废弃";
 
 export interface TaskResult {
     summary: string;
@@ -35,6 +35,8 @@ export interface BoardTask {
     plan_due: string | null;
     actual_done: string | null;
     status: TaskStatus;
+    /** 废弃原因（状态为「已废弃」时展示） */
+    void_reason: string;
     estimate_hours: number;
     actual_hours: number;
     overdue: boolean;
@@ -231,6 +233,10 @@ export interface TaskTypePayload {
     depends_on: string[];
     sort_order: number;
     skills: { name: string; version: number | null }[];
+    /** 前置依赖变化时必须为 true（前端二次确认后才带）。 */
+    confirm?: boolean;
+    /** 影响清单指纹，防止“看清单到点确认之间任务又变化”。 */
+    preview_fingerprint?: string;
 }
 
 /** 新建任务类型（管理页）。 */
@@ -247,6 +253,41 @@ export function updateTaskType(code: string, payload: TaskTypePayload): Promise<
 }
 
 /** 启用 / 停用任务类型。 */
+/** 前置依赖变更影响清单里的一条任务。 */
+export interface DependencyImpactTask {
+    task_id: string;
+    project_id: string;
+    project_name: string;
+    name: string;
+    stage: string;
+    status: TaskStatus;
+    owner_name: string;
+    attempt: number;
+    has_output: boolean;
+    /** 有未结束的执行，确认后会先中止再废弃。 */
+    running: boolean;
+}
+
+/** 前置依赖变更影响清单。 */
+export interface DependencyImpact {
+    /** 将被停止并废弃（有在途执行）。 */
+    stop_and_void: DependencyImpactTask[];
+    /** 将被直接废弃。 */
+    void: DependencyImpactTask[];
+    /** 新依赖在该项目已满足，不受影响。 */
+    untouched: DependencyImpactTask[];
+    /** 清单指纹，提交时带回做乐观校验。 */
+    fingerprint: string;
+}
+
+/** 预检：计算修改前置依赖后的影响清单（只读，不落任何变更）。 */
+export function previewTaskTypeDependency(code: string, dependsOn: string[]): Promise<DependencyImpact> {
+    return request<DependencyImpact>(`/api/task-types/${code}/dependency-preview`, {
+        method: "POST",
+        body: JSON.stringify({ depends_on: dependsOn }),
+    });
+}
+
 export function setTaskTypeStatus(code: string, enabled: boolean): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>(`/api/task-types/${code}/status`, {
         method: "PATCH",
@@ -387,7 +428,7 @@ export const TASK_TABS: { key: string; label: string }[] = [    { key: "", label
             return "border-emerald-500/30 bg-emerald-50 text-emerald-700";
         case "已延期":
             return "border-danger/40 bg-danger-soft text-danger";
-        case "已取消":
+        case "已废弃":
             return "border-line bg-paper text-ink-faint line-through";
         default:
             return "border-line bg-white text-ink-soft";

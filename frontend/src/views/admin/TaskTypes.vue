@@ -7,12 +7,15 @@ import {
     deleteTaskType,
     listSkills,
     listTaskTypes,
+    previewTaskTypeDependency,
     setTaskTypeStatus,
     updateTaskType,
+    type DependencyImpact,
     type SkillItem,
     type TaskTypeOption,
     type TaskTypePayload,
 } from "@/@api/tasks";
+import { ApiError } from "@/@api/http";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
 import SkillMultiSelect from "@/components/ui/SkillMultiSelect.vue";
@@ -113,6 +116,12 @@ function dependencyLabel(t: TaskTypeOption): string {
 const deleteOpen = ref(false);
 const deleteTarget = ref<TaskTypeOption | null>(null);
 
+// 前置依赖变更两步确认：先确认“会影响已下发任务”，再看影响清单后确认执行
+const depConfirmOpen = ref(false);
+const impactOpen = ref(false);
+const impact = ref<DependencyImpact | null>(null);
+const impactLoading = ref(false);
+
 function emptyForm(): TaskTypePayload {
     return {
         name: "",
@@ -173,29 +182,103 @@ function openEdit(t: TaskTypeOption): void {
     formOpen.value = true;
 }
 
+/** 忽略顺序与空白地比较两个编码集合。 */
+function sameCodeSet(a: string[], b: string[]): boolean {
+    const norm = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))].sort();
+    const x = norm(a);
+    const y = norm(b);
+    return x.length === y.length && x.every((v, idx) => v === y[idx]);
+}
+
+/** 前置依赖是否被改动（只有改动才走两步确认）。 */
+function dependsOnChanged(): boolean {
+    if (!editing.value) return false;
+    return !sameCodeSet(editing.value.depends_on || [], form.value.depends_on || []);
+}
+
 async function submit(): Promise<void> {
     const f = form.value;
     if (!f.name.trim()) {
-        formError.value = "类型名称必填";
+        formError.value = "任务类型名称必填";
         return;
     }
     if (!f.archive_stage || !f.archive_folder.trim()) {
-        formError.value = "归档阶段与归档目录必填";
+        formError.value = "归档阶段和归档目录必填";
         return;
     }
+    formError.value = "";
+    if (dependsOnChanged()) {
+        // 第 1 次确认：告知会影响已下发的任务
+        depConfirmOpen.value = true;
+        return;
+    }
+    await doSave(f);
+}
+
+/** 第 1 次确认后：拉影响清单（后端只读预检）。 */
+async function loadImpact(): Promise<void> {
+    const code = editing.value?.code;
+    if (!code) return;
+    impactOpen.value = true;
+    impactLoading.value = true;
+    impact.value = null;
+    try {
+        impact.value = await previewTaskTypeDependency(code, form.value.depends_on);
+    } catch (err) {
+        impactOpen.value = false;
+        toast.error(err instanceof Error ? err.message : "计算影响清单失败");
+    } finally {
+        impactLoading.value = false;
+    }
+}
+
+function onDepConfirm(): void {
+    depConfirmOpen.value = false;
+    void loadImpact();
+}
+
+/** 第 2 次确认：带上清单指纹执行（中止并废弃受影响任务 + 保存依赖）。 */
+async function confirmImpact(): Promise<void> {
+    const fingerprint = impact.value?.fingerprint;
+    impactOpen.value = false;
+    if (!fingerprint) return;
+    await doSave(form.value, { confirm: true, previewFingerprint: fingerprint });
+}
+
+async function doSave(
+    f: TaskTypePayload,
+    opts?: { confirm?: boolean; previewFingerprint?: string },
+): Promise<void> {
     saving.value = true;
     formError.value = "";
     try {
         if (editing.value) {
-            await updateTaskType(editing.value.code, f);
+            await updateTaskType(editing.value.code, {
+                ...f,
+                confirm: opts?.confirm ?? false,
+                preview_fingerprint: opts?.previewFingerprint ?? "",
+            });
             toast.success("任务类型已保存");
         } else {
             await createTaskType(f);
             toast.success("任务类型已创建");
         }
         formOpen.value = false;
+        impactOpen.value = false;
+        depConfirmOpen.value = false;
         await load();
     } catch (err) {
+        if (err instanceof ApiError && err.code === "DEPENDENCY_IMPACT_CHANGED") {
+            // 看清单到点确认之间任务状态变了：刷新清单，让用户重新确认
+            toast.error("任务状态已变化，已刷新影响清单，请重新确认");
+            await loadImpact();
+            return;
+        }
+        if (err instanceof ApiError && err.code === "DEPENDENCY_CHANGE_CONFIRM_REQUIRED") {
+            // 后端检测到依赖变化但没带确认（例如别处改动过）：回到第 1 步
+            depConfirmOpen.value = true;
+            return;
+        }
         formError.value = err instanceof Error ? err.message : "保存失败";
     } finally {
         saving.value = false;
@@ -472,6 +555,82 @@ onMounted(() => {
             <template #footer>
                 <button class="btn-quiet" type="button" @click="formOpen = false">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="submit">{{ saving ? "保存中…" : "保存" }}</button>
+            </template>
+        </Modal>
+
+        <ConfirmDialog
+            :open="depConfirmOpen"
+            title="修改前置依赖"
+            message="前置依赖修改会影响项目中已经下发的任务，确认修改吗？"
+            confirm-text="确认修改"
+            @confirm="onDepConfirm"
+            @cancel="depConfirmOpen = false"
+        />
+
+        <Modal :open="impactOpen" title="前置依赖变更影响清单" width="760px" @close="impactOpen = false">
+            <p class="text-[12px] text-ink-soft">
+                确认后，下列任务将被废弃；前置依赖满足时系统会自动重新下发该类型任务。
+            </p>
+
+            <div v-if="impactLoading" class="mt-3 text-[12px] text-ink-faint">正在计算影响清单…</div>
+
+            <div v-else class="mt-3 space-y-3">
+                <div v-if="impact?.stop_and_void?.length">
+                    <div class="mb-1 flex items-center gap-2 text-[12.5px]">
+                        <span class="rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[10.5px] text-amber-700">停止并废弃</span>
+                        <span class="text-ink-faint">{{ impact.stop_and_void.length }} 条（正在执行，确认后先中止执行）</span>
+                    </div>
+                    <ul class="divide-y divide-line rounded-md border border-line">
+                        <li
+                            v-for="t in impact.stop_and_void"
+                            :key="t.task_id"
+                            class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[12px]"
+                        >
+                            <span class="text-ink">{{ t.project_name }}</span>
+                            <span class="text-ink-soft">/ {{ t.name }}</span>
+                            <span class="text-[11px] text-ink-faint">负责人 {{ t.owner_name || "—" }}</span>
+                            <span class="text-[11px] text-ink-faint">第 {{ t.attempt + 1 }} 次执行</span>
+                            <span class="ml-auto rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ t.status }}</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div v-if="impact?.void?.length">
+                    <div class="mb-1 flex items-center gap-2 text-[12.5px]">
+                        <span class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">废弃</span>
+                        <span class="text-ink-faint">{{ impact.void.length }} 条</span>
+                    </div>
+                    <ul class="divide-y divide-line rounded-md border border-line">
+                        <li
+                            v-for="t in impact.void"
+                            :key="t.task_id"
+                            class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[12px]"
+                        >
+                            <span class="text-ink">{{ t.project_name }}</span>
+                            <span class="text-ink-soft">/ {{ t.name }}</span>
+                            <span class="text-[11px] text-ink-faint">负责人 {{ t.owner_name || "—" }}</span>
+                            <span class="ml-auto rounded border border-line bg-paper px-1.5 py-0.5 text-[10.5px] text-ink-soft">{{ t.status }}</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <p v-if="impact?.untouched?.length" class="text-[11px] text-ink-faint">
+                    另有 {{ impact.untouched.length }} 条任务所在项目的前置依赖已满足，不受影响。
+                </p>
+
+                <p
+                    v-if="!impact?.stop_and_void?.length && !impact?.void?.length"
+                    class="text-[12px] text-ink-faint"
+                >
+                    没有受影响的任务，确认后将直接保存前置依赖。
+                </p>
+            </div>
+
+            <template #footer>
+                <button class="btn-quiet" type="button" @click="impactOpen = false">取消</button>
+                <button class="btn-solid" type="button" :disabled="saving || impactLoading" @click="confirmImpact">
+                    {{ saving ? "处理中…" : "确认执行" }}
+                </button>
             </template>
         </Modal>
 

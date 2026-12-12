@@ -21,7 +21,7 @@ var ProjectStatuses = []string{"未开始", "进行中", "暂停中", "已结束
 var MilestoneStatuses = []string{"未开始", "进行中", "已完成", "已延期", "不适用"}
 
 // TaskStatuses 任务状态五值。
-var TaskStatuses = []string{"未开始", "进行中", "已完成", "已延期", "已取消"}
+var TaskStatuses = []string{"未开始", "进行中", "已完成", "已延期", "已废弃"}
 
 // RiskLevels 风险等级。
 var RiskLevels = []string{"高", "中", "低"}

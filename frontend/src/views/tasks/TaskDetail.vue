@@ -908,13 +908,13 @@ onUnmounted(() => {
 
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
                     <button
-                        v-if="isOwner && task.status !== '进行中'"
+                        v-if="isOwner && task.status !== '进行中' && task.status !== '已废弃'"
                         class="btn-solid !py-1.5 text-[12px]"
                         type="button"
                         @click="startRun"
                     >
                         {{
-                            task.status === "已完成" || task.status === "已取消"
+                            task.status === "已完成"
                                 ? "重新打开并开始"
                                 : task.status === "已延期"
                                   ? "继续执行"
@@ -929,7 +929,7 @@ onUnmounted(() => {
                     >
                         标记延期
                     </button>
-                    <button v-if="isOwner && task.status !== '已完成' && task.status !== '已取消'" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openComplete">
+                    <button v-if="isOwner && task.status !== '已完成' && task.status !== '已废弃'" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openComplete">
                         任务完成
                     </button>
                     <button
@@ -1181,7 +1181,7 @@ onUnmounted(() => {
                         </div>
                     </section>
 
-                    <section v-if="task.status !== '已完成' && task.status !== '已取消'" class="shell-card px-5 py-4">
+                    <section v-if="task.status !== '已完成' && task.status !== '已废弃'" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">执行方式</h3>
                             <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="agentEnabled ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-line bg-paper text-ink-soft'">
@@ -1401,7 +1401,10 @@ onUnmounted(() => {
                             <div class="flex justify-between py-1.5">
                                 <dt class="text-ink-faint">状态</dt>
                                 <dd>
-                                    <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="taskTone(task.status)">{{ task.status }}</span>
+                                    <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="taskTone(task.status)" :title="task.void_reason || ''">{{ task.status }}</span>
+                                    <p v-if="task.status === '已废弃' && task.void_reason" class="mt-1 text-[11px] leading-relaxed text-ink-faint">
+                                        {{ task.void_reason }}
+                                    </p>
                                     <span v-if="task.overdue" class="ml-1 text-[10.5px] text-danger">已逾期</span>
                                 </dd>
                             </div>

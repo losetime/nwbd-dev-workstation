@@ -60,6 +60,7 @@ func taskView(t *store.BoardTask) map[string]any {
 		"plan_due":             t.PlanDue,
 		"actual_done":          t.ActualDone,
 		"status":               t.Status,
+		"void_reason":          t.VoidReason,
 		"estimate_hours":       t.EstimateHours,
 		"actual_hours":         t.ActualHours,
 		"overdue":              metrics.IsTaskOverdue(t.Status, t.PlanDue, time.Now()),
@@ -288,7 +289,7 @@ func (a *API) updateMyTaskStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "任务状态由负责人操作", nil)
 		return
 	}
-	if payload.Status == "已取消" {
+	if payload.Status == "已废弃" {
 		manager, _ := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID)
 		if !manager && !isBoss(user) {
 			writeError(w, http.StatusForbidden, "FORBIDDEN", "取消任务需要项目经理操作", nil)
@@ -527,8 +528,8 @@ func (a *API) updateMyTask(w http.ResponseWriter, r *http.Request) {
 	if payload.OwnerID != nil {
 		ownerID := strings.TrimSpace(*payload.OwnerID)
 		if ownerID != task.OwnerID {
-			if task.Status == "已完成" || task.Status == "已取消" {
-				writeError(w, http.StatusConflict, "TASK_CLOSED", "已完成/已取消的任务不能转派", nil)
+			if task.Status == "已完成" || task.Status == "已废弃" {
+				writeError(w, http.StatusConflict, "TASK_CLOSED", "已完成/已废弃的任务不能转派", nil)
 				return
 			}
 			owner, err := a.store.GetPerson(r.Context(), ownerID)

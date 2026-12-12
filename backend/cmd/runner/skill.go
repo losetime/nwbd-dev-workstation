@@ -179,6 +179,14 @@ func runSkillTask(
 		},
 	}
 	result, err := deps.sandbox.Run(ctx, job)
+	if ctx.Err() != nil {
+		// 执行被中止（任务已废弃）：用独立上下文收尾，把执行记录标成「取消」
+		bg, cancelBG := bgContext()
+		defer cancelBG()
+		finishSkillRun(bg, st, log, runID, "取消", "执行已中止：任务已废弃")
+		log.Info("执行已中止", "task", task.ID, "run", runID)
+		return
+	}
 	if err != nil {
 		finishSkillRun(ctx, st, log, runID, "失败", "沙箱执行失败："+err.Error())
 		finishSkillFailure(ctx, st, deps, log, agent, task, "沙箱执行失败："+err.Error())

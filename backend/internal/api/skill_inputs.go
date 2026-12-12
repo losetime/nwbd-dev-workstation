@@ -119,8 +119,8 @@ func (a *API) setTaskExecutionMode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if task.Status == "已完成" || task.Status == "已取消" {
-		writeError(w, http.StatusConflict, "TASK_CLOSED", "已完成/已取消的任务不能改执行方式", nil)
+	if task.Status == "已完成" || task.Status == "已废弃" {
+		writeError(w, http.StatusConflict, "TASK_CLOSED", "已完成/已废弃的任务不能改执行方式", nil)
 		return
 	}
 	if task.AgentState == "执行中" {

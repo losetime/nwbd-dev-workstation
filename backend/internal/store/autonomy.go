@@ -463,7 +463,7 @@ func (s *Store) CancelAutoTask(ctx context.Context, taskID string) (bool, string
 		return false, status, nil
 	}
 	if _, err := s.pool.Exec(ctx, `
-		UPDATE task SET status = '已取消', updated_at = now() WHERE id = $1`, taskID); err != nil {
+		UPDATE task SET status = '已废弃', updated_at = now() WHERE id = $1`, taskID); err != nil {
 		return false, status, err
 	}
 	return true, status, nil

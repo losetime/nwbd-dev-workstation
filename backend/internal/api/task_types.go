@@ -27,6 +27,10 @@ type taskTypePayload struct {
 	ExecutorActorID     string                `json:"executor_actor_id"`
 	SortOrder           int                   `json:"sort_order"`
 	Skills              []store.TaskTypeSkill `json:"skills"`
+	// Confirm 前置依赖变化时必须为 true（前端二次确认后才带）
+	Confirm bool `json:"confirm"`
+	// PreviewFingerprint 影响清单指纹，防止“看清单到点确认之间任务又变化”
+	PreviewFingerprint string `json:"preview_fingerprint"`
 }
 
 func (p taskTypePayload) input() (store.TaskTypeInput, string) {
@@ -235,6 +239,10 @@ func (a *API) updateTaskType(w http.ResponseWriter, r *http.Request) {
 	}
 	if msg := a.validateTaskDependencies(r.Context(), code, in.DependsOn); msg != "" {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_DEPENDENCY", msg, nil)
+		return
+	}
+	// 前置依赖变化：必须二次确认 + 清单指纹一致，才会中止并废弃受影响任务
+	if stop, depErr := a.applyDependencyChange(w, r, code, existing, in, payload); stop || depErr != nil {
 		return
 	}
 

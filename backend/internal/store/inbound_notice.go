@@ -154,7 +154,7 @@ func (s *Store) DecideInboundNotice(ctx context.Context, id, userID, status, rea
 }
 
 // FindActiveTT34Task 定位项目下的采购清单(TT34)任务。
-// 规则：排除已取消；优先未完成；若仍有多条则返回歧义错误。
+// 规则：排除已废弃；优先未完成；若仍有多条则返回歧义错误。
 func (s *Store) FindActiveTT34Task(ctx context.Context, projectID string) (*BoardTask, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+boardTaskColumns+`
@@ -162,7 +162,7 @@ func (s *Store) FindActiveTT34Task(ctx context.Context, projectID string) (*Boar
 		JOIN project p ON p.id = t.project_id
 		JOIN app_user u ON u.id = t.owner_id
 		LEFT JOIN app_user cu ON cu.id = t.created_by
-		WHERE t.project_id = $1 AND t.task_type_code = 'TT34' AND t.status <> '已取消'
+		WHERE t.project_id = $1 AND t.task_type_code = 'TT34' AND t.status <> '已废弃'
 		ORDER BY (t.status = '已完成') ASC, t.created_at DESC`, projectID)
 	if err != nil {
 		return nil, err

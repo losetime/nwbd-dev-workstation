@@ -76,14 +76,14 @@ type StageTask struct {
 	Artifacts     int
 }
 
-// StageTaskStatus 取某阶段全部任务（不含已取消）。
+// StageTaskStatus 取某阶段全部任务（不含已废弃）。
 func (s *Store) StageTaskStatus(ctx context.Context, projectID, stage string) ([]StageTask, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT t.id, t.name, COALESCE(t.task_type_code, ''), t.status,
 			COALESCE(t.review_status, ''), COALESCE(t.result_summary, ''),
 			(SELECT count(*) FROM task_artifact a WHERE a.task_id = t.id)
 		FROM task t
-		WHERE t.project_id = $1 AND t.stage = $2 AND t.status <> '已取消'
+		WHERE t.project_id = $1 AND t.stage = $2 AND t.status <> '已废弃'
 		ORDER BY t.created_at`, projectID, stage)
 	if err != nil {
 		return nil, err

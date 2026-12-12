@@ -313,7 +313,7 @@ func (s *Store) FindTaskByTypeName(ctx context.Context, projectID, typeCode, nam
 	var id string
 	err := s.pool.QueryRow(ctx, `
 		SELECT id FROM task
-		WHERE project_id = $1 AND task_type_code = $2 AND name = $3 AND status <> '已取消'
+		WHERE project_id = $1 AND task_type_code = $2 AND name = $3 AND status <> '已废弃'
 		ORDER BY created_at DESC LIMIT 1`, projectID, typeCode, name).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil

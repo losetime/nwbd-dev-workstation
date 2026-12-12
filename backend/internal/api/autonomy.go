@@ -180,7 +180,7 @@ func (a *API) rollbackAutonomyAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = a.store.AddTaskEvent(r.Context(), act.TargetID, "autonomy",
-			"已回滚自动创建的周报任务，任务已取消", user.ID, user.Name, "info", 0)
+			"已回滚自动创建的周报任务，任务已废弃", user.ID, user.Name, "info", 0)
 		note = "取消自动创建的周报任务"
 	case "task.auto_assign":
 		var before struct {
@@ -395,7 +395,7 @@ func (a *API) retryAgentTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if !changed {
 		writeError(w, http.StatusConflict, "NOT_RETRYABLE",
-			"任务不是平台执行任务，或已完成 / 已取消 / 正在复核", nil)
+			"任务不是平台执行任务，或已完成 / 已废弃 / 正在复核", nil)
 		return
 	}
 	_ = a.store.AddTaskEvent(r.Context(), task.ID, "autonomy",

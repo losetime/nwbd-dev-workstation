@@ -198,6 +198,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/task-types", a.listTaskTypes)
 	mux.HandleFunc("POST /api/task-types", a.createTaskType)
 	mux.HandleFunc("PATCH /api/task-types/{code}", a.updateTaskType)
+	mux.HandleFunc("POST /api/task-types/{code}/dependency-preview", a.previewTaskTypeDependency)
 	mux.HandleFunc("PATCH /api/task-types/{code}/status", a.setTaskTypeStatus)
 	mux.HandleFunc("DELETE /api/task-types/{code}", a.deleteTaskType)
 	mux.HandleFunc("GET /api/skills", a.listSkills)

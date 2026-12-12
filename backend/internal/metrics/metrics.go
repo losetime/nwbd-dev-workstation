@@ -18,9 +18,9 @@ func IsOpenTask(status string) bool {
 	return status == "未开始" || status == "进行中" || status == "已延期"
 }
 
-// IsActiveTask 参与统计的任务：不含已取消。
+// IsActiveTask 参与统计的任务：不含已废弃。
 func IsActiveTask(status string) bool {
-	return status != "已取消"
+	return status != "已废弃"
 }
 
 // Progress 任务完成率。total 为 0 时返回 nil（页面显示「—」）。

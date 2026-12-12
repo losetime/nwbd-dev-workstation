@@ -869,7 +869,7 @@ function taskStatusTone(status: string): string {
     if (status === "已完成") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     if (status === "进行中") return "border-accent/30 bg-accent/5 text-accent";
     if (status === "已延期") return "border-danger/40 bg-danger-soft text-danger";
-    if (status === "已取消") return "border-line bg-paper text-ink-faint";
+    if (status === "已废弃") return "border-line bg-paper text-ink-faint";
     return "border-line bg-paper text-ink-soft";
 }
 
@@ -1150,7 +1150,7 @@ onMounted(load);
                                         <td class="truncate px-3 py-1.5 text-ink-soft">{{ fmtDate(t.plan_start) || "—" }} ~ {{ fmtDate(t.plan_due) || "—" }}</td>
                                         <td class="px-3 py-1.5 text-ink-soft">{{ t.estimate_hours }} / {{ t.actual_hours }} h</td>
                                         <td class="px-3 py-1.5">
-                                            <span class="inline-block rounded border px-1.5 py-0.5 text-[10px] leading-none" :class="taskStatusTone(t.status)">{{ t.status }}</span>
+                                            <span class="inline-block rounded border px-1.5 py-0.5 text-[10px] leading-none" :class="taskStatusTone(t.status)" :title="t.void_reason || ''">{{ t.status }}</span>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1193,7 +1193,7 @@ onMounted(load);
                                         <td class="truncate px-3 py-1.5 text-ink-soft">{{ fmtDate(t.plan_start) || "—" }} ~ {{ fmtDate(t.plan_due) || "—" }}</td>
                                         <td class="px-3 py-1.5 text-ink-soft">{{ t.estimate_hours }} / {{ t.actual_hours }} h</td>
                                         <td class="px-3 py-1.5">
-                                            <span class="inline-block rounded border px-1.5 py-0.5 text-[10px] leading-none" :class="taskStatusTone(t.status)">{{ t.status }}</span>
+                                            <span class="inline-block rounded border px-1.5 py-0.5 text-[10px] leading-none" :class="taskStatusTone(t.status)" :title="t.void_reason || ''">{{ t.status }}</span>
                                         </td>
                                     </tr>
                                 </tbody>

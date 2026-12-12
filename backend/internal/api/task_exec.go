@@ -116,6 +116,10 @@ func (a *API) startMyTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	attempt, reopen, err := a.store.StartAttempt(r.Context(), task.ID)
+	if errors.Is(err, store.ErrTaskVoided) {
+		writeError(w, http.StatusConflict, "TASK_VOIDED", "任务已废弃，不能开始执行", nil)
+		return
+	}
 	if err != nil {
 		a.fail(w, "开始执行失败", err)
 		return

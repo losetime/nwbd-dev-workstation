@@ -318,6 +318,7 @@ func taskViews(items []store.Task) []map[string]any {
 			"plan_due":       t.PlanDue,
 			"actual_done":    t.ActualDone,
 			"status":         t.Status,
+			"void_reason":    t.VoidReason,
 			"estimate_hours": t.EstimateHours,
 			"actual_hours":   t.ActualHours,
 			"subtask_total":  t.SubtaskTotal,

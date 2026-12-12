@@ -351,7 +351,7 @@ func cleanupChatWorkspaces(ctx context.Context, st *store.Store, deps *skillDeps
 	}
 	root := filepath.Join(deps.cfg.SandboxWorkDir, "tasks")
 	for _, ref := range refs {
-		if ref.Status != "已完成" && ref.Status != "已取消" {
+		if ref.Status != "已完成" && ref.Status != "已废弃" {
 			continue
 		}
 		_ = os.RemoveAll(filepath.Join(root, ref.ID))

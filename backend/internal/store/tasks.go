@@ -80,6 +80,8 @@ type BoardTask struct {
 	SubtaskDone  int
 	// InputRequirements 是技能输入清单快照（JSON 数组）。
 	InputRequirements []byte
+	// VoidReason 废弃原因（状态为「已废弃」时展示）
+	VoidReason string
 }
 
 // TaskLink 是任务上的外部链接。
@@ -111,7 +113,8 @@ const boardTaskColumns = `t.id, t.project_id, p.name, COALESCE(t.stage, ''), t.n
 	COALESCE(t.chat_session_id, ''),
 	COALESCE(t.input_requirements, '[]'::jsonb),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
-	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done)`
+	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done),
+	COALESCE(t.void_reason, '')`
 
 func scanBoardTask(row pgx.Row) (BoardTask, error) {
 	var t BoardTask
@@ -134,7 +137,8 @@ func scanBoardTask(row pgx.Row) (BoardTask, error) {
 		&t.ExecutionMode,
 		&t.ChatSessionID,
 		&t.InputRequirements,
-		&t.SubtaskTotal, &t.SubtaskDone)
+		&t.SubtaskTotal, &t.SubtaskDone,
+		&t.VoidReason)
 	if err != nil {
 		return t, err
 	}
@@ -189,7 +193,7 @@ func (s *Store) ListBoardTasks(ctx context.Context, f BoardFilter) ([]BoardTask,
 		FROM task t JOIN project p ON p.id = t.project_id JOIN app_user u ON u.id = t.owner_id
 		LEFT JOIN app_user cu ON cu.id = t.created_by
 		` + where + `
-		ORDER BY (t.status IN ('已完成', '已取消')) , CASE t.status WHEN '已延期' THEN 0 WHEN '进行中' THEN 1 WHEN '未开始' THEN 2 ELSE 3 END,
+		ORDER BY (t.status IN ('已完成', '已废弃')) , CASE t.status WHEN '已延期' THEN 0 WHEN '进行中' THEN 1 WHEN '未开始' THEN 2 ELSE 3 END,
 		         t.plan_due NULLS LAST, t.created_at DESC`
 
 	rows, err := s.pool.Query(ctx, sql, args...)
@@ -348,7 +352,7 @@ func (s *Store) ListPendingApprovalTasks(ctx context.Context, limit int) ([]Pend
 		FROM task
 		WHERE COALESCE(approval_instance_id, '') <> ''
 		  AND COALESCE(approval_status, '') = '审批中'
-		  AND status <> '已取消'
+		  AND status <> '已废弃'
 		ORDER BY updated_at
 		LIMIT $1`, limit)
 	if err != nil {
@@ -478,11 +482,14 @@ func (s *Store) StartAttempt(ctx context.Context, taskID string) (int, bool, err
 		SELECT status, attempt_count FROM task WHERE id = $1 FOR UPDATE`, taskID).Scan(&status, &attempt); err != nil {
 		return 0, false, err
 	}
+	if status == "已废弃" {
+		return 0, false, ErrTaskVoided
+	}
 	if status == "进行中" {
 		return attempt, false, nil
 	}
 
-	reopen := status == "已完成" || status == "已取消"
+	reopen := status == "已完成" || status == "已废弃"
 	attempt++
 	if _, err := tx.Exec(ctx, `
 		UPDATE task SET status = '进行中', attempt_count = $2, finished_at = NULL, updated_at = now()
@@ -607,7 +614,7 @@ func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor str
 			actual_done = COALESCE(actual_done, CURRENT_DATE),
 			agent_state = '',
 			updated_at = now()
-		WHERE id = $1`,
+		WHERE id = $1 AND status <> '已废弃'`,
 		id, status, summary, actor)
 	if err == nil {
 		_ = s.CleanupSkillInputs(ctx, id)

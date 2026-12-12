@@ -221,7 +221,8 @@ func (r *Runner) Run(ctx context.Context, job Job) (*Result, error) {
 	}
 
 	startOut, startErr := r.docker(runCtx, "start", "-a", name)
-	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+	if runCtx.Err() != nil {
+		// 超时或被中止（任务已废弃）都要把沙箱容器杀掉
 		_, _ = r.docker(context.Background(), "kill", name)
 	}
 	result := &Result{Duration: time.Since(started), WorkDir: dir}

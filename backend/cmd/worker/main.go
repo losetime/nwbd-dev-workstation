@@ -531,7 +531,7 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 	// 传 nextStage 会再跳一个阶段（例如从项目策划直接跳到系统设计）。
 	// 门禁通过即视为本阶段完成：立即写入实际完成时间，不等待下一阶段提议审批。
 	for _, m := range milestones {
-		if m.Stage == stage && m.Status != "已完成" && m.Status != "已取消" {
+		if m.Stage == stage && m.Status != "已完成" && m.Status != "不适用" {
 			done := "已完成"
 			actual := time.Now()
 			if err := st.UpdateMilestone(ctx, projectID, m.ID,
