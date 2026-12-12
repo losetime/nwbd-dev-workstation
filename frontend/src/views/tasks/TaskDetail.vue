@@ -820,7 +820,7 @@ onMounted(() => {
     void load();
     // 执行中每 10 秒刷新一次，agent 回写的进展自动出现
     timer = window.setInterval(() => {
-        if (!document.hidden && task.value?.status === "进行中") void load(true);
+if (!document.hidden && !skillModalOpen.value && !reworkOpen.value && task.value?.status === "进行中") void load(true);
     }, 10000);
 });
 

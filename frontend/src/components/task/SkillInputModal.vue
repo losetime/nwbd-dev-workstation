@@ -21,12 +21,19 @@ const note = ref("");
 const submitting = ref(false);
 const error = ref("");
 const fileInput = ref<HTMLInputElement | null>(null);
+const dragging = ref(false);
 
+const MAX_MB = 100;
+const ALLOWED_EXT = ["docx", "pptx", "pdf", "png", "jpg", "jpeg", "xlsx", "xls", "md", "txt", "csv"];
+const ACCEPT = ALLOWED_EXT.map((ext) => `.${ext}`).join(",");
+
+// 只按请求 ID 重置：页面每 10 秒轮询会刷新同一个请求对象，
+// 若监听整个对象，用户已选择的文件会被清空。
 watch(
-    () => props.request,
-    (req) => {
+    () => props.request?.id ?? "",
+    () => {
         files.value = [];
-        note.value = req?.note ?? "";
+        note.value = props.request?.note ?? "";
         error.value = "";
     },
     { immediate: true },
@@ -39,9 +46,42 @@ const canSubmit = computed(() => {
     return Boolean(props.request) && (files.value.length > 0 || note.value.trim() !== "");
 });
 
+function validateFiles(list: File[]): File[] {
+    const ok: File[] = [];
+    const bad: string[] = [];
+    const tooLarge: string[] = [];
+    for (const file of list) {
+        const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+        if (!ALLOWED_EXT.includes(ext)) {
+            bad.push(file.name);
+            continue;
+        }
+        if (file.size > MAX_MB * 1024 * 1024) {
+            tooLarge.push(file.name);
+            continue;
+        }
+        ok.push(file);
+    }
+    if (bad.length) {
+        error.value = `不支持的文件类型：${bad.join("、")}（支持 ${ALLOWED_EXT.join("/")}）`;
+    } else if (tooLarge.length) {
+        error.value = `文件超过 ${MAX_MB}MB：${tooLarge.join("、")}`;
+    } else {
+        error.value = "";
+    }
+    return ok;
+}
+
 function pickFiles(event: Event): void {
     const input = event.target as HTMLInputElement;
-    files.value = Array.from(input.files ?? []);
+    files.value = validateFiles(Array.from(input.files ?? []));
+    input.value = "";
+}
+
+function onDrop(event: DragEvent): void {
+    dragging.value = false;
+    const list = Array.from(event.dataTransfer?.files ?? []);
+    if (list.length) files.value = validateFiles(list);
 }
 
 function removeFile(index: number): void {
@@ -50,8 +90,15 @@ function removeFile(index: number): void {
 }
 
 async function submit(): Promise<void> {
-    if (!canSubmit.value || submitting.value) return;
-    if (!isRework.value && !props.request) return;
+    if (submitting.value) return;
+    if (!isRework.value && !props.request) {
+        error.value = "没有待补充的输入请求，请刷新页面";
+        return;
+    }
+    if (!canSubmit.value) {
+        error.value = "请先选择文件或填写备注";
+        return;
+    }
     submitting.value = true;
     error.value = "";
     try {
@@ -97,10 +144,16 @@ async function submit(): Promise<void> {
                     </ul>
                 </div>
 
-                <label class="flex cursor-pointer flex-col items-center justify-center gap-1 border border-dashed border-line bg-paper px-4 py-5 text-center hover:border-ink/25">
-                    <span class="text-[12.5px] text-ink">选择本地文件</span>
-                    <span class="text-[10.5px] text-ink-faint">支持 docx、pptx、pdf、图片、xlsx、md、txt</span>
-                    <input ref="fileInput" class="hidden" type="file" multiple @change="pickFiles" />
+                <label
+                    class="flex cursor-pointer flex-col items-center justify-center gap-1 border border-dashed px-4 py-5 text-center transition-colors"
+                    :class="dragging ? 'border-accent bg-accent/5' : 'border-line bg-paper hover:border-ink/25'"
+                    @dragover.prevent="dragging = true"
+                    @dragleave.prevent="dragging = false"
+                    @drop.prevent="onDrop"
+                >
+                    <span class="text-[12.5px] text-ink">选择文件，或拖拽到这里</span>
+                    <span class="text-[10.5px] text-ink-faint">支持 docx、pptx、pdf、图片、xlsx、md、txt，单文件 ≤ {{ MAX_MB }}MB</span>
+                    <input ref="fileInput" class="hidden" type="file" multiple :accept="ACCEPT" @change="pickFiles" />
                 </label>
 
                 <ul v-if="files.length" class="mt-2 space-y-1">
@@ -128,7 +181,7 @@ async function submit(): Promise<void> {
 
             <footer class="flex justify-end gap-2 border-t border-line px-5 py-3">
                 <button class="btn-quiet !py-1.5 text-[12px]" type="button" @click="emit('close')">取消</button>
-                <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="!canSubmit || submitting" @click="submit">
+                <button class="btn-solid !py-1.5 text-[12px]" type="button" :disabled="submitting" @click="submit">
                     {{ submitting ? "提交中…" : isRework ? "退回并重新执行" : "保存并继续执行" }}
                 </button>
             </footer>
