@@ -171,6 +171,18 @@ func (s *Store) TouchRun(ctx context.Context, id string) error {
 }
 
 // SaveRunLog 保存执行日志尾部，workspace 清理后仍可排查。
+// FailAllActiveRuns runner 启动时清理残留的排队/运行中执行记录，
+// 避免重启后旧记录占用「同一任务只能有一个活动执行」的唯一约束。
+func (s *Store) FailAllActiveRuns(ctx context.Context, message string) (int, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE run SET status = '失败', error = $1, finished_at = now()
+		WHERE finished_at IS NULL AND status IN ('排队', '运行中')`, message)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
 func (s *Store) SaveRunLog(ctx context.Context, id, log string) error {
 	if len(log) > 8192 {
 		log = log[len(log)-8192:]

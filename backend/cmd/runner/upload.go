@@ -68,7 +68,27 @@ func uploadConfirmedArtifact(
 			return
 		}
 		_ = st.MarkArtifactPlatformConfirmed(ctx, up.ArtifactID)
+		_ = st.SetTaskArchive(ctx, up.TaskID, "平台存储", "平台自建项目，未归档到文件管理")
 		_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已确认（平台存储）", "", "system", "success", up.Attempt)
+		if pendingApproval, err := st.GetBoardTask(ctx, up.TaskID); err == nil && pendingApproval != nil &&
+			strings.TrimSpace(pendingApproval.ApprovalInstanceID) != "" && pendingApproval.ApprovalStatus != "已通过" {
+			_ = st.SetTaskArchive(ctx, up.TaskID, "待审批", "审批通过后完成任务")
+			_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已确认，等待审批通过后完成任务", "", "system", "info", up.Attempt)
+			return
+		}
+		if err := st.CompleteTask(ctx, up.TaskID, "已完成", "产出已确认并保存在平台", "系统"); err != nil {
+			log.Warn("任务自动完成失败", "task", up.TaskID, "error", err)
+		} else {
+			stage := ""
+			if task, err := st.GetBoardTask(ctx, up.TaskID); err == nil && task != nil {
+				stage = task.Stage
+			}
+			_ = st.AddTaskEvent(ctx, up.TaskID, "done", "产出已确认并保存在平台，任务完成", "", "system", "success", up.Attempt)
+			emit(ctx, st, log, "system", "", "task.completed", "task", up.TaskID, up.ProjectID, map[string]any{
+				"name": up.Name, "stage": stage, "task_type_code": up.TaskTypeCode,
+				"summary": "产出已确认并保存在平台",
+			})
+		}
 		emit(ctx, st, log, "system", "", "task.artifact_confirmed", "task", up.TaskID, up.ProjectID, map[string]any{
 			"artifact_id": up.ArtifactID, "storage": "platform",
 		})
@@ -158,6 +178,31 @@ func uploadConfirmedArtifact(
 			emit(ctx, st, log, "system", "", "task.completed", "task", up.TaskID, up.ProjectID, map[string]any{
 				"name": archiveName, "stage": stage, "task_type_code": up.TaskTypeCode,
 				"summary": "项目策划书已归档到 Nextcloud 并回填阶段计划与预算", "plan": true,
+			})
+		}
+	} else {
+		_ = st.SetTaskArchive(ctx, up.TaskID, "已归档", "")
+		if pendingApproval, err := st.GetBoardTask(ctx, up.TaskID); err == nil && pendingApproval != nil &&
+			strings.TrimSpace(pendingApproval.ApprovalInstanceID) != "" && pendingApproval.ApprovalStatus != "已通过" {
+			_ = st.SetTaskArchive(ctx, up.TaskID, "待审批", "审批通过后完成任务")
+			_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已归档，等待审批通过后完成任务", "", "system", "info", up.Attempt)
+			return
+		}
+		if err := st.CompleteTask(ctx, up.TaskID, "已完成", "产出已归档到 Nextcloud", "系统"); err != nil {
+			log.Warn("任务自动完成失败", "task", up.TaskID, "error", err)
+		} else {
+			stage := ""
+			taskTypeCode := up.TaskTypeCode
+			if task, err := st.GetBoardTask(ctx, up.TaskID); err == nil && task != nil {
+				stage = task.Stage
+				if taskTypeCode == "" {
+					taskTypeCode = task.TaskTypeCode
+				}
+			}
+			_ = st.AddTaskEvent(ctx, up.TaskID, "done", "产出已归档，任务完成", "", "system", "success", up.Attempt)
+			emit(ctx, st, log, "system", "", "task.completed", "task", up.TaskID, up.ProjectID, map[string]any{
+				"name": archiveName, "stage": stage, "task_type_code": taskTypeCode,
+				"summary": "产出已归档到 Nextcloud",
 			})
 		}
 	}

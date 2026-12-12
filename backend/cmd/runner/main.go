@@ -57,6 +57,11 @@ func main() {
 	}
 	defer pool.Close()
 	st := store.New(pool)
+	if n, err := st.FailAllActiveRuns(ctx, "runner 重启，结束残留执行"); err != nil {
+		log.Warn("清理残留执行记录失败", "error", err)
+	} else if n > 0 {
+		log.Warn("已清理残留执行记录", "count", n)
+	}
 
 	executors, err := st.ListExecutors(ctx)
 	if err != nil {
