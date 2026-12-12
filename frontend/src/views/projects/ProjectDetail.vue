@@ -492,6 +492,12 @@ async function saveTask(): Promise<void> {
         modalError.value = "任务名称与负责人必填";
         return;
     }
+    const codingTask = taskForm.value.task_type_code === "TT18" || taskForm.value.task_type_code === "TT19";
+    const effectiveMode = codingTask ? "human" : (taskForm.value.execution_mode === "human" ? "human" : "agent");
+    if (effectiveMode === "agent" && !taskForm.value.description.trim()) {
+        modalError.value = "智能体执行的任务请填写任务描述";
+        return;
+    }
     const isProjectPlan = taskForm.value.task_type_code === PROJECT_PLAN_CODE;
     const needsPlanApproval = isProjectPlan && project.value?.source === "钉钉审批";
     if (needsPlanApproval) {

@@ -27,6 +27,12 @@ const MAX_MB = 100;
 const ALLOWED_EXT = ["docx", "pptx", "pdf", "png", "jpg", "jpeg", "xlsx", "xls", "md", "txt", "csv"];
 const ACCEPT = ALLOWED_EXT.map((ext) => `.${ext}`).join(",");
 
+function sizeText(size: number): string {
+    if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`;
+    if (size >= 1024) return `${(size / 1024).toFixed(0)} KB`;
+    return `${size} B`;
+}
+
 // 只按请求 ID 重置：页面每 10 秒轮询会刷新同一个请求对象，
 // 若监听整个对象，用户已选择的文件会被清空。
 watch(
@@ -139,7 +145,7 @@ async function submit(): Promise<void> {
                             <a class="min-w-0 flex-1 truncate text-ink hover:underline" :href="skillInputFileURL(taskId, file.id)">
                                 {{ file.name }}
                             </a>
-                            <span class="text-[10.5px] text-ink-faint">{{ (file.size / 1024 / 1024).toFixed(1) }} MB</span>
+                            <span class="text-[10.5px] text-ink-faint">{{ sizeText(file.size) }}</span>
                         </li>
                     </ul>
                 </div>
@@ -159,7 +165,7 @@ async function submit(): Promise<void> {
                 <ul v-if="files.length" class="mt-2 space-y-1">
                     <li v-for="(file, index) in files" :key="`${file.name}-${index}`" class="flex items-center gap-2 text-[12px]">
                         <span class="min-w-0 flex-1 truncate text-ink">{{ file.name }}</span>
-                        <span class="text-[10.5px] text-ink-faint">{{ (file.size / 1024 / 1024).toFixed(1) }} MB</span>
+                        <span class="text-[10.5px] text-ink-faint">{{ sizeText(file.size) }}</span>
                         <button class="text-[11px] text-danger" type="button" @click="removeFile(index)">移除</button>
                     </li>
                 </ul>

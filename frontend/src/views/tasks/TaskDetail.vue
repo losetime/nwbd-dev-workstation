@@ -1194,7 +1194,7 @@ onUnmounted(() => {
                                     <a class="min-w-0 flex-1 truncate text-ink hover:underline" :href="skillInputFileURL(taskId, file.id)">
                                         {{ file.name }}
                                     </a>
-                                    <span class="text-[10.5px] text-ink-faint">{{ (file.size / 1024 / 1024).toFixed(1) }} MB</span>
+                                    <span class="text-[10.5px] text-ink-faint">{{ sizeText(file.size) }}</span>
                                 </li>
                             </ul>
                             <p v-if="latestInputRequest?.note" class="mt-1 text-[11px] leading-5 text-ink-soft">

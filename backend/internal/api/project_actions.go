@@ -508,6 +508,18 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	effectiveMode := execMode
+	if effectiveMode != "human" {
+		effectiveMode = "agent"
+	}
+	if store.IsCodingTaskType(taskType.Code) {
+		effectiveMode = "human"
+	}
+	if effectiveMode == "agent" && strings.TrimSpace(payload.Description) == "" {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "智能体执行的任务请填写任务描述", nil)
+		return
+	}
+
 	// 项目策划：只有部门经理可选；钉钉审批来源的项目先发起审批，平台自建的项目按普通任务下发
 	instanceID, approvalStatus := "", ""
 	if taskType.Code == store.TaskTypeProjectPlanCode {
