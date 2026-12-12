@@ -167,10 +167,11 @@ func runSkillTask(
 					"files": result.Files, "stage": "needs_input",
 				})
 				fileName := safeFileName(task.Name) + filepath.Ext(primary.Name)
-				if _, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, fileName, "",
+				if art, err := st.AddArtifactWithContent(ctx, task.ID, task.AttemptCount, fileName, "",
 					contentTypeFor(fileName), int64(len(primary.Content)), primary.Content, task.OwnerID, meta); err != nil {
 					log.Warn("保存阶段产出失败", "task", task.ID, "error", err)
 				} else {
+					_ = st.MarkArtifactStageOutput(ctx, art.ID)
 					_ = st.AddTaskEvent(ctx, task.ID, "artifact",
 						"阶段产出："+fileName+"（等待补充输入后继续）", "", "system", "info", task.AttemptCount)
 				}

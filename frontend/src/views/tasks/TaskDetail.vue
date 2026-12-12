@@ -243,8 +243,14 @@ const canConfirmArtifacts = computed(
 const pendingArtifacts = computed(() =>
     currentArtifacts.value.filter((a) => {
         if (a.storage === "filemanage" || a.confirm_status === "已确认") return false;
+        if (a.confirm_status === "阶段产出") return false;
         return ["", "待确认", "待上传", "上传中", "失败"].includes(a.confirm_status ?? "");
     }),
+);
+
+/** 阶段产出：补充输入前的中间文件，只供下载，不参与复核/确认。 */
+const stageArtifacts = computed(() =>
+    currentArtifacts.value.filter((a) => a.confirm_status === "阶段产出"),
 );
 
 const confirmedArtifacts = computed(() =>
@@ -1242,6 +1248,26 @@ onUnmounted(() => {
                         <p v-else-if="task.review_status === '待复核'" class="mt-2 text-[11px] text-ink-faint">
                             低风险任务复核通过后直接完成；高风险任务会转项目经理确认。
                         </p>
+                    </section>
+
+                    <!-- 阶段产出：补充输入前的中间文件，只供下载 -->
+                    <section v-if="stageArtifacts.length" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-display text-[15px] text-ink">阶段产出</h3>
+                            <span class="text-[10.5px] text-ink-faint">{{ stageArtifacts.length }} 个</span>
+                        </div>
+                        <p class="mt-2 text-[11.5px] text-ink-faint">中间产物，供下载填写，不参与复核和归档确认。</p>
+                        <ul class="mt-2 divide-y divide-line">
+                            <li v-for="a in stageArtifacts" :key="a.id" class="py-2 text-[12px]">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="min-w-0 flex-1 truncate text-ink">{{ a.name }}</span>
+                                    <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(a.size) }}</span>
+                                    <span class="rounded border border-line bg-paper px-1.5 py-0.5 text-[10px] text-ink-soft">阶段产出</span>
+                                    <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openPreview(a)">预览</button>
+                                    <a class="btn-ghost !py-0.5 text-[11px]" :href="artifactURL(task.id, a.id)" target="_blank" rel="noopener">下载</a>
+                                </div>
+                            </li>
+                        </ul>
                     </section>
 
                     <!-- 待确认产出：复核通过后由负责人逐个确认 -->

@@ -40,6 +40,18 @@ func (s *Store) MarkArtifactsPendingConfirm(ctx context.Context, taskID string, 
 	return err
 }
 
+// MarkArtifactStageOutput 标记阶段产出（如问题清单）：仅用于下载/预览，不参与复核和归档确认。
+func (s *Store) MarkArtifactStageOutput(ctx context.Context, artifactID string) error {
+	if artifactID == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE task_artifact
+		SET confirm_status = '阶段产出', confirm_error = '', updated_at = now()
+		WHERE id = $1`, artifactID)
+	return err
+}
+
 // ConfirmArtifact 负责人确认一个产出：只标记待上传，由 runner 异步上传。
 func (s *Store) ConfirmArtifact(ctx context.Context, artifactID, archiveName, userID string) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
