@@ -855,6 +855,23 @@ function gateFor(stage: string): GateInfo | undefined {
 }
 
 /** 门禁状态配色。 */
+function taskStatusTone(status: string): string {
+    if (status === "已完成") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+    if (status === "进行中") return "border-accent/30 bg-accent/5 text-accent";
+    if (status === "已延期") return "border-danger/40 bg-danger-soft text-danger";
+    if (status === "已取消") return "border-line bg-paper text-ink-faint";
+    return "border-line bg-paper text-ink-soft";
+}
+
+function tasksForStage(stage: string): Task[] {
+    return (detail.value?.tasks ?? []).filter((t) => t.stage === stage);
+}
+
+const orphanTasks = computed(() => {
+    const stages = new Set((detail.value?.milestones ?? []).map((m) => m.stage));
+    return (detail.value?.tasks ?? []).filter((t) => !t.stage || !stages.has(t.stage));
+});
+
 function gateTone(status?: string): string {
     if (status === "通过") return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
     if (status === "驳回") return "border-danger/40 bg-danger-soft text-danger";
@@ -1026,211 +1043,118 @@ onMounted(load);
                 </ul>
             </section>
 
-            <!-- ① 阶段与里程碑 -->
+            <!-- 里程碑与任务 -->
             <section class="mt-4 shell-card">
                 <header class="flex items-center justify-between border-b border-line px-5 py-3">
-                    <h3 class="font-display text-[15px] text-ink">① 阶段与里程碑</h3>
+                    <h3 class="font-display text-[15px] text-ink">里程碑与任务</h3>
                     <span class="text-[11px] text-ink-faint">
-                        共 {{ detail.milestones.length }} 个阶段<template v-if="canManage"> · 点行可编辑</template>
+                        共 {{ detail.milestones.length }} 个里程碑 · {{ taskSummary.total }} 个任务
                     </span>
                 </header>
-                <div v-if="!detail.milestones.length" class="px-5 py-6 text-[12px] text-ink-faint">不设阶段（售后项目）</div>
-                <div v-else class="overflow-x-auto">
-                    <table class="w-full text-[12px]">
-                        <thead class="bg-paper text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
-                            <tr>
-                                <th class="px-4 py-2 font-medium">阶段</th>
-                                <th class="px-4 py-2 font-medium">里程碑</th>
-                                <th class="px-4 py-2 font-medium">计划完成</th>
-                                <th class="px-4 py-2 font-medium">合同要求</th>
-                                <th class="px-4 py-2 font-medium">实际完成</th>
-                                <th class="px-4 py-2 font-medium">状态</th>
-                                <th class="px-4 py-2 font-medium">门禁</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-line">
-                            <tr
-                                v-for="m in detail.milestones"
-                                :key="m.id"
-                                :class="[{ 'bg-danger-soft/40': m.plan_overdue || m.contract_overdue }, canManage ? 'cursor-pointer hover:bg-paper' : '']"
-                                @click="openMilestone(m)"
-                            >
-                                <td class="px-4 py-2 text-ink">{{ m.stage }}</td>
-                                <td class="px-4 py-2 text-ink-soft">{{ m.name }}</td>
-                                <td class="px-4 py-2" :class="m.plan_overdue ? 'text-danger' : 'text-ink-soft'">
-                                    {{ fmtDate(m.plan_due) || "—" }}
-                                </td>
-                                <td class="px-4 py-2" :class="m.contract_overdue ? 'text-danger' : 'text-ink-soft'">
-                                    {{ fmtDate(m.contract_due) || "—" }}
-                                </td>
-                                <td class="px-4 py-2 text-ink-soft">{{ fmtDate(m.actual_done) || "—" }}</td>
-                                <td class="px-4 py-2 text-ink-soft">{{ m.status }}</td>
-                                <td class="px-4 py-2">
-                                    <span
-                                        class="rounded border px-1.5 py-0.5 text-[10.5px]"
-                                        :class="gateTone(gateFor(m.stage)?.status)"
-                                        :title="gateSummary(gateFor(m.stage))"
+
+                <div v-if="!detail.milestones.length && !detail.tasks.length" class="px-5 py-6 text-[12px] text-ink-faint">暂无里程碑与任务</div>
+
+                <div v-else class="divide-y divide-line">
+                    <div v-for="m in detail.milestones" :key="m.id" class="px-5 py-4">
+                        <div
+                            class="flex flex-wrap items-center gap-2"
+                            :class="canManage ? 'cursor-pointer' : ''"
+                            @click="openMilestone(m)"
+                        >
+                            <span class="font-display text-[14px] text-ink">{{ m.stage }} · {{ m.name }}</span>
+                            <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="taskStatusTone(m.status)">{{ m.status }}</span>
+                            <span
+                                class="rounded border px-1.5 py-0.5 text-[10.5px]"
+                                :class="gateTone(gateFor(m.stage)?.status)"
+                                :title="gateSummary(gateFor(m.stage))"
+                            >门禁 {{ gateFor(m.stage)?.status || "—" }}</span>
+                            <span class="ml-auto text-[11px] text-ink-faint">
+                                计划 {{ fmtDate(m.plan_due) || "—" }}
+                                <span class="mx-1 text-line">|</span>
+                                合同 {{ fmtDate(m.contract_due) || "—" }}
+                                <span class="mx-1 text-line">|</span>
+                                实际 {{ fmtDate(m.actual_done) || "—" }}
+                            </span>
+                        </div>
+
+                        <div v-if="tasksForStage(m.stage).length" class="mt-3 overflow-x-auto">
+                            <table class="w-full text-[12px]">
+                                <thead class="bg-paper text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                                    <tr>
+                                        <th class="px-3 py-2 font-medium">任务</th>
+                                        <th class="px-3 py-2 font-medium">负责人</th>
+                                        <th class="px-3 py-2 font-medium">计划</th>
+                                        <th class="px-3 py-2 font-medium">预估 / 实际</th>
+                                        <th class="px-3 py-2 font-medium">状态</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-line">
+                                    <tr
+                                        v-for="t in tasksForStage(m.stage)"
+                                        :key="t.id"
+                                        :class="[{ 'bg-danger-soft/40': t.overdue }, canManage ? 'cursor-pointer hover:bg-paper' : '']"
+                                        @click="canManage && openTaskDetail(t.id)"
                                     >
-                                        {{ gateFor(m.stage)?.status || "—" }}
-                                    </span>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                                        <td class="px-3 py-2 text-ink">
+                                            {{ t.name }}
+                                            <span
+                                                v-if="isCrossStageTask(t)"
+                                                class="ml-1 rounded border border-amber-500/40 bg-amber-50 px-1 py-0.5 text-[9.5px] text-amber-700"
+                                                title="前置任务已完成，任务属于后续阶段"
+                                            >跨阶段</span>
+                                        </td>
+                                        <td class="px-3 py-2 text-ink-soft">{{ t.owner_name }}</td>
+                                        <td class="px-3 py-2 text-ink-soft">{{ fmtDate(t.plan_start) || "—" }} ~ {{ fmtDate(t.plan_due) || "—" }}</td>
+                                        <td class="px-3 py-2 text-ink-soft">{{ t.estimate_hours }} / {{ t.actual_hours }} h</td>
+                                        <td class="px-3 py-2">
+                                            <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="taskStatusTone(t.status)">{{ t.status }}</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p v-else class="mt-2 text-[11px] text-ink-faint">该里程碑下暂无任务</p>
+                    </div>
 
-            <!-- ② 合同与预算 -->
-            <section class="mt-4 grid gap-4 lg:grid-cols-2">
-                <div class="shell-card">
-                    <header class="border-b border-line px-5 py-3">
-                        <h3 class="font-display text-[15px] text-ink">② 合同与预算</h3>
-                    </header>
-                    <dl class="divide-y divide-line text-[12.5px]">
-                        <div class="flex justify-between px-5 py-2.5">
-                            <dt class="text-ink-faint">合同金额</dt>
-                            <dd class="text-ink">{{ fmtWan(project.contract_amount) }}</dd>
+                    <div v-if="orphanTasks.length" class="px-5 py-4">
+                        <div class="flex items-center gap-2">
+                            <span class="font-display text-[14px] text-ink">未归入里程碑</span>
+                            <span class="text-[11px] text-ink-faint">共 {{ orphanTasks.length }} 个任务</span>
                         </div>
-                        <div class="flex justify-between px-5 py-2.5">
-                            <dt class="text-ink-faint">预算</dt>
-                            <dd class="text-ink">{{ fmtWan(project.budget) }}</dd>
-                        </div>
-                        <div class="flex justify-between px-5 py-2.5">
-                            <dt class="text-ink-faint">已发生成本</dt>
-                            <dd :class="budgetAlert.startsWith('超支') ? 'text-danger' : 'text-ink'">
-                                {{ fmtWan(project.cost_actual) }}
-                                <span class="ml-2 text-[11px] text-ink-faint">{{ budgetAlert }}</span>
-                            </dd>
-                        </div>
-                        <div class="flex justify-between px-5 py-2.5">
-                            <dt class="text-ink-faint">人力预算 / 费率</dt>
-                            <dd class="text-ink">
-                                {{ fmtWan(project.labor_budget) }} /
-                                {{ project.labor_rate === null ? "未设置" : project.labor_rate + " 元·时" }}
-                            </dd>
-                        </div>
-                    </dl>
-                </div>
-
-                <div class="shell-card">
-                    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
-                        <h3 class="font-display text-[15px] text-ink">附件</h3>
-                        <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="planTone(detail.plan.status)">
-                            {{ detail.plan.status }}
-                        </span>
-                    </header>
-                    <div class="divide-y divide-line text-[12.5px]">
-                        <div class="flex items-center gap-3 px-5 py-3">
-                            <span class="w-24 shrink-0 text-ink-faint">策划书</span>
-                            <template v-if="detail.plan.uploaded">
-                                <a
-                                    :href="projectPlanURL(projectId)"
-                                    target="_blank"
-                                    rel="noopener"
-                                    class="min-w-0 flex-1 truncate text-ink hover:text-accent"
-                                >
-                                    {{ detail.plan.file_name }}
-                                </a>
-                                <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(detail.plan.size) }}</span>
-                                <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openPlanPreview">预览</button>
-                            </template>
-                            <span v-else class="min-w-0 flex-1 truncate text-ink-faint">未上传</span>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-3 px-5 py-3">
-                            <span class="w-24 shrink-0 text-ink-faint">文件目录</span>
-                            <template v-if="fileDir && fileDir.status !== 'none' && fileDir.dir_name">
-                                <a
-                                    v-if="fileDir.link"
-                                    :href="fileDir.link"
-                                    target="_blank"
-                                    rel="noopener"
-                                    class="min-w-0 flex-1 truncate text-ink hover:text-accent"
-                                >
-                                    {{ fileDir.dir_name }}
-                                </a>
-                                <span v-else class="min-w-0 flex-1 truncate text-ink">{{ fileDir.dir_name }}</span>
-                                <span
-                                    class="shrink-0 rounded border px-1.5 py-0.5 text-[10.5px]"
-                                    :class="fileDirTone(fileDir.status)"
-                                >
-                                    {{ fileDirText(fileDir.status) }}
-                                </span>
-                            </template>
-                            <span v-else class="min-w-0 flex-1 truncate text-ink-faint">未创建</span>
-                            <button
-                                v-if="canRebuildDir"
-                                class="btn-ghost !py-0.5 text-[11px]"
-                                type="button"
-                                :disabled="rebuildingDir"
-                                @click="rebuildDir"
-                            >
-                                {{ rebuildingDir ? "补建中…" : "补建目录" }}
-                            </button>
+                        <div class="mt-3 overflow-x-auto">
+                            <table class="w-full text-[12px]">
+                                <thead class="bg-paper text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
+                                    <tr>
+                                        <th class="px-3 py-2 font-medium">任务</th>
+                                        <th class="px-3 py-2 font-medium">负责人</th>
+                                        <th class="px-3 py-2 font-medium">计划</th>
+                                        <th class="px-3 py-2 font-medium">预估 / 实际</th>
+                                        <th class="px-3 py-2 font-medium">状态</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-line">
+                                    <tr
+                                        v-for="t in orphanTasks"
+                                        :key="t.id"
+                                        :class="[{ 'bg-danger-soft/40': t.overdue }, canManage ? 'cursor-pointer hover:bg-paper' : '']"
+                                        @click="canManage && openTaskDetail(t.id)"
+                                    >
+                                        <td class="px-3 py-2 text-ink">{{ t.name }}</td>
+                                        <td class="px-3 py-2 text-ink-soft">{{ t.owner_name }}</td>
+                                        <td class="px-3 py-2 text-ink-soft">{{ fmtDate(t.plan_start) || "—" }} ~ {{ fmtDate(t.plan_due) || "—" }}</td>
+                                        <td class="px-3 py-2 text-ink-soft">{{ t.estimate_hours }} / {{ t.actual_hours }} h</td>
+                                        <td class="px-3 py-2">
+                                            <span class="rounded border px-1.5 py-0.5 text-[10.5px]" :class="taskStatusTone(t.status)">{{ t.status }}</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
-                    <p class="px-5 py-2 text-[10.5px] leading-relaxed text-ink-faint">
-                        <template v-if="detail.plan.uploaded && detail.plan.uploader_name">
-                            {{ detail.plan.uploader_name }} 于 {{ fmtDate(detail.plan.uploaded_at) }} 上传 ·
-                        </template>
-                        由「项目策划」任务的产出（.docx）解析，完成任务后填入阶段计划与预算。
-                    </p>
                 </div>
             </section>
 
-            <!-- ③ 项目任务 -->
-            <section class="mt-4 shell-card">
-                <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
-                    <h3 class="font-display text-[15px] text-ink">③ 项目任务</h3>
-                    <p class="text-[11px] text-ink-faint">
-                        共 {{ taskSummary.total }} 项 · 在办 {{ taskSummary.open }} · 已完成 {{ taskSummary.done }} · 逾期 {{ taskSummary.overdue }}
-                    </p>
-                </header>
-                <div v-if="!detail.tasks.length" class="px-5 py-6 text-[12px] text-ink-faint">还没有任务</div>
-                <div v-else class="overflow-x-auto">
-                    <table class="w-full text-[12px]">
-                        <thead class="bg-paper text-left text-[10.5px] tracking-[0.06em] text-ink-faint uppercase">
-                            <tr>
-                                <th class="px-4 py-2 font-medium">任务</th>
-                                <th class="px-4 py-2 font-medium">阶段</th>
-                                <th class="px-4 py-2 font-medium">负责人</th>
-                                <th class="px-4 py-2 font-medium">计划</th>
-                                <th class="px-4 py-2 font-medium">状态</th>
-                                <th class="px-4 py-2 font-medium">子任务</th>
-                                <th class="px-4 py-2 font-medium">预估 / 实际</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-line">
-                            <tr
-                                v-for="t in detail.tasks"
-                                :key="t.id"
-                                :class="[{ 'bg-danger-soft/40': t.overdue }, canManage ? 'cursor-pointer hover:bg-paper' : '']"
-                                @click="canManage && openTaskDetail(t.id)"
-                            >
-                                <td class="px-4 py-2 text-ink">{{ t.name }}</td>
-                                <td class="px-4 py-2 text-ink-soft">
-                                    {{ t.stage || "—" }}
-                                    <span
-                                        v-if="isCrossStageTask(t)"
-                                        class="ml-1 rounded border border-amber-500/40 bg-amber-50 px-1 py-0.5 text-[9.5px] text-amber-700"
-                                        title="前置任务已完成，任务属于后续阶段"
-                                    >跨阶段</span>
-                                </td>
-                                <td class="px-4 py-2 text-ink-soft">{{ t.owner_name }}</td>
-                                <td class="px-4 py-2 text-ink-soft">
-                                    {{ fmtDate(t.plan_start) || "—" }} ~ {{ fmtDate(t.plan_due) || "—" }}
-                                </td>
-                                <td class="px-4 py-2" :class="t.overdue ? 'text-danger' : 'text-ink-soft'">{{ t.status }}</td>
-                                <td class="px-4 py-2 text-ink-soft">
-                                    {{ t.subtask_total ? `${t.subtask_done}/${t.subtask_total}` : "—" }}
-                                </td>
-                                <td class="px-4 py-2 text-ink-soft">{{ t.estimate_hours }} / {{ t.actual_hours }} h</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <!-- ④ 项目成员 -->
+<!-- ④ 项目成员 -->
             <section class="mt-4 shell-card">
                 <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
                     <h3 class="font-display text-[15px] text-ink">④ 项目成员</h3>
