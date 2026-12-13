@@ -779,7 +779,8 @@ func reviewUserPrompt(task *store.BoardTask, content string, checks []string, re
 	}
 	limit := 20000
 	if len(task.Skills) > 0 {
-		limit = 32000
+		// 技能交付物通常较长，给足正文避免复核只看到前几章。
+		limit = 60000
 	}
 	fmt.Fprintf(&b, "\n产出：\n%s\n", truncate(content, limit))
 	return b.String()
