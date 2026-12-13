@@ -25,6 +25,8 @@ export interface PendingItem {
     target_type: string;
     target_id: string;
     occurred_at: string;
+    /** 最近一次检查/刷新时间（系统待办）。 */
+    updated_at?: string;
     level: string;
     /** 「产出已上传」对应的系统待办 ID。 */
     todo_id?: string;

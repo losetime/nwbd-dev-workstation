@@ -156,6 +156,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 		view := pendingView("artifact_uploaded", "产出已上传", row.Title, "",
 			row.ProjectID, row.ProjectName, targetType, targetID, row.CreatedAt, "")
 		view["todo_id"] = row.ID
+		view["updated_at"] = row.UpdatedAt
 		pending = append(pending, view)
 	}
 
@@ -169,6 +170,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 			"任务已具备下发条件，但岗位还没有人，请到项目人员里补充", row.ProjectID, row.ProjectName,
 			"project", row.ProjectID, row.CreatedAt, "")
 		view["todo_id"] = row.ID
+		view["updated_at"] = row.UpdatedAt
 		pending = append(pending, view)
 	}
 

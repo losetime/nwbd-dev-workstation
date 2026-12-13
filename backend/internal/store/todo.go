@@ -18,6 +18,7 @@ type SystemTodo struct {
 	Title       string
 	Status      string
 	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // DeptManagerIDs 返回研发部在职部门经理的 ID。
@@ -115,7 +116,7 @@ func (s *Store) CreatePlanTodos(ctx context.Context, projectID, projectName stri
 func (s *Store) ListSystemTodos(ctx context.Context, userID string) ([]SystemTodo, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT t.id, t.user_id, COALESCE(t.project_id, ''), COALESCE(p.name, ''),
-			COALESCE(t.task_id, ''), t.kind, t.title, t.status, t.created_at
+			COALESCE(t.task_id, ''), t.kind, t.title, t.status, t.created_at, t.updated_at
 		FROM todo t LEFT JOIN project p ON p.id = t.project_id
 		WHERE t.user_id = $1 AND t.status = '待处理'
 		ORDER BY t.created_at DESC`, userID)
@@ -128,7 +129,7 @@ func (s *Store) ListSystemTodos(ctx context.Context, userID string) ([]SystemTod
 	for rows.Next() {
 		var item SystemTodo
 		if err := rows.Scan(&item.ID, &item.UserID, &item.ProjectID, &item.ProjectName,
-			&item.TaskID, &item.Kind, &item.Title, &item.Status, &item.CreatedAt); err != nil {
+			&item.TaskID, &item.Kind, &item.Title, &item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, item)
@@ -139,7 +140,7 @@ func (s *Store) ListSystemTodos(ctx context.Context, userID string) ([]SystemTod
 // MarkTodoDone 手动把待办标记为已完成（只能处理自己的）。
 func (s *Store) MarkTodoDone(ctx context.Context, id, userID string) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `
-		UPDATE todo SET status = '已完成', done_at = now()
+		UPDATE todo SET status = '已完成', done_at = now(), updated_at = now()
 		WHERE id = $1 AND user_id = $2 AND status = '待处理'`, id, userID)
 	if err != nil {
 		return false, err
@@ -150,7 +151,7 @@ func (s *Store) MarkTodoDone(ctx context.Context, id, userID string) (bool, erro
 // CompletePlanTodos 项目下已创建「项目策划」任务时，把该项目相关的待办自动完成。
 func (s *Store) CompletePlanTodos(ctx context.Context, projectID string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE todo SET status = '已完成', done_at = now()
+		UPDATE todo SET status = '已完成', done_at = now(), updated_at = now()
 		WHERE project_id = $1 AND kind = 'project_plan' AND status = '待处理'`, projectID)
 	return err
 }
@@ -166,7 +167,7 @@ func (s *Store) CreateArtifactUploadedTodo(ctx context.Context, userID, projectI
 		VALUES ($1, $2, $3, NULLIF($4, ''), 'artifact_uploaded', $5)
 		ON CONFLICT (user_id, kind, project_id) DO UPDATE SET
 			task_id = EXCLUDED.task_id, title = EXCLUDED.title,
-			status = '待处理', done_at = NULL, created_at = now()`,
+			status = '待处理', done_at = NULL, updated_at = now()`,
 		NewID(), userID, projectID, taskID, truncateText(title, 255))
 	return err
 }
@@ -180,7 +181,7 @@ func (s *Store) UpsertSystemTodo(ctx context.Context, userID, projectID, kind, t
 		INSERT INTO todo (id, user_id, project_id, kind, title)
 		VALUES ($1, $2, NULLIF($3, ''), $4, $5)
 		ON CONFLICT (user_id, kind, project_id) DO UPDATE SET
-			title = EXCLUDED.title, status = '待处理', done_at = NULL, created_at = now()`,
+			title = EXCLUDED.title, status = '待处理', done_at = NULL, updated_at = now()`,
 		NewID(), userID, projectID, kind, truncateText(title, 255))
 	return err
 }
@@ -188,7 +189,7 @@ func (s *Store) UpsertSystemTodo(ctx context.Context, userID, projectID, kind, t
 // CompleteSystemTodos 完成项目下某类系统待办。
 func (s *Store) CompleteSystemTodos(ctx context.Context, projectID, kind string) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE todo SET status = '已完成', done_at = now()
+		UPDATE todo SET status = '已完成', done_at = now(), updated_at = now()
 		WHERE project_id = $1 AND kind = $2 AND status = '待处理'`, projectID, kind)
 	return err
 }
@@ -197,7 +198,7 @@ func (s *Store) CompleteSystemTodos(ctx context.Context, projectID, kind string)
 func (s *Store) ListSystemTodosByKind(ctx context.Context, userID, kind string) ([]SystemTodo, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT t.id, t.user_id, COALESCE(t.project_id, ''), COALESCE(p.name, ''),
-			COALESCE(t.task_id, ''), t.kind, t.title, t.status, t.created_at
+			COALESCE(t.task_id, ''), t.kind, t.title, t.status, t.created_at, t.updated_at
 		FROM todo t LEFT JOIN project p ON p.id = t.project_id
 		WHERE t.user_id = $1 AND t.kind = $2 AND t.status = '待处理'
 		ORDER BY t.created_at DESC`, userID, kind)
@@ -209,7 +210,7 @@ func (s *Store) ListSystemTodosByKind(ctx context.Context, userID, kind string) 
 	for rows.Next() {
 		var item SystemTodo
 		if err := rows.Scan(&item.ID, &item.UserID, &item.ProjectID, &item.ProjectName,
-			&item.TaskID, &item.Kind, &item.Title, &item.Status, &item.CreatedAt); err != nil {
+			&item.TaskID, &item.Kind, &item.Title, &item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, item)

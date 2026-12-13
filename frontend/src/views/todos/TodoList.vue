@@ -18,7 +18,7 @@ import {
 import { dismissTaskRestart, restartTask } from "@/@api/tasks";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
-import { fmtDate } from "@/utils/project";
+import { fmtDate, relativeTime } from "@/utils/project";
 
 const router = useRouter();
 const toast = useToast();
@@ -360,7 +360,10 @@ onMounted(() => {
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px] text-ink-faint">
                             <span class="min-w-0 flex-1">{{ item.detail }}</span>
-                            <span>{{ fmtDate(item.occurred_at) }}</span>
+                            <span>创建 {{ fmtDate(item.occurred_at) }}</span>
+                            <span v-if="item.updated_at && Date.parse(item.updated_at) - Date.parse(item.occurred_at) > 3600000">
+                                最近检查 {{ relativeTime(item.updated_at) }}
+                            </span>
                             <template v-if="item.kind === 'decision'">
                                 <button
                                     class="btn-solid !px-2 !py-0.5 text-[10.5px]"
