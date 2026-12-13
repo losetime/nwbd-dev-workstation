@@ -713,18 +713,74 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 	}
 	client := model.New(cfg.ModelBaseURL, cfg.ModelKey(), reviewerModel, cfg.ModelTimeout, cfg.ModelTLS12)
 	_ = st.UpdateRunProgress(ctx, runID, "复核结论生成中")
-	result, err := client.Chat(ctx, runID, []model.Message{
-		{Role: "system", Content: reviewSystemPrompt},
-		{Role: "user", Content: reviewUserPrompt(task, content, checks, nil, hits, projectContext, inputContext)},
-	}, 16384)
+	verdict, comments, evidence, usage, err := reviewContentInChunks(ctx, client, runID, task, content, checks, hits, projectContext, inputContext)
 	if err != nil {
 		_ = st.FinishRun(ctx, runID, "失败", 0, 0, 0, err.Error())
 		_ = st.DeferReview(ctx, task.ID)
 		log.Warn("复核调用模型失败", "task", task.ID, "error", err)
 		return
 	}
-	verdict, comments, evidence := parseReview(result.Content)
-	applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, verdict, comments, evidence, result.Usage)
+	applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, verdict, comments, evidence, usage)
+}
+
+// reviewContentInChunks 对长文档分段复核：每段只判断本段内容，避免因上下文截断误判缺章。
+func reviewContentInChunks(
+	ctx context.Context, client *model.Client, runID string, task *store.BoardTask,
+	content string, checks []string, hits []store.KnowledgeHit, projectContext, inputContext string,
+) (string, string, []byte, model.Usage, error) {
+	const chunkRunes = 28000
+	runes := []rune(content)
+	chunks := make([]string, 0, len(runes)/chunkRunes+1)
+	for start := 0; start < len(runes); start += chunkRunes {
+		end := start + chunkRunes
+		if end > len(runes) {
+			end = len(runes)
+		}
+		chunks = append(chunks, string(runes[start:end]))
+	}
+	if len(chunks) == 0 {
+		chunks = []string{""}
+	}
+
+	var usage model.Usage
+	verdict := "通过"
+	comments := make([]string, 0, len(chunks))
+	chunkVerdicts := make([]string, 0, len(chunks))
+	for i, chunk := range chunks {
+		note := ""
+		if len(chunks) > 1 {
+			note = fmt.Sprintf("\n\n注意：这是全文第 %d/%d 段，只审查本段内容；未出现在本段的章节在其他段中，不要因为本段看不到就判缺章。结构完整性由平台另行检查。\n", i+1, len(chunks))
+		}
+		result, err := client.Chat(ctx, runID, []model.Message{
+			{Role: "system", Content: reviewSystemPrompt},
+			{Role: "user", Content: reviewUserPrompt(task, note+chunk, checks, nil, hits, projectContext, inputContext)},
+		}, 16384)
+		if err != nil {
+			return "", "", nil, usage, err
+		}
+		usage.PromptTokens += result.Usage.PromptTokens
+		usage.CompletionTokens += result.Usage.CompletionTokens
+		usage.CostUSD += result.Usage.CostUSD
+		usage.AllowanceUSD += result.Usage.AllowanceUSD
+		v, c, _ := parseReview(result.Content)
+		chunkVerdicts = append(chunkVerdicts, v)
+		if v != "通过" {
+			verdict = "返工"
+		}
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		if len(chunks) > 1 {
+			c = fmt.Sprintf("第 %d 段：%s", i+1, c)
+		}
+		comments = append(comments, c)
+	}
+	if len(comments) == 0 {
+		comments = append(comments, "分段复核未发现必须修改的问题。")
+	}
+	evidence, _ := json.Marshal(map[string]any{"chunks": len(chunks), "chunk_verdicts": chunkVerdicts})
+	return verdict, strings.Join(comments, "\n"), evidence, usage, nil
 }
 
 const reviewSystemPrompt = `你是独立复核者，负责检查执行者的产出是否满足验收标准。
