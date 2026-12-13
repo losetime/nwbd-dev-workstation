@@ -643,7 +643,8 @@ func (s *Store) ListPendingDecisions(ctx context.Context, limit int) ([]Exceptio
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT d.id, COALESCE(d.project_id, ''), COALESCE(p.name, ''), d.title,
-			COALESCE(d.reason, ''), d.risk_level, d.proposed_at
+			COALESCE(d.reason, ''), d.risk_level, d.proposed_at,
+			d.action, COALESCE(d.payload, '{}'::jsonb)
 		FROM decision d LEFT JOIN project p ON p.id = d.project_id
 		WHERE d.status = '提议'
 		ORDER BY d.proposed_at DESC LIMIT $1`, limit)
@@ -656,8 +657,18 @@ func (s *Store) ListPendingDecisions(ctx context.Context, limit int) ([]Exceptio
 	for rows.Next() {
 		var id, projectID, projectName, title, reason, level string
 		var at time.Time
-		if err := rows.Scan(&id, &projectID, &projectName, &title, &reason, &level, &at); err != nil {
+		var action string
+		var payload []byte
+		if err := rows.Scan(&id, &projectID, &projectName, &title, &reason, &level, &at,
+			&action, &payload); err != nil {
 			return nil, err
+		}
+		// 跨阶段下发提议里的人是创建时的快照：按当前执行配置与人员重新解析，
+		// 避免待办里显示已经调走的旧负责人（与提议展示、实际下发同一套规则）。
+		if projectID != "" && (action == "task.cross_stage_issue" || action == "task.early_start") {
+			if live, _, err := s.CurrentProposalOwner(ctx, projectID, payload); err == nil && live != "" {
+				reason = live
+			}
 		}
 		out = append(out, ExceptionRow{
 			ID: id, ProjectID: projectID, ProjectName: projectName, Kind: "decision",

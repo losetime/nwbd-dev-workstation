@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -149,7 +150,7 @@ func (a *API) listDecisions(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, 0, len(items))
 	for _, item := range items {
-		out = append(out, decisionView(item))
+		out = append(out, a.decisionView(r.Context(), item))
 	}
 	writeOK(w, map[string]any{"items": out})
 }
@@ -232,22 +233,38 @@ func eventView(e store.Event) map[string]any {
 	}
 }
 
-func decisionView(d store.Decision) map[string]any {
-	return map[string]any{
+// decisionView 提议 / 决议的展示结构。
+// 跨阶段下发提议里的负责人是创建时的快照，这里按当前执行配置与人员重新解析，
+// 保证“提议上显示的负责人”就是批准后实际下发的人；原始快照仍留在 payload 里可审计。
+func (a *API) decisionView(ctx context.Context, d store.Decision) map[string]any {
+	reason := d.Reason
+	currentOwner := ""
+	if d.Status == "提议" && d.ProjectID != "" &&
+		(d.Action == "task.cross_stage_issue" || d.Action == "task.early_start") {
+		if live, name, err := a.store.CurrentProposalOwner(ctx, d.ProjectID, d.Payload); err == nil && live != "" {
+			reason = live
+			currentOwner = name
+		}
+	}
+	view := map[string]any{
 		"id": d.ID, "agent_id": d.AgentID, "agent_name": d.AgentName,
 		"event_id": d.EventID, "project_id": d.ProjectID, "project_name": d.ProjectName,
 		"action": d.Action, "target_type": d.TargetType, "target_id": d.TargetID,
-		"title": d.Title, "reason": d.Reason, "evidence": rawJSON(d.Evidence),
+		"title": d.Title, "reason": reason, "evidence": rawJSON(d.Evidence),
 		"payload": rawJSON(d.Payload), "status": d.Status, "risk_level": d.RiskLevel,
 		"proposed_at": d.ProposedAt, "decided_by": d.DecidedBy,
 		"decided_at": d.DecidedAt, "executed_at": d.ExecutedAt, "error": d.Error,
 	}
+	if currentOwner != "" {
+		view["current_owner_name"] = currentOwner
+	}
+	return view
 }
 
-func decisionViews(items []store.Decision) []map[string]any {
+func (a *API) decisionViews(ctx context.Context, items []store.Decision) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for _, item := range items {
-		out = append(out, decisionView(item))
+		out = append(out, a.decisionView(ctx, item))
 	}
 	return out
 }

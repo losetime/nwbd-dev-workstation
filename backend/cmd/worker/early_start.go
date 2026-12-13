@@ -219,13 +219,8 @@ func ensureCrossStageProposal(
 		"depends_on": tt.DependsOn, "owner_id": ownerID,
 		"owner_name": ownerName, "role": role,
 	})
-	reason := "前置任务已完成，任务属于后续「" + tpl.StageKey + "」阶段"
-	if role != "" {
-		reason += "，将由「" + role + "」岗位的 " + ownerName + " 负责"
-	} else if ownerName != "" {
-		reason += "，默认负责人 " + ownerName
-	}
-	reason += "，是否现在下发？"
+	// 与提议展示共用同一份文案生成，保证提议上显示的负责人就是批准后下发的人
+	reason := store.CrossStageIssueReason(tpl.StageKey, role, ownerName)
 
 	idempotencyKey := "proposal:cross_stage_issue:" + project.ID + ":" + tt.Code
 	input := store.DecisionInput{

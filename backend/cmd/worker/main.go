@@ -1697,33 +1697,17 @@ func resolveTaskAssignment(
 	if tt == nil {
 		return fallbackID, fallbackJob, fallbackName, "", false, nil
 	}
-	role = tt.DefaultProjectRole
-	_, ruleOwner := st.ResolveTaskRule(ctx, projectID, stage, tt.Code)
-	if ruleOwner != "" {
-		person, err := st.GetPerson(ctx, ruleOwner)
-		if err != nil {
-			return "", "", "", role, false, err
-		}
-		if person != nil {
-			ok, err := st.IsProjectMember(ctx, projectID, person.ID)
-			if err != nil {
-				return "", "", "", role, false, err
-			}
-			if ok {
-				// 手动指定的人优先，不再记“按岗位自动派单”。
-				return person.ID, person.JobType, person.Name, "", false, nil
-			}
-		}
+	// 前两级（执行配置 → 默认岗位）与提议展示共用 store.ResolveTaskOwner，
+	// 保证“提议上显示的负责人”和“实际下发的负责人”是同一套规则。
+	owner, err := st.ResolveTaskOwner(ctx, projectID, stage, tt.Code)
+	if err != nil {
+		return "", "", "", tt.DefaultProjectRole, false, err
 	}
-	if role != "" {
-		member, err := st.FirstMemberByRole(ctx, projectID, role)
-		if err != nil {
-			return "", "", "", role, false, err
-		}
-		if member == nil {
-			return "", "", "", role, true, nil
-		}
-		return member.UserID, member.JobType, member.Name, role, false, nil
+	if owner.Resolved {
+		return owner.ID, owner.JobType, owner.Name, owner.Role, false, nil
+	}
+	if owner.Missing {
+		return "", "", "", owner.Role, true, nil
 	}
 	if autoAssign {
 		if candidate, ok := chooseAssignee(members, capability); ok {

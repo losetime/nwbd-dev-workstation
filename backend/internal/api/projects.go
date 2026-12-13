@@ -217,7 +217,7 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 		"risks":             riskViews(risks),
 		"plan":              planView(plan, planTask),
 		"gates":             gateViews(gates),
-		"pending_decisions": decisionViews(pendingDecisions),
+		"pending_decisions": a.decisionViews(r.Context(), pendingDecisions),
 		"can_manage":        isBoss(user) || canManage,
 	})
 }
