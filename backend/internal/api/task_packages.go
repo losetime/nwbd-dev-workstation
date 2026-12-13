@@ -32,9 +32,6 @@ func (a *API) packageTask(w http.ResponseWriter, r *http.Request) (*store.Person
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return nil, nil, false
 	}
-	if rejectIfVoided(w, task.Status) {
-		return nil, nil, false
-	}
 	if !supportsTaskPackage(task.TaskTypeCode) {
 		writeError(w, http.StatusUnprocessableEntity, "PACKAGE_NOT_SUPPORTED",
 			"只有编码、自测试任务支持开发任务包", nil)
@@ -123,6 +120,9 @@ func (a *API) createTaskPackage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if !a.canEditPackages(r.Context(), user, task) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人或项目经理可以维护任务包", nil)
 		return
@@ -167,6 +167,9 @@ func (a *API) createTaskPackage(w http.ResponseWriter, r *http.Request) {
 func (a *API) updateTaskPackage(w http.ResponseWriter, r *http.Request) {
 	user, task, ok := a.packageTask(w, r)
 	if !ok {
+		return
+	}
+	if rejectIfVoided(w, task.Status) {
 		return
 	}
 	if !a.canEditPackages(r.Context(), user, task) {
@@ -235,6 +238,9 @@ func (a *API) updateTaskPackage(w http.ResponseWriter, r *http.Request) {
 func (a *API) deleteTaskPackage(w http.ResponseWriter, r *http.Request) {
 	user, task, ok := a.packageTask(w, r)
 	if !ok {
+		return
+	}
+	if rejectIfVoided(w, task.Status) {
 		return
 	}
 	if !a.canEditPackages(r.Context(), user, task) {
@@ -439,6 +445,9 @@ func writeTextList(b *strings.Builder, title string, raw json.RawMessage) {
 func (a *API) generateTaskPackages(w http.ResponseWriter, r *http.Request) {
 	user, task, ok := a.packageTask(w, r)
 	if !ok {
+		return
+	}
+	if rejectIfVoided(w, task.Status) {
 		return
 	}
 	if !a.canEditPackages(r.Context(), user, task) {

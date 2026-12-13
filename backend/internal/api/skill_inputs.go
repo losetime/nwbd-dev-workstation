@@ -47,6 +47,9 @@ func (a *API) submitSkillInput(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	note, files, ok := a.readSkillInputForm(w, r)
 	if !ok {
 		return
@@ -160,9 +163,6 @@ func (a *API) skillInputTask(w http.ResponseWriter, r *http.Request, user *store
 	task, err := a.store.GetBoardTask(r.Context(), r.PathValue("id"))
 	if err != nil || task == nil {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
-		return nil, false
-	}
-	if rejectIfVoided(w, task.Status) {
 		return nil, false
 	}
 	allowed, err := a.taskAccess(r, user, task)

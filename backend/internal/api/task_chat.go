@@ -50,6 +50,9 @@ func (a *API) sendTaskMessage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if task.ExecutionMode != "human" {
 		writeError(w, http.StatusConflict, "NOT_HUMAN_MODE", "只有人机协同的任务可以对话", nil)
 		return
@@ -94,6 +97,9 @@ func (a *API) saveTaskConversationArtifact(w http.ResponseWriter, r *http.Reques
 	}
 	task, ok := a.skillInputTask(w, r, user)
 	if !ok {
+		return
+	}
+	if rejectIfVoided(w, task.Status) {
 		return
 	}
 	if task.ExecutionMode != "human" {
