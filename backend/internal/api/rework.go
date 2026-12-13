@@ -22,6 +22,9 @@ func (a *API) reworkTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if task.Status == "已完成" || task.ArchiveStatus == "已归档" {
 		writeError(w, http.StatusConflict, "TASK_FINISHED", "任务已完成，不能再退回返工", nil)
 		return

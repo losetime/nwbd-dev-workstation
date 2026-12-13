@@ -32,6 +32,9 @@ func (a *API) packageTask(w http.ResponseWriter, r *http.Request) (*store.Person
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return nil, nil, false
 	}
+	if rejectIfVoided(w, task.Status) {
+		return nil, nil, false
+	}
 	if !supportsTaskPackage(task.TaskTypeCode) {
 		writeError(w, http.StatusUnprocessableEntity, "PACKAGE_NOT_SUPPORTED",
 			"只有编码、自测试任务支持开发任务包", nil)

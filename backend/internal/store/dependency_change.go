@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -51,8 +53,9 @@ func (s *Store) PreviewDependencyChange(ctx context.Context, code string, newDep
 		       COALESCE(u.name, ''), COALESCE(t.attempt_count, 0),
 		       EXISTS (SELECT 1 FROM task_artifact a WHERE a.task_id = t.id),
 		       EXISTS (SELECT 1 FROM run r
-		               WHERE r.task_id = t.id AND r.finished_at IS NULL
-		                 AND r.status IN ('排队', '运行中', '等待输入'))
+		               WHERE r.task_id = t.id
+		                 AND ((r.finished_at IS NULL AND r.status IN ('排队', '运行中'))
+		                      OR r.status = '等待输入'))
 		FROM task t
 		JOIN project p ON p.id = t.project_id
 		LEFT JOIN app_user u ON u.id = t.owner_id
@@ -161,8 +164,9 @@ func (s *Store) VoidTasks(ctx context.Context, taskIDs []string, reason string) 
 	runningIDs := map[string]bool{}
 	runRows, err := tx.Query(ctx, `
 		SELECT DISTINCT task_id FROM run
-		WHERE task_id = ANY($1) AND finished_at IS NULL
-		  AND status IN ('排队', '运行中', '等待输入')`, taskIDs)
+		WHERE task_id = ANY($1)
+		  AND ((finished_at IS NULL AND status IN ('排队', '运行中'))
+		       OR status = '等待输入')`, taskIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -182,8 +186,9 @@ func (s *Store) VoidTasks(ctx context.Context, taskIDs []string, reason string) 
 	// 1) 中止在途执行：run 置「取消」并结束，释放同一任务只允许一条活跃执行的约束
 	if _, err := tx.Exec(ctx, `
 		UPDATE run SET status = '取消', error = $2, finished_at = now(), heartbeat_at = NULL
-		WHERE task_id = ANY($1) AND finished_at IS NULL
-		  AND status IN ('排队', '运行中', '等待输入')`, taskIDs, truncateText(reason, 500)); err != nil {
+		WHERE task_id = ANY($1)
+		  AND ((finished_at IS NULL AND status IN ('排队', '运行中'))
+		       OR status = '等待输入')`, taskIDs, truncateText(reason, 500)); err != nil {
 		return nil, err
 	}
 
@@ -233,6 +238,29 @@ func (s *Store) VoidTasks(ctx context.Context, taskIDs []string, reason string) 
 	return out, nil
 }
 
+// ReleaseConsumedProposalKey 释放已被消费的跨阶段提案幂等键。
+// 幂等键 proposal:cross_stage_issue:<项目>:<任务类型> 全局唯一且不随状态释放，
+// 提案执行过（已执行）或执行失败后，同一项目同一类型再也建不出新提案；
+// 而任务被废弃后正需要既有流程再出一轮提案，这里把旧键改写成带轮次的键，
+// 旧行保留（审计可查），新提案照常走“出提案 → 项目经理确认 → 下发”。
+// 已拒绝的提案不释放：尊重项目经理的决定。
+func (s *Store) ReleaseConsumedProposalKey(ctx context.Context, key string) (bool, error) {
+	if key == "" {
+		return false, nil
+	}
+	newKey := key + ":round:" + strconv.FormatInt(time.Now().UnixMilli(), 10)
+	if len(newKey) > 120 {
+		newKey = key[:100] + ":round:" + strconv.FormatInt(time.Now().UnixMilli(), 10)
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE decision SET idempotency_key = $2
+		WHERE idempotency_key = $1 AND status IN ('已执行', '失败')`, key, newKey)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 // ExecutionCancelled 判断任务是否已被中止（依赖变更废弃），runner 轮询后取消本地执行上下文。
 func (s *Store) ExecutionCancelled(ctx context.Context, taskID string) (bool, error) {
 	var cancelled bool
@@ -265,5 +293,5 @@ func VoidTasksReason(depCodes map[string]string, newDeps []string) string {
 	if len(names) == 0 {
 		return "前置依赖已变更，任务已废弃"
 	}
-	return fmt.Sprintf("前置依赖变更为 %s，原任务已废弃；依赖满足后由系统重新下发", strings.Join(names, "、"))
+	return fmt.Sprintf("前置依赖变更为 %s，原任务已废弃；依赖满足后按既有流程重新下发", strings.Join(names, "、"))
 }

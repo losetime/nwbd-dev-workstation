@@ -18,6 +18,9 @@ func (a *API) ownerTask(w http.ResponseWriter, r *http.Request) (*store.Person, 
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return nil, nil, false
 	}
+	if rejectIfVoided(w, task.Status) {
+		return nil, nil, false
+	}
 	if task.OwnerID != user.ID {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以维护子任务", nil)
 		return nil, nil, false

@@ -27,7 +27,7 @@ func (s *Store) SetReviewPending(ctx context.Context, taskID, reviewerID, summar
 	_, err := s.pool.Exec(ctx, `
 		UPDATE task SET review_status = '待复核', reviewer_actor_id = NULLIF($2, ''),
 			executor_summary = $3, review_claimed_at = NULL, updated_at = now()
-		WHERE id = $1`, taskID, reviewerID, summary)
+		WHERE id = $1 AND status <> '已废弃'`, taskID, reviewerID, summary)
 	return err
 }
 
@@ -39,6 +39,7 @@ func (s *Store) ClaimReviewTask(ctx context.Context, reviewerID string) (*BoardT
 		WHERE id = (
 			SELECT id FROM task
 			WHERE review_status = '待复核'
+			  AND status <> '已废弃'
 			  AND (reviewer_actor_id IS NULL OR reviewer_actor_id = $1)
 			  AND (review_claimed_at IS NULL OR review_claimed_at < now() - interval '5 minutes')
 			ORDER BY updated_at

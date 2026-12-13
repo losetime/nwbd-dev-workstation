@@ -257,6 +257,9 @@ func (a *API) retryTaskArchive(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if !isBoss(user) && task.OwnerID != user.ID {
 		if pm, _ := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID); !pm {
 			writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人或项目经理可以重新归档", nil)

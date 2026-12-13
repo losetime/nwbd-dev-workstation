@@ -285,6 +285,9 @@ func (a *API) updateMyTaskStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if task.OwnerID != user.ID {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "任务状态由负责人操作", nil)
 		return
@@ -343,6 +346,9 @@ func (a *API) logMyTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if task.OwnerID != user.ID && !isBoss(user) {
 		manager, _ := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID)
 		if !manager {
@@ -376,6 +382,9 @@ func (a *API) completeMyTask(w http.ResponseWriter, r *http.Request) {
 	task, err := a.store.GetBoardTask(r.Context(), r.PathValue("id"))
 	if err != nil || task == nil {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
+		return
+	}
+	if rejectIfVoided(w, task.Status) {
 		return
 	}
 	if task.OwnerID != user.ID && !isBoss(user) {
@@ -474,6 +483,9 @@ func (a *API) updateMyTask(w http.ResponseWriter, r *http.Request) {
 	task, err := a.store.GetBoardTask(r.Context(), r.PathValue("id"))
 	if err != nil || task == nil {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
+		return
+	}
+	if rejectIfVoided(w, task.Status) {
 		return
 	}
 	if !a.canEditTask(r.Context(), user, task) {

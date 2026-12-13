@@ -24,6 +24,9 @@ func (a *API) confirmTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if task.OwnerID != user.ID {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以确认产出", nil)
 		return
@@ -82,6 +85,9 @@ func (a *API) confirmAllTaskArtifacts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if task.OwnerID != user.ID {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以确认产出", nil)
 		return
@@ -134,6 +140,9 @@ func (a *API) restartTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	if task.OwnerID != user.ID {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以重启任务", nil)
 		return
@@ -165,6 +174,9 @@ func (a *API) dismissTaskRestart(w http.ResponseWriter, r *http.Request) {
 	task, err := a.store.GetBoardTask(r.Context(), r.PathValue("id"))
 	if err != nil || task == nil {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
+		return
+	}
+	if rejectIfVoided(w, task.Status) {
 		return
 	}
 	if task.OwnerID != user.ID {

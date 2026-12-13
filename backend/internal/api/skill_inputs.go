@@ -162,6 +162,9 @@ func (a *API) skillInputTask(w http.ResponseWriter, r *http.Request, user *store
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return nil, false
 	}
+	if rejectIfVoided(w, task.Status) {
+		return nil, false
+	}
 	allowed, err := a.taskAccess(r, user, task)
 	if err != nil {
 		a.fail(w, "校验任务权限失败", err)

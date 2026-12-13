@@ -992,7 +992,7 @@ onUnmounted(() => {
                     </section>
 
                     <!-- 开发任务包：只对编码、自测试任务显示 -->
-                    <section v-if="supportsPackages" class="shell-card px-5 py-4">
+                    <section v-if="supportsPackages && task.status !== '已废弃'" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <h3 class="font-display text-[15px] text-ink">开发任务包</h3>
@@ -1131,7 +1131,7 @@ onUnmounted(() => {
                     </section>
 
                     <!-- 子任务：研发自己拆的执行步骤 -->
-                    <section class="shell-card px-5 py-4">
+                    <section v-if="task.status !== '已废弃'" class="shell-card px-5 py-4">
                         <div class="flex items-center justify-between">
                             <h3 class="font-display text-[15px] text-ink">子任务</h3>
                             <span v-if="subtasks.length" class="text-[10.5px] text-ink-faint">
@@ -1334,7 +1334,7 @@ onUnmounted(() => {
                     </section>
 
                     <!-- 待确认产出：复核通过后由负责人逐个确认 -->
-                    <section v-if="pendingArtifacts.length" class="shell-card px-5 py-4">
+                    <section v-if="pendingArtifacts.length && task.status !== '已废弃'" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">待确认产出</h3>
                             <span class="text-[10.5px] text-ink-faint">{{ pendingArtifacts.length }} 个</span>
@@ -1578,7 +1578,7 @@ onUnmounted(() => {
                     <section class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">产出</h3>
-                            <button v-if="canOperate" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="uploading" @click="pickArtifact">
+                            <button v-if="canOperate && task.status !== '已废弃'" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="uploading" @click="pickArtifact">
                                 {{ uploading ? "上传中…" : task.task_type === "项目策划" ? "+ 上传策划书" : "+ 上传产出" }}
                             </button>
                         </div>

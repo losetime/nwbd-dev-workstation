@@ -227,15 +227,30 @@ func ensureCrossStageProposal(
 	}
 	reason += "，是否现在下发？"
 
-	decisionID, inserted, err := st.CreateDecision(ctx, store.DecisionInput{
+	idempotencyKey := "proposal:cross_stage_issue:" + project.ID + ":" + tt.Code
+	input := store.DecisionInput{
 		AgentID: agent.ID, ProjectID: project.ID,
 		Action: "task.cross_stage_issue", TargetType: "project", TargetID: project.ID,
 		Title: "跨阶段下发「" + tpl.Name + "」", Reason: reason,
 		Payload: payload, RiskLevel: "L2",
-		IdempotencyKey: "proposal:cross_stage_issue:" + project.ID + ":" + tt.Code,
-	})
+		IdempotencyKey: idempotencyKey,
+	}
+	decisionID, inserted, err := st.CreateDecision(ctx, input)
 	if err != nil {
 		return false, err
+	}
+	if !inserted {
+		// 幂等键被上一轮消费（提案已执行 / 执行失败）时，旧提案不会再产出任务；
+		// 释放旧键让既有流程再出一轮提案（仍需项目经理确认），避免任务静默丢失。
+		released, relErr := st.ReleaseConsumedProposalKey(ctx, idempotencyKey)
+		if relErr != nil {
+			log.Warn("释放跨阶段提案幂等键失败", "project", project.ID, "task_type", tt.Code, "error", relErr)
+		} else if released {
+			decisionID, inserted, err = st.CreateDecision(ctx, input)
+			if err != nil {
+				return false, err
+			}
+		}
 	}
 	if inserted {
 		emit(ctx, st, log, "agent", agent.ID, "task.cross_stage_issue_proposed", "decision", decisionID, project.ID, map[string]any{

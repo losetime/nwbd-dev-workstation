@@ -239,6 +239,9 @@ func (a *API) uploadTaskArtifact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	allowed, err := a.taskAccess(r, user, task)
 	if err != nil {
 		a.fail(w, "校验任务权限失败", err)
@@ -472,6 +475,9 @@ func (a *API) saveTaskTimesheet(w http.ResponseWriter, r *http.Request) {
 	task, err := a.store.GetBoardTask(r.Context(), r.PathValue("id"))
 	if err != nil || task == nil {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
+		return
+	}
+	if rejectIfVoided(w, task.Status) {
 		return
 	}
 	if task.OwnerID != user.ID && !isBoss(user) {

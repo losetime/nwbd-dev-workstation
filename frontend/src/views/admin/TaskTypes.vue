@@ -258,7 +258,20 @@ async function doSave(
                 confirm: opts?.confirm ?? false,
                 preview_fingerprint: opts?.previewFingerprint ?? "",
             });
-            toast.success("任务类型已保存");
+            const impactNow = impact.value;
+            if (opts?.confirm && impactNow) {
+                const parts = [
+                    `停止并废弃 ${impactNow.stop_and_void.length} 条`,
+                    `废弃 ${impactNow.void.length} 条`,
+                ];
+                if (impactNow.untouched.length) {
+                    parts.push(`另有 ${impactNow.untouched.length} 条不受影响`);
+                }
+                toast.success(`已修改前置依赖：${parts.join("、")}`);
+            } else {
+                toast.success("任务类型已保存");
+            }
+            impact.value = null;
         } else {
             await createTaskType(f);
             toast.success("任务类型已创建");
@@ -569,7 +582,7 @@ onMounted(() => {
 
         <Modal :open="impactOpen" title="前置依赖变更影响清单" width="760px" @close="impactOpen = false">
             <p class="text-[12px] text-ink-soft">
-                确认后，下列任务将被废弃；前置依赖满足时系统会自动重新下发该类型任务。
+                确认后，下列任务将被废弃；依赖满足后按既有流程重新下发（当前阶段直接下发，跨阶段的会先出提案待项目经理确认）。
             </p>
 
             <div v-if="impactLoading" class="mt-3 text-[12px] text-ink-faint">正在计算影响清单…</div>

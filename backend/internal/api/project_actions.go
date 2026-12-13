@@ -641,6 +641,9 @@ func (a *API) updateTaskStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	// 延期/完成只能由任务负责人操作（项目经理只负责下发）
 	if task.OwnerID != user.ID {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "任务状态由负责人操作，项目经理只能下发任务", nil)

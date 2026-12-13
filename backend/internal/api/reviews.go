@@ -31,6 +31,9 @@ func (a *API) reviewMyTask(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
 		return
 	}
+	if rejectIfVoided(w, task.Status) {
+		return
+	}
 	allowed := isBoss(user) || task.OwnerID == user.ID
 	if !allowed {
 		if manager, err := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID); err == nil {
