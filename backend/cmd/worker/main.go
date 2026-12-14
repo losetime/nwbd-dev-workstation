@@ -140,7 +140,7 @@ func processBatch(
 		case "project.personnel_updated":
 			return issueReadyTasks(ctx, st, log, e.ProjectID)
 		case "decision.approved":
-			return handleDecisionApproved(ctx, st, log, approval, cfg, e)
+			return handleDecisionApproved(ctx, st, log, client, approval, cfg, e)
 		default:
 			return nil
 		}
@@ -393,7 +393,7 @@ func proposeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger, p
 }
 
 // executeStageTasks 部门经理批准后，按执行配置生成阶段里还缺的任务。
-func executeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger,
+func executeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
 	approval *dingtalk.ApprovalClient, cfg config.Config, d *store.Decision,
 ) error {
 	stage := strings.TrimSpace(d.TargetID)
@@ -408,7 +408,7 @@ func executeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger,
 		_ = st.MarkDecisionExecuted(ctx, d.ID)
 		return nil
 	}
-	return executeStageStart(ctx, st, log, approval, cfg, d, missing...)
+	return executeStageStart(ctx, st, log, client, approval, cfg, d, missing...)
 }
 
 // evaluateStageGate 按 playbook 模板评估阶段出口条件：
@@ -700,7 +700,7 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 	if d == nil {
 		return nil
 	}
-	if err := executeStageStart(ctx, st, log, approval, cfg, d); err != nil {
+	if err := executeStageStart(ctx, st, log, client, approval, cfg, d); err != nil {
 		var ve decisionError
 		if errors.As(err, &ve) {
 			return failDecision(ctx, st, log, d, ve.msg)
@@ -776,7 +776,7 @@ func gateRiskLevel(project *store.Project, book *store.Playbook, nextStage strin
 
 // handleDecisionApproved 人批准提议后，由 worker 执行动作。
 func handleDecisionApproved(
-	ctx context.Context, st *store.Store, log *slog.Logger,
+	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
 	approval *dingtalk.ApprovalClient, cfg config.Config, e store.Event,
 ) error {
 	var payload struct {
@@ -795,7 +795,7 @@ func handleDecisionApproved(
 
 	switch d.Action {
 	case "stage.start":
-		if err := executeStageStart(ctx, st, log, approval, cfg, d); err != nil {
+		if err := executeStageStart(ctx, st, log, client, approval, cfg, d); err != nil {
 			var ve decisionError
 			if errors.As(err, &ve) {
 				return failDecision(ctx, st, log, d, ve.msg)
@@ -810,7 +810,7 @@ func handleDecisionApproved(
 			stageHasPlanTask(ctx, st, project, strings.TrimSpace(d.TargetID)) {
 			only = []string{store.TaskTypeProjectPlanCode}
 		}
-		if err := executeStageStart(ctx, st, log, approval, cfg, d, only...); err != nil {
+		if err := executeStageStart(ctx, st, log, client, approval, cfg, d, only...); err != nil {
 			var ve decisionError
 			if errors.As(err, &ve) {
 				if project, perr := st.GetProject(ctx, d.ProjectID); perr == nil && project != nil {
@@ -835,7 +835,7 @@ func handleDecisionApproved(
 		}
 		return nil
 	case "stage.tasks_generate":
-		if err := executeStageTasks(ctx, st, log, approval, cfg, d); err != nil {
+		if err := executeStageTasks(ctx, st, log, client, approval, cfg, d); err != nil {
 			var ve decisionError
 			if errors.As(err, &ve) {
 				return failDecision(ctx, st, log, d, ve.msg)
@@ -1461,7 +1461,7 @@ type decisionError struct{ msg string }
 func (e decisionError) Error() string { return e.msg }
 
 // executeStageStart 开启阶段、补上前一阶段完成，并按 playbook 模板生成任务。
-func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger,
+func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
 	approval *dingtalk.ApprovalClient, cfg config.Config, d *store.Decision, only ...string,
 ) error {
 	project, err := st.GetProject(ctx, d.ProjectID)
@@ -1712,6 +1712,15 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger,
 	})
 	log.Info("已执行提议", "project", project.ID, "stage", stage, "tasks", created, "decision", d.ID)
 	deriveAndEmit(ctx, st, log, project.ID)
+	// 一个任务都没建起来（如必需任务全部被执行配置跳过）时，不会有任务完成事件来触发
+	// 门禁评估，推进链会卡死：这里直接评估门禁，把没有可执行任务的阶段放行到下一阶段。
+	if created == 0 && len(blocked) == 0 {
+		eventID := d.EventID
+		if eventID == "" {
+			eventID = d.ID
+		}
+		return evaluateStageGate(ctx, st, log, client, approval, cfg, project.ID, stage, eventID)
+	}
 	return nil
 }
 

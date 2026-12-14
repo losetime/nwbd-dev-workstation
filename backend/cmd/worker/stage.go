@@ -77,6 +77,26 @@ func parseApplicability(raw string) (bool, bool, string) {
 }
 
 // resolveNextStage 处理可选阶段：模型明确不适用就跳过，其余情况交给后面的提议/人工。
+// stageWithoutRunnableTasks 判断阶段是否没有可执行任务：
+// 没有任务模板，或模板全部被执行配置跳过（含项目类型默认跳过）。
+func stageWithoutRunnableTasks(
+	ctx context.Context, st *store.Store, project *store.Project, book *store.Playbook, stage string,
+) (bool, error) {
+	templates, err := st.ListTaskTemplates(ctx, book.ID, stage)
+	if err != nil {
+		return false, err
+	}
+	if len(templates) == 0 {
+		return true, nil
+	}
+	for _, tpl := range templates {
+		if !st.TaskRuleSkipped(ctx, project.ID, stage, tpl.TaskTypeCode) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 func resolveNextStage(
 	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
 	project *store.Project, book *store.Playbook, current string,
@@ -84,7 +104,24 @@ func resolveNextStage(
 	next := nextBlockingStage(book, current)
 	for next != "" {
 		cfg := stageByKey(book, next)
-		if cfg == nil || !cfg.Optional {
+		if cfg == nil {
+			return next, nil
+		}
+		// 没有可执行任务的阶段（没配任务模板，或任务全部被执行配置跳过）视同不存在：
+		// 开出来也是 0 任务，而门禁只能由任务完成事件触发，推进链会卡死。
+		// 与执行配置、里程碑显示同一口径：置为不适用后继续向后找。
+		empty, err := stageWithoutRunnableTasks(ctx, st, project, book, next)
+		if err != nil {
+			return "", err
+		}
+		if empty {
+			if err := skipStage(ctx, st, log, project, next, "该阶段没有可执行任务（未配置任务模板或任务已全部跳过）"); err != nil {
+				return "", err
+			}
+			next = nextBlockingStage(book, next)
+			continue
+		}
+		if !cfg.Optional {
 			return next, nil
 		}
 		applicable, confident, reason := judgeOptionalStage(ctx, st, client, project, next)
