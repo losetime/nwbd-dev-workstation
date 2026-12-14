@@ -1116,7 +1116,7 @@ onMounted(load);
                             :class="canManage ? 'cursor-pointer' : ''"
                             @click="openMilestone(m)"
                         >
-                            <span class="font-display text-[13px] text-ink">{{ m.stage }} · {{ m.name }}</span>
+                            <span class="font-display text-[13px] font-bold text-ink">{{ m.stage }}</span>
                             <span class="rounded border px-1.5 py-0.5 text-[10px] leading-none" :class="taskStatusTone(m.status)">{{ m.status }}</span>
                             <span
                                 v-if="m.blocking === false"
