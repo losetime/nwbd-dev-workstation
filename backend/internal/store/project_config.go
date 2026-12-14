@@ -70,6 +70,10 @@ func (s *Store) SetProjectTaskRules(ctx context.Context, projectID, userID strin
 // 里程碑规则优先，其次项目级规则（stage 为空），没有则默认 agent、不指定负责人。
 func (s *Store) ResolveTaskRule(ctx context.Context, projectID, stageKey, taskTypeCode string) (mode, ownerID string) {
 	mode = "agent"
+	// 编码/自测试由本地 nwai CLI 执行，默认人机协同。
+	if IsCodingTaskType(taskTypeCode) {
+		mode = "human"
+	}
 	if projectID == "" || taskTypeCode == "" {
 		return mode, ""
 	}

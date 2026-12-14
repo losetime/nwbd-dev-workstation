@@ -115,7 +115,14 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		}
 		rule := ruleMap[stageKey+"|"+t.Code]
 		mode := rule.Mode
-		if mode != "human" {
+		if mode == "" {
+			// 编码/自测试由本地 nwai CLI 执行，默认展示为人机协同。
+			if store.IsCodingTaskType(t.Code) {
+				mode = "human"
+			} else {
+				mode = "agent"
+			}
+		} else if mode != "human" {
 			mode = "agent"
 		}
 		skip := rule.Skip

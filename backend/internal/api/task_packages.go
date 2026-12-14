@@ -9,6 +9,7 @@ import (
 
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/store"
+	"nwbd-dev-workstation/internal/taskpackage"
 )
 
 // taskPackageTypes 支持开发任务包的任务类型。
@@ -514,15 +515,7 @@ func (a *API) generateTaskPackages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := model.New(a.cfg.ModelBaseURL, key, a.cfg.ModelName, a.cfg.ModelTimeout, a.cfg.ModelTLS12)
-	result, err := client.Chat(r.Context(), "", []model.Message{
-		{Role: "system", Content: packageSplitPrompt},
-		{Role: "user", Content: buildPackageSplitInput(project, task, requirementsText, designText)},
-	}, 4096)
-	if err != nil {
-		a.fail(w, "模型拆解失败", err)
-		return
-	}
-	modules, err := parsePackageModules(result.Content)
+	modules, err := taskpackage.Generate(r.Context(), client, project, task, requirementsText, designText)
 	if err != nil {
 		a.log.Warn("解析模型拆解结果失败", "task", task.ID, "error", err)
 		writeError(w, http.StatusBadGateway, "MODEL_OUTPUT_INVALID",
