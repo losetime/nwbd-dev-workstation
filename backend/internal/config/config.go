@@ -82,6 +82,11 @@ type Config struct {
 	QualityNoticeSource    string
 	QualityNoticeTimeout   time.Duration
 
+	// ProjectClosedNotify* ????????????
+	ProjectClosedNotifyURL     string
+	ProjectClosedNotifyToken   string
+	ProjectClosedNotifyTimeout time.Duration
+
 	// ????????????? / ???????????????
 	ProcurementNotifyAppID     string
 	ProcurementNotifyAppSecret string
@@ -217,6 +222,10 @@ func Load() (Config, error) {
 		QualityNoticeAppSecret: env("NWBD_WS_QUALITY_NOTICE_APP_SECRET", ""),
 		QualityNoticeSource:    env("NWBD_WS_QUALITY_NOTICE_SOURCE", "rd"),
 		QualityNoticeTimeout:   time.Duration(envInt("NWBD_WS_QUALITY_NOTICE_TIMEOUT_SECONDS", 5)) * time.Second,
+
+		ProjectClosedNotifyURL:     strings.TrimRight(env("NWBD_WS_PROJECT_CLOSED_NOTIFY_URL", "https://service-gmo.workbench.nwbd.net/api/messages/push"), "/"),
+		ProjectClosedNotifyToken:   env("NWBD_WS_PROJECT_CLOSED_NOTIFY_TOKEN", ""),
+		ProjectClosedNotifyTimeout: time.Duration(envInt("NWBD_WS_PROJECT_CLOSED_NOTIFY_TIMEOUT_SECONDS", 5)) * time.Second,
 
 		ProcurementNotifyAppID:     env("NWBD_WS_PROCUREMENT_NOTIFY_APP_ID", ""),
 		ProcurementNotifyAppSecret: env("NWBD_WS_PROCUREMENT_NOTIFY_APP_SECRET", ""),

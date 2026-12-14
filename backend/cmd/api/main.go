@@ -22,6 +22,7 @@ import (
 	"nwbd-dev-workstation/internal/logging"
 	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/org"
+	"nwbd-dev-workstation/internal/projectnotice"
 	"nwbd-dev-workstation/internal/qualitynotice"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
@@ -53,6 +54,7 @@ func main() {
 
 	st := store.New(pool)
 	qualitynotice.Configure(cfg, st, log)
+	projectnotice.Configure(cfg, st, log)
 	client := dingtalk.NewClient(cfg)
 	approvalClient := dingtalk.NewApprovalClient(cfg)
 	authService := auth.NewService(cfg, st, client, log)
