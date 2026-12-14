@@ -107,7 +107,7 @@ async function load(): Promise<void> {
     } finally {
         loading.value = false;
     }
-    // 从「风险管理」页跳过来时定位到 ⑤ 区块（等 loading 结束、区块渲染完）
+    // 从「风险管理」页跳过来时定位到 ④ 区块（等 loading 结束、区块渲染完）
     if (route.query.focus === "risk") {
         await nextTick();
         document.getElementById("risk-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1078,10 +1078,10 @@ onMounted(load);
                 </ul>
             </section>
 
-            <!-- 里程碑与任务 -->
+            <!-- ① 里程碑与任务 -->
             <section class="mt-4 shell-card">
                 <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
-                    <h3 class="font-display text-[15px] text-ink">里程碑与任务</h3>
+                    <h3 class="font-display text-[15px] text-ink">① 里程碑与任务</h3>
                     <span class="text-[11px] text-ink-faint">
                         {{ detail.milestones.length }} 个里程碑 · {{ taskSummary.total }} 个任务
                     </span>
@@ -1209,10 +1209,106 @@ onMounted(load);
                 </div>
             </section>
 
-<!-- ④ 项目成员 -->
+            <!-- ② 合同与预算 -->
+            <section class="mt-4 grid gap-4 lg:grid-cols-2">
+                <div class="shell-card">
+                    <header class="border-b border-line px-5 py-3">
+                        <h3 class="font-display text-[15px] text-ink">② 合同与预算</h3>
+                    </header>
+                    <dl class="divide-y divide-line text-[12.5px]">
+                        <div class="flex justify-between px-5 py-2.5">
+                            <dt class="text-ink-faint">合同金额</dt>
+                            <dd class="text-ink">{{ fmtWan(project.contract_amount) }}</dd>
+                        </div>
+                        <div class="flex justify-between px-5 py-2.5">
+                            <dt class="text-ink-faint">预算</dt>
+                            <dd class="text-ink">{{ fmtWan(project.budget) }}</dd>
+                        </div>
+                        <div class="flex justify-between px-5 py-2.5">
+                            <dt class="text-ink-faint">已发生成本</dt>
+                            <dd :class="budgetAlert.startsWith('超支') ? 'text-danger' : 'text-ink'">
+                                {{ fmtWan(project.cost_actual) }}
+                                <span class="ml-2 text-[11px] text-ink-faint">{{ budgetAlert }}</span>
+                            </dd>
+                        </div>
+                        <div class="flex justify-between px-5 py-2.5">
+                            <dt class="text-ink-faint">人力预算 / 费率</dt>
+                            <dd class="text-ink">
+                                {{ fmtWan(project.labor_budget) }} /
+                                {{ project.labor_rate === null ? "未设置" : project.labor_rate + " 元·时" }}
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div class="shell-card">
+                    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
+                        <h3 class="font-display text-[15px] text-ink">附件</h3>
+                        <span class="rounded border px-2 py-0.5 text-[10.5px]" :class="planTone(detail.plan.status)">
+                            {{ detail.plan.status }}
+                        </span>
+                    </header>
+                    <div class="divide-y divide-line text-[12.5px]">
+                        <div class="flex items-center gap-3 px-5 py-3">
+                            <span class="w-24 shrink-0 text-ink-faint">策划书</span>
+                            <template v-if="detail.plan.uploaded">
+                                <a
+                                    :href="projectPlanURL(projectId)"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="min-w-0 flex-1 truncate text-ink hover:text-accent"
+                                >
+                                    {{ detail.plan.file_name }}
+                                </a>
+                                <span class="shrink-0 text-[10.5px] text-ink-faint">{{ sizeText(detail.plan.size) }}</span>
+                                <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click="openPlanPreview">预览</button>
+                            </template>
+                            <span v-else class="min-w-0 flex-1 truncate text-ink-faint">未上传</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 px-5 py-3">
+                            <span class="w-24 shrink-0 text-ink-faint">文件目录</span>
+                            <template v-if="fileDir && fileDir.status !== 'none' && fileDir.dir_name">
+                                <a
+                                    v-if="fileDir.link"
+                                    :href="fileDir.link"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="min-w-0 flex-1 truncate text-ink hover:text-accent"
+                                >
+                                    {{ fileDir.dir_name }}
+                                </a>
+                                <span v-else class="min-w-0 flex-1 truncate text-ink">{{ fileDir.dir_name }}</span>
+                                <span
+                                    class="shrink-0 rounded border px-1.5 py-0.5 text-[10.5px]"
+                                    :class="fileDirTone(fileDir.status)"
+                                >
+                                    {{ fileDirText(fileDir.status) }}
+                                </span>
+                            </template>
+                            <span v-else class="min-w-0 flex-1 truncate text-ink-faint">未创建</span>
+                            <button
+                                v-if="canRebuildDir"
+                                class="btn-ghost !py-0.5 text-[11px]"
+                                type="button"
+                                :disabled="rebuildingDir"
+                                @click="rebuildDir"
+                            >
+                                {{ rebuildingDir ? "补建中…" : "补建目录" }}
+                            </button>
+                        </div>
+                    </div>
+                    <p class="px-5 py-2 text-[10.5px] leading-relaxed text-ink-faint">
+                        <template v-if="detail.plan.uploaded && detail.plan.uploader_name">
+                            {{ detail.plan.uploader_name }} 于 {{ fmtDate(detail.plan.uploaded_at) }} 上传 ·
+                        </template>
+                        由「项目策划」任务的产出（.docx）解析，完成任务后填入阶段计划与预算。
+                    </p>
+                </div>
+            </section>
+<!-- ③ 项目成员 -->
             <section class="mt-4 shell-card">
                 <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
-                    <h3 class="font-display text-[15px] text-ink">④ 项目成员</h3>
+                    <h3 class="font-display text-[15px] text-ink">③ 项目成员</h3>
                     <p class="text-[11px] text-ink-faint">参与中 {{ memberSummary.active }} 人 · 记录共 {{ memberSummary.total }} 条</p>
                 </header>
                 <div v-if="!detail.members.length" class="px-5 py-6 text-[12px] text-ink-faint">还没有成员</div>
@@ -1235,11 +1331,11 @@ onMounted(load);
                 </ul>
             </section>
 
-            <!-- ⑤ 风险管理 -->
+            <!-- ④ 风险管理 -->
             <section id="risk-section" class="mt-4 shell-card">
                 <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
                     <div class="flex items-center gap-3">
-                        <h3 class="font-display text-[15px] text-ink">⑤ 风险管理</h3>
+                        <h3 class="font-display text-[15px] text-ink">④ 风险管理</h3>
                         <p class="text-[11px] text-ink-faint">
                             未解决 {{ riskSummary.open }} 项 · 共 {{ riskSummary.total }} 项
                             <template v-if="riskSummary.high"> · <span class="text-danger">高等级 {{ riskSummary.high }} 项</span></template>
@@ -1277,11 +1373,11 @@ onMounted(load);
                 </ul>
             </section>
 
-            <!-- ⑥ 项目变更 -->
+            <!-- ⑤ 项目变更 -->
             <section class="mt-4 shell-card">
                 <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
                     <div class="flex items-center gap-3">
-                        <h3 class="font-display text-[15px] text-ink">⑥ 项目变更</h3>
+                        <h3 class="font-display text-[15px] text-ink">⑤ 项目变更</h3>
                         <p class="text-[11px] text-ink-faint">共 {{ changes.length }} 条</p>
                     </div>
                     <button v-if="canManage" class="btn-quiet !py-1 text-[11.5px]" type="button" @click="changeOpen = true">
@@ -1320,13 +1416,6 @@ onMounted(load);
                 </ul>
             </section>
 
-            <section v-if="project.weekly_summary" class="mt-4 shell-card px-5 py-4">
-                <div class="flex items-center justify-between">
-                    <h3 class="font-display text-[15px] text-ink">周度总结</h3>
-                    <span class="text-[10.5px] text-ink-faint">{{ fmtDate(project.summary_at) }}</span>
-                </div>
-                <p class="mt-2 whitespace-pre-wrap text-[12px] leading-6 text-ink-soft">{{ project.weekly_summary }}</p>
-            </section>
         </template>
 
         <!-- ========== 弹窗 ========== -->
