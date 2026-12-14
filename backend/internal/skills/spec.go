@@ -24,6 +24,9 @@ type InputSpec struct {
 	Source      string   `yaml:"source" json:"source"`
 	From        []string `yaml:"from" json:"from"`
 	Kind        string   `yaml:"kind" json:"kind"`
+	// Match 是 upstream 取件时的产出文件名包含过滤：同一上游任务有多个同扩展名
+	// 产出时（如归零任务同时交付归零报告和修改版文档），用它精确命中要带入的文件。
+	Match string `yaml:"match" json:"match,omitempty"`
 }
 
 // Manifest 是 SKILL.md frontmatter 中平台关心的部分。
@@ -115,6 +118,7 @@ func normalizeInputSpec(spec InputSpec) InputSpec {
 	spec.Description = strings.TrimSpace(spec.Description)
 	spec.Source = strings.ToLower(strings.TrimSpace(spec.Source))
 	spec.Kind = strings.ToLower(strings.TrimSpace(spec.Kind))
+	spec.Match = strings.TrimSpace(spec.Match)
 	if spec.Source == "" {
 		if spec.Required {
 			spec.Source = "upload"

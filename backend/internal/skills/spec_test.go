@@ -48,3 +48,39 @@ inputs:
 		t.Fatalf("second spec = %+v", m.Inputs[1])
 	}
 }
+
+func TestParseManifestInputMatch(t *testing.T) {
+	text := `---
+name: demo
+description: 演示
+inputs:
+  - key: srs
+    title: 需求规格说明书（评审修改版）
+    required: true
+    accept: [docx]
+    source: upstream
+    from: [TT10]
+    match: "  需求规格说明书 "
+  - key: test_plan
+    source: upstream
+    from: [TT04]
+---
+`
+	m, err := ParseManifest(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Inputs) != 2 {
+		t.Fatalf("unexpected manifest: %+v", m)
+	}
+	if m.Inputs[0].Match != "需求规格说明书" {
+		t.Fatalf("match = %q, 应去掉首尾空白", m.Inputs[0].Match)
+	}
+	if m.Inputs[0].From[0] != "TT10" {
+		t.Fatalf("from = %v", m.Inputs[0].From)
+	}
+	// match 是可选字段，不声明时为空（不做过滤）。
+	if m.Inputs[1].Match != "" {
+		t.Fatalf("match should default empty, got %q", m.Inputs[1].Match)
+	}
+}

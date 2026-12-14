@@ -78,7 +78,7 @@ func resolveDeclaredInputs(
 			if len(from) == 0 {
 				from = depCodes
 			}
-			if f, taskType, taskName, ok := pickUpstreamFile(ctx, st, task.ProjectID, from, spec.Accept); ok {
+			if f, taskType, taskName, ok := pickUpstreamFile(ctx, st, task.ProjectID, from, spec.Accept, spec.Match); ok {
 				item.Status = "provided"
 				item.FileName = f.Name
 				item.FromTask = taskName
@@ -162,8 +162,10 @@ func pickPlatformFile(files []sandbox.InputFile, kind string) (sandbox.InputFile
 }
 
 // pickUpstreamFile 从指定任务类型中取最近已确认的产出，按 accept 顺序优先（docx 优先由技能声明控制）。
+// match 非空时只取文件名包含该串的产出，用于同一上游有多个同扩展名交付物时精确命中
+// （例如归零任务的「归零报告」与「评审修改版」两份 docx）。
 func pickUpstreamFile(
-	ctx context.Context, st *store.Store, projectID string, taskTypes, accept []string,
+	ctx context.Context, st *store.Store, projectID string, taskTypes, accept []string, match string,
 ) (sandbox.InputFile, string, string, bool) {
 	if len(taskTypes) == 0 {
 		return sandbox.InputFile{}, "", "", false
@@ -180,6 +182,9 @@ func pickUpstreamFile(
 		for _, ext := range accepts {
 			for _, a := range items {
 				if !strings.EqualFold(filepath.Ext(a.Name), ext) {
+					continue
+				}
+				if match != "" && !strings.Contains(a.Name, match) {
 					continue
 				}
 				content := a.Content
