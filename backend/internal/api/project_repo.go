@@ -152,3 +152,74 @@ func (a *API) projectRepoMissing(r *http.Request, task *store.BoardTask) (bool, 
 	}
 	return repoRequiredForTask(task, project.RepoURL), nil
 }
+
+// canBindTaskRepo ???????????????????????
+// ?????????????????????/?????? canEditTask ????
+func canBindTaskRepo(task *store.BoardTask, userID string, canEdit bool) bool {
+	if task == nil || strings.TrimSpace(userID) == "" {
+		return false
+	}
+	return task.OwnerID == userID || canEdit
+}
+
+// PATCH /api/my/tasks/{id}/repo ??????????????????????
+// ?????????????????????????????
+func (a *API) updateMyTaskRepo(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.requirePerm(w, r, "mytask")
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	task, err := a.store.GetBoardTask(r.Context(), id)
+	if err != nil {
+		a.fail(w, "??????", err)
+		return
+	}
+	if task == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "?????", nil)
+		return
+	}
+	canEdit := a.canEditTask(r.Context(), user, task)
+	if !canBindTaskRepo(task, user.ID, canEdit) {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "??????????????????????????", nil)
+		return
+	}
+	if !store.IsCodingTaskType(task.TaskTypeCode) {
+		writeError(w, http.StatusUnprocessableEntity, "NOT_CODING_TASK", "????/?????????????", nil)
+		return
+	}
+
+	var payload struct {
+		RepoURL       string `json:"repo_url"`
+		DefaultBranch string `json:"default_branch"`
+	}
+	if err := decodeJSON(r, &payload); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "??????", nil)
+		return
+	}
+	repoURL, err := NormalizeRepoURL(payload.RepoURL)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REPO_URL", err.Error(), nil)
+		return
+	}
+	branch, err := NormalizeRepoBranch(payload.DefaultBranch)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_BRANCH", err.Error(), nil)
+		return
+	}
+	if err := a.store.UpdateProject(r.Context(), task.ProjectID, store.ProjectUpdate{
+		RepoURL: &repoURL, DefaultBranch: &branch,
+	}); err != nil {
+		a.fail(w, "??????????", err)
+		return
+	}
+	a.writeAudit(r, "task.repo", "task", task.ID, map[string]any{
+		"project_id": task.ProjectID, "repo_url": repoURL, "default_branch": branch, "actor": user.Name,
+	})
+	project, _ := a.store.GetProject(r.Context(), task.ProjectID)
+	if project == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "?????", nil)
+		return
+	}
+	writeOK(w, projectView(project))
+}

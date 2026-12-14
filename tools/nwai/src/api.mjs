@@ -49,6 +49,11 @@ export class PlatformApi {
     return this.request(`/api/projects/${projectId}/repo`, { method: "PATCH", body: payload });
   }
 
+  /** ????????????????????? */
+  updateMyTaskRepo(taskId, payload) {
+    return this.request(`/api/my/tasks/${taskId}/repo`, { method: "PATCH", body: payload });
+  }
+
   listMyTasks() {
     return this.request("/api/my/tasks");
   }

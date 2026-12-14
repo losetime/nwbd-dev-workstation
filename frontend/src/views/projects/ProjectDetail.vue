@@ -19,7 +19,6 @@ import {
     saveProjectPersonnel,
     updateMilestone,
     updateProject,
-    updateProjectRepo,
     updateProjectStatus,
     updateRisk,
     updateRiskFlag,
@@ -375,36 +374,6 @@ async function saveInfo(): Promise<void> {
     await run(() => updateProject(projectId.value, payload), "项目信息已更新");
 }
 
-// ---------- 代码仓库 ----------
-const repoForm = ref({ repo_url: "", default_branch: "main" });
-
-function openRepo(): void {
-    const p = project.value;
-    if (!p) return;
-    repoForm.value = {
-        repo_url: p.repo_url || "",
-        default_branch: p.default_branch || "main",
-    };
-    modal.value = "repo";
-}
-
-async function saveRepo(): Promise<void> {
-    const repoURL = repoForm.value.repo_url.trim();
-    if (!repoURL) {
-        modalError.value = "请填写仓库地址，例如 git@git.nwbd.net:course/exam.git";
-        return;
-    }
-    await run(
-        () =>
-            updateProjectRepo(projectId.value, {
-                repo_url: repoURL,
-                default_branch: repoForm.value.default_branch.trim() || "main",
-            }),
-        "代码仓库已保存",
-    );
-}
-
-// ---------- 状态 / 风险标识 ----------
 const statusValue = ref("");
 const riskValue = ref("");
 
@@ -1017,19 +986,7 @@ onMounted(load);
                                 · {{ fmtDate(project.plan_start) }} ~ {{ fmtDate(project.plan_end) }}
                             </span>
                         </p>
-                        <p class="mt-1 text-[12px]">
-                            <template v-if="project.repo_url">
-                                <span class="text-ink-faint">代码仓库</span>
-                                <span class="ml-1 font-mono text-[11px] text-ink-soft">{{ project.repo_url }}</span>
-                                <span class="ml-1.5 text-ink-faint">默认分支 {{ project.default_branch || "main" }}</span>
-                            </template>
-                            <span
-                                v-else
-                                class="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[10.5px] text-amber-700"
-                            >
-                                未绑定代码仓库：编码任务需先在项目设置中绑定
-                            </span>
-                        </p>
+                        
                     </div>
                     <div class="text-right">
                         <p class="font-display text-[26px] leading-none text-ink">
@@ -1055,7 +1012,7 @@ onMounted(load);
                     </button>
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPlan">填写节点计划</button>
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openExecConfig">执行配置</button>
-                    <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRepo">代码仓库</button>
+                    
             <button v-if="canManage" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPersonnel">项目人员</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRisk">标记风险</button>
@@ -1517,35 +1474,7 @@ onMounted(load);
             </template>
         </Modal>
 
-        <Modal :open="modal === 'repo'" title="代码仓库" width="620px" @close="closeModal">
-            <p class="text-[11px] leading-relaxed text-ink-faint">
-                平台登记的仓库地址是事实来源，本地 Agent 会按这个地址自动 clone 到本机工作区。
-                只保存地址，不要填写 Git 密码或 token；内网仓库请用 SSH key 或平台凭证访问。
-            </p>
-            <div class="mt-3 grid gap-3">
-                <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">仓库地址</span>
-                    <input
-                        v-model="repoForm.repo_url"
-                        class="field font-mono !text-[12px]"
-                        placeholder="git@git.nwbd.net:course/exam.git"
-                    />
-                </label>
-                <label class="flex flex-col gap-1">
-                    <span class="label !mb-0">默认分支</span>
-                    <input v-model="repoForm.default_branch" class="field font-mono !text-[12px]" placeholder="main" />
-                </label>
-            </div>
-            <p class="mt-3 text-[10.5px] leading-relaxed text-ink-faint">
-                支持 git@host:group/repo.git、https://host/group/repo.git、ssh://git@host/group/repo.git。
-                未绑定仓库时编码任务不能开始，任务列表也不会展示任务包。
-            </p>
-            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
-            <template #footer>
-                <button class="btn-quiet" type="button" @click="closeModal">取消</button>
-                <button class="btn-solid" type="button" :disabled="saving" @click="saveRepo">{{ saving ? "保存中…" : "保存" }}</button>
-            </template>
-        </Modal>
+        
 
         <Modal :open="modal === 'status'" title="修改项目状态" width="420px" @close="closeModal">
             <div class="grid grid-cols-2 gap-2">

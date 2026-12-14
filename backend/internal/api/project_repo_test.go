@@ -79,3 +79,19 @@ func TestRepoRequiredForTask(t *testing.T) {
 		}
 	}
 }
+
+func TestCanBindTaskRepo(t *testing.T) {
+	task := &store.BoardTask{OwnerID: "dev-1", TaskTypeCode: "TT18"}
+	if !canBindTaskRepo(task, "dev-1", false) {
+		t.Fatal("???????????")
+	}
+	if !canBindTaskRepo(task, "pm-1", true) {
+		t.Fatal("??????????")
+	}
+	if canBindTaskRepo(task, "other-1", false) {
+		t.Fatal("???????????")
+	}
+	if canBindTaskRepo(nil, "dev-1", true) {
+		t.Fatal("???????")
+	}
+}

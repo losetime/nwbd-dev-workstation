@@ -28,6 +28,7 @@ import {
     taskTone,
     updateMyTask,
     updateMyTaskStatus,
+    updateMyTaskRepo,
     updateSubtask,
     updateTaskPackage,
     uploadArtifact,
@@ -121,7 +122,12 @@ const supportsPackages = computed(
     () => task.value?.task_type_code === "TT18" || task.value?.task_type_code === "TT19",
 );
 const canEditPackages = computed(() => isOwner.value || canEdit.value);
+const canBindRepo = computed(() => supportsPackages.value && (isOwner.value || canEdit.value));
 const packagePassed = computed(() => packages.value.filter((p) => p.status === "已通过").length);
+const repoUrl = ref("");
+const repoBranch = ref("main");
+const repoForm = ref({ repo_url: "", default_branch: "main" });
+const repoSaving = ref(false);
 
 const timesheet = ref<TimesheetInfo | null>(null);
 const timesheetDetailOpen = ref(false);
@@ -363,6 +369,8 @@ async function load(silent = false): Promise<void> {
         canEdit.value = data.can_edit;
         canOperate.value = data.can_operate;
         isOwner.value = data.is_owner;
+        repoUrl.value = data.repo_url || "";
+        repoBranch.value = data.default_branch || "main";
         await loadPackages();
         try {
             skillInputs.value = await listSkillInputs(taskId.value);
@@ -413,6 +421,36 @@ async function changeStatus(status: string): Promise<void> {
 // 进展只由 agent 通过 skill 记录，页面不提供手动录入
 
 /** 开始执行：第一次开始、延期后继续、已完成后重新打开都走这里。 */
+
+function openRepo(): void {
+    repoForm.value = { repo_url: repoUrl.value, default_branch: repoBranch.value || "main" };
+    modalError.value = "";
+    modal.value = "repo";
+}
+
+async function saveRepo(): Promise<void> {
+    const repoURL = repoForm.value.repo_url.trim();
+    if (!repoURL) {
+        modalError.value = "请填写仓库地址";
+        return;
+    }
+    repoSaving.value = true;
+    modalError.value = "";
+    try {
+        await updateMyTaskRepo(taskId.value, {
+            repo_url: repoURL,
+            default_branch: repoForm.value.default_branch.trim() || "main",
+        });
+        toast.success("代码仓库已保存");
+        modal.value = "";
+        await load(true);
+    } catch (err) {
+        modalError.value = err instanceof Error ? err.message : "保存失败";
+    } finally {
+        repoSaving.value = false;
+    }
+}
+
 async function startRun(): Promise<void> {
     try {
         const result = await startTask(taskId.value);
@@ -960,6 +998,9 @@ onUnmounted(() => {
                     >
                         {{ archiveSaving ? "归档中…" : task.archive_status === "待审批" ? "立即归档" : "重试归档" }}
                     </button>
+                    <button v-if="canBindRepo" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRepo">
+                        {{ repoUrl ? "修改仓库" : "绑定仓库" }}
+                    </button>
                     <button v-if="canEdit" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openEdit">编辑</button>
                     <a
                         v-if="templateName"
@@ -992,6 +1033,25 @@ onUnmounted(() => {
                     </section>
 
                     <!-- 开发任务包：只对编码、自测试任务显示 -->
+                    <section v-if="supportsPackages" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-display text-[15px] text-ink">代码仓库</h3>
+                                <p class="mt-1 text-[11px] text-ink-faint">编码任务开始前需要先绑定项目代码仓库。</p>
+                            </div>
+                            <button v-if="canBindRepo" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="repoSaving" @click="openRepo">
+                                {{ repoUrl ? "修改仓库" : "绑定仓库" }}
+                            </button>
+                        </div>
+                        <div v-if="repoUrl" class="mt-2 rounded-lg border border-line bg-white px-3 py-2 text-[12px]">
+                            <p class="break-all font-mono text-[11.5px] text-ink-soft">{{ repoUrl }}</p>
+                            <p class="mt-1 text-[10.5px] text-ink-faint">默认分支 {{ repoBranch || "main" }}</p>
+                        </div>
+                        <p v-else class="mt-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-700">
+                            未绑定代码仓库。请先绑定仓库地址，否则编码任务不能开始，也不会展示任务包。
+                        </p>
+                    </section>
+
                     <section v-if="supportsPackages && task.status !== '已废弃'" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
@@ -1666,6 +1726,28 @@ onUnmounted(() => {
             <template #footer>
                 <button class="btn-quiet" type="button" @click="modal = ''">取消</button>
                 <button class="btn-solid" type="button" :disabled="saving" @click="submitComplete">{{ saving ? "提交中…" : "提交并完成" }}</button>
+            </template>
+        </Modal>
+
+        <Modal :open="modal === 'repo'" title="代码仓库" width="620px" @close="modal = ''">
+            <p class="text-[11px] leading-relaxed text-ink-faint">
+                平台登记的仓库地址是事实来源，本地 Agent 会按这个地址自动 clone 到本机工作区。
+                只保存地址，不要填写 Git 密码或 token。
+            </p>
+            <div class="mt-3 grid gap-3">
+                <label class="flex flex-col gap-1">
+                    <span class="label !mb-0">仓库地址</span>
+                    <input v-model="repoForm.repo_url" class="field font-mono !text-[12px]" placeholder="git@git.nwbd.net:course/exam.git" />
+                </label>
+                <label class="flex flex-col gap-1">
+                    <span class="label !mb-0">默认分支</span>
+                    <input v-model="repoForm.default_branch" class="field font-mono !text-[12px]" placeholder="main" />
+                </label>
+            </div>
+            <p v-if="modalError" class="rounded-md mt-3 border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[12px] text-danger">{{ modalError }}</p>
+            <template #footer>
+                <button class="btn-quiet" type="button" @click="modal = ''">取消</button>
+                <button class="btn-solid" type="button" :disabled="repoSaving" @click="saveRepo">{{ repoSaving ? "保存中..." : "保存" }}</button>
             </template>
         </Modal>
 

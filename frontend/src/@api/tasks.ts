@@ -150,6 +150,10 @@ export interface TaskDetail {
     can_operate: boolean;
     can_review: boolean;
     is_owner: boolean;
+    /** ??????????????????????? */
+    repo_url?: string;
+    default_branch?: string;
+    project_code?: string;
     creator_name: string;
     /** 任务类型配置的模板文件名；空表示没有模板。 */
     template_name?: string;
@@ -354,6 +358,17 @@ export function updateMyTaskStatus(id: string, status: string): Promise<{ ok: bo
     return request<{ ok: boolean }>(`/api/my/tasks/${id}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
+    });
+}
+
+/** ??????????????????? */
+export function updateMyTaskRepo(
+    id: string,
+    payload: { repo_url: string; default_branch: string },
+): Promise<unknown> {
+    return request(`/api/my/tasks/${id}/repo`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
     });
 }
 

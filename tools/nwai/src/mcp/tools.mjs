@@ -664,6 +664,7 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
       type: "object",
       properties: {
         project_code: { type: "string", description: "平台项目编号，例如 26HT112" },
+        task_id: { type: "string", description: "\u53ef\u9009\uff0c\u7f16\u7801\u4efb\u52a1 ID\uff1b\u5f00\u53d1\u4eba\u5458\u53ef\u901a\u8fc7\u81ea\u5df1\u7684\u4efb\u52a1\u7ed1\u5b9a\u9879\u76ee\u4ed3\u5e93" },
         repo_url: {
           type: "string",
           description: "仓库地址，支持 git@host:group/repo.git、https://host/group/repo.git、ssh://git@host/group/repo.git",
@@ -691,14 +692,42 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
         );
       }
 
+      // Prefer task-level binding when the developer owns a coding task.
+      let bindTaskId = String(args.task_id || "").trim();
+      if (bindTaskId) {
+        const detail = await client.getTask(bindTaskId);
+        const bindTask = normalizeTask(detail);
+        if (bindTask.project_id !== project.id) {
+          throw new McpError(
+            "TASK_PROJECT_MISMATCH",
+            `\u4efb\u52a1 ${bindTaskId} \u4e0d\u5c5e\u4e8e\u9879\u76ee ${code}\uff0c\u8bf7\u68c0\u67e5\u53c2\u6570\u3002`,
+            { task_id: bindTaskId, project_code: code },
+          );
+        }
+      } else {
+        try {
+          const mine = await client.listMyTasks();
+          const candidate = (mine?.items || []).find(
+            (item) => item.project_id === project.id && isCodingTaskType(item.task_type_code),
+          );
+          if (candidate) bindTaskId = candidate.id;
+        } catch (err) {
+          logDebug("\u8bfb\u53d6\u6211\u7684\u4efb\u52a1\u5931\u8d25\uff0c\u5c1d\u8bd5\u9879\u76ee\u7ea7\u7ed1\u5b9a", err.message);
+        }
+      }
+
       try {
-        await client.updateProjectRepo(project.id, { repo_url: repoUrl, default_branch: branch });
+        if (bindTaskId) {
+          await client.updateMyTaskRepo(bindTaskId, { repo_url: repoUrl, default_branch: branch });
+        } else {
+          await client.updateProjectRepo(project.id, { repo_url: repoUrl, default_branch: branch });
+        }
       } catch (err) {
         if (err.status === 403) {
           throw new McpError(
             "FORBIDDEN",
-            `没有权限为项目 ${code} 绑定代码仓库，请联系项目经理或部门经理。`,
-            { project_code: code, status: err.status },
+            `\u6ca1\u6709\u6743\u9650\u4e3a\u9879\u76ee ${code} \u7ed1\u5b9a\u4ee3\u7801\u4ed3\u5e93\u3002\u8bf7\u7528\u7f16\u7801\u4efb\u52a1\u8d1f\u8d23\u4eba\u7684\u8d26\u53f7\u64cd\u4f5c\uff0c\u6216\u8054\u7cfb\u9879\u76ee\u7ecf\u7406\u3002`,
+            { project_code: code, task_id: bindTaskId || null, status: err.status },
           );
         }
         throw err;
@@ -735,6 +764,7 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
         name: entry.name,
         repo_url: repoUrl,
         default_branch: branch,
+        bound_via_task_id: bindTaskId || null,
         workspace_path: workspace.path,
         cloned: workspace.cloned,
         workspace_root: workspaceRootFor(cfg),
