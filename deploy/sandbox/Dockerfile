@@ -34,11 +34,13 @@ RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
         poppler-utils unzip git ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
-# 技能脚本依赖：python-pptx / lxml 克隆引擎，markitdown 读 docx，pymupdf 做 PDF 视觉校验。
+# 技能脚本依赖：python-pptx / lxml 克隆引擎，markitdown 读 docx，pymupdf 做 PDF 视觉校验，
+# openpyxl 读写 xlsx 采购结果表，pypdf 读取合同技术要求 PDF。
 RUN pip3 install --no-cache-dir --break-system-packages \
         -i "${PIP_INDEX}" \
         python-pptx==1.0.2 python-docx==1.1.2 lxml==5.3.0 pillow==11.0.0 \
-        pymupdf==1.25.1 "markitdown[docx]==0.1.1"
+        pymupdf==1.25.1 "markitdown[docx]==0.1.1" \
+        openpyxl==3.1.5 pypdf==5.1.0
 
 # OpenCode CLI：固定版本，任务里不跟最新漂。
 RUN npm config set registry "${NPM_REGISTRY}" \

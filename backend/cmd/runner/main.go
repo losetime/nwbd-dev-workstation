@@ -63,6 +63,11 @@ func main() {
 	} else if n > 0 {
 		log.Warn("已清理残留执行记录", "count", n)
 	}
+	if n, err := st.ResetRunningTaskAssist(ctx); err != nil {
+		log.Warn("重置残留辅助任务失败", "error", err)
+	} else if n > 0 {
+		log.Warn("已重置残留辅助任务", "count", n)
+	}
 
 	executors, err := st.ListExecutors(ctx)
 	if err != nil {
@@ -121,6 +126,11 @@ func main() {
 		go func() {
 			defer wg.Done()
 			chatLoop(ctx, st, deps, log, interval)
+		}()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			assistLoop(ctx, st, deps, log, interval)
 		}()
 	}
 

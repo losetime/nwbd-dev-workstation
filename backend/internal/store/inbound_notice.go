@@ -1,4 +1,4 @@
-﻿package store
+package store
 
 import (
 	"context"
@@ -197,6 +197,21 @@ func (s *Store) FindActiveTT34Task(ctx context.Context, projectID string) (*Boar
 		return nil, errors.New("项目下存在多个 TT34 采购任务，无法唯一定位")
 	}
 	return &pick[0], nil
+}
+
+// LatestProcurementEventID 取任务下最近一次采购比价入站事件，用于只保留最新一次辅助任务。
+func (s *Store) LatestProcurementEventID(ctx context.Context, taskID string) (string, error) {
+	var eventID string
+	err := s.pool.QueryRow(ctx, `
+		SELECT external_event_id
+		FROM inbound_notice
+		WHERE source = 'procurement' AND kind = 'price_compare' AND task_id = $1
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1`, taskID).Scan(&eventID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return eventID, err
 }
 
 func normalizeInboundText(v string, max int) string {

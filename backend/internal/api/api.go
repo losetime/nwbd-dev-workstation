@@ -200,6 +200,9 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/my/tasks/{id}/packages/{pid}/export", a.exportTaskPackage)
 	mux.HandleFunc("GET /api/my/tasks/{id}/timesheet", a.getTaskTimesheet)
 	mux.HandleFunc("POST /api/my/tasks/{id}/timesheet", a.saveTaskTimesheet)
+	// 智能核对：采购比价通知触发的辅助任务（不进入产出）
+	mux.HandleFunc("GET /api/my/tasks/{id}/assist-tasks/{kind}", a.getTaskAssist)
+	mux.HandleFunc("GET /api/my/tasks/{id}/assist-tasks/{kind}/file", a.downloadTaskAssistFile)
 	mux.HandleFunc("GET /api/my/tasks/{id}/conversation", a.getTaskConversation)
 	mux.HandleFunc("POST /api/my/tasks/{id}/conversation/messages", a.sendTaskMessage)
 	mux.HandleFunc("POST /api/my/tasks/{id}/conversation/save", a.saveTaskConversationArtifact)

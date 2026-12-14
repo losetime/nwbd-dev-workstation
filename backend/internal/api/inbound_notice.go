@@ -94,6 +94,8 @@ func (a *API) receiveProcurementPriceCompare(w http.ResponseWriter, r *http.Requ
 	if !duplicate {
 		_ = a.store.AddTaskEvent(r.Context(), task.ID, "inbound_notice",
 			"收到采购比价通知，待负责人确认："+title, "", "采购部", "info", task.AttemptCount)
+		// 只保留最新一次：新的比价事件到来时重新准备并覆盖旧的智能核对任务。
+		a.launchProcurementAssist(project, task, req.EventID, req.FileURL)
 	}
 
 	writeOK(w, map[string]any{

@@ -15,6 +15,7 @@ import {
     dismissTaskRestart,
     generateTaskPackages,
     getMyTask,
+    getTaskAssist,
     getTimesheet,
     listSkillInputs,
     listSkills,
@@ -25,6 +26,7 @@ import {
     skillInputFileURL,
     startTask,
     taskPackageExportURL,
+    taskAssistFileURL,
     taskTone,
     updateMyTask,
     updateMyTaskStatus,
@@ -39,6 +41,7 @@ import {
     type SkillItem,
     type Subtask,
     type TaskArtifact,
+    type TaskAssist,
     type TaskEvent,
     type TaskPackage,
     type TaskPackageAcceptance,
@@ -117,6 +120,49 @@ const packageBusy = ref(false);
 const packageExpanded = ref<Record<string, boolean>>({});
 const newPackageName = ref("");
 const newPackagePath = ref("");
+
+// 智能核对：TT34 采购任务的辅助任务（不进入产出）
+const ASSIST_KIND = "procurement_review";
+const assist = ref<TaskAssist | null>(null);
+let assistTimer: number | undefined;
+
+const supportsAssist = computed(() => task.value?.task_type_code === "TT34");
+const assistStatusTone = computed(() => {
+    switch (assist.value?.status) {
+        case "已完成":
+            return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
+        case "失败":
+            return "border-danger/30 bg-danger-soft text-danger";
+        case "执行中":
+            return "border-blue-500/30 bg-blue-50 text-blue-700";
+        default:
+            return "border-amber-500/40 bg-amber-50 text-amber-700";
+    }
+});
+const assistConclusion = computed(() => {
+    const summary = assist.value?.summary ?? {};
+    const conclusion = typeof summary.conclusion === "string" ? summary.conclusion.trim() : "";
+    if (conclusion) return conclusion;
+    const status = typeof summary.status === "string" ? summary.status.trim() : "";
+    if (status) return status;
+    return assist.value?.result_file_name ?? "";
+});
+const assistHints = computed<string[]>(() => {
+    const summary = assist.value?.summary;
+    if (!summary) return [];
+    const out: string[] = [];
+    for (const key of ["pending", "tips", "notes", "message", "warnings"]) {
+        const value = summary[key];
+        if (Array.isArray(value)) {
+            for (const item of value) {
+                if (typeof item === "string" && item.trim()) out.push(item.trim());
+            }
+        } else if (typeof value === "string" && value.trim()) {
+            out.push(value.trim());
+        }
+    }
+    return out;
+});
 
 const supportsPackages = computed(
     () => task.value?.task_type_code === "TT18" || task.value?.task_type_code === "TT19",
@@ -372,6 +418,7 @@ async function load(silent = false): Promise<void> {
         repoUrl.value = data.repo_url || "";
         repoBranch.value = data.default_branch || "main";
         await loadPackages();
+        await loadAssist();
         try {
             skillInputs.value = await listSkillInputs(taskId.value);
         } catch {
@@ -551,6 +598,34 @@ async function loadPackages(): Promise<void> {
         packages.value = data.items ?? [];
     } catch {
         packages.value = [];
+    }
+}
+
+function stopAssistPoll(): void {
+    if (assistTimer) {
+        window.clearTimeout(assistTimer);
+        assistTimer = undefined;
+    }
+}
+
+/** 读取最新一条智能核对；待执行/执行中每 4 秒轮询，完成后停止。 */
+async function loadAssist(): Promise<void> {
+    stopAssistPoll();
+    if (!supportsAssist.value) {
+        assist.value = null;
+        return;
+    }
+    try {
+        const data = await getTaskAssist(taskId.value, ASSIST_KIND);
+        assist.value = data;
+        if (data.status === "待执行" || data.status === "执行中") {
+            assistTimer = window.setTimeout(() => {
+                void loadAssist();
+            }, 4000);
+        }
+    } catch {
+        // 首次到达前接口返回 404；保留已有的最新结果，避免轮询抖动时区块闪空。
+        if (!assist.value) assist.value = null;
     }
 }
 
@@ -926,6 +1001,7 @@ if (!document.hidden && !skillModalOpen.value && !reworkOpen.value && task.value
 
 onUnmounted(() => {
     if (timer) window.clearInterval(timer);
+    stopAssistPoll();
 });
 </script>
 
@@ -1027,6 +1103,62 @@ onUnmounted(() => {
                         <h3 class="font-display text-[15px] text-ink">任务描述</h3>
                         <p v-if="task.description" class="mt-2 whitespace-pre-wrap text-[12.5px] leading-6 text-ink-soft">{{ task.description }}</p>
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未填写描述</p>
+                    </section>
+
+                    <!-- 智能核对：采购比价通知自动触发，只展示最新一次，不进入产出 -->
+                    <section v-if="supportsAssist" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-display text-[15px] text-ink">智能核对</h3>
+                                <span
+                                    v-if="assist"
+                                    class="rounded-full border px-2 py-0.5 text-[10.5px]"
+                                    :class="assistStatusTone"
+                                >
+                                    {{ assist.status }}
+                                </span>
+                            </div>
+                            <span v-if="assist?.updated_at" class="text-[10.5px] text-ink-faint">
+                                {{ fmtTime(assist.updated_at) }} 更新
+                            </span>
+                        </div>
+
+                        <template v-if="assist">
+                            <p class="mt-2 text-[12.5px] leading-6 text-ink-soft">
+                                结论：<span class="text-ink">{{ assistConclusion || "—" }}</span>
+                            </p>
+                            <p
+                                v-if="assist.status === '待执行' || assist.status === '执行中'"
+                                class="mt-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-700"
+                            >
+                                采购比价结果已收到，平台正在后台生成采购意见与原因描述，通常 1–3 分钟完成，本区块会自动刷新。
+                            </p>
+                            <div v-if="assist.result_file_name" class="mt-2">
+                                <a
+                                    class="btn-quiet !py-1 text-[11.5px]"
+                                    :href="taskAssistFileURL(task.id, ASSIST_KIND)"
+                                    target="_blank"
+                                    rel="noopener"
+                                >
+                                    下载核对结果：{{ assist.result_file_name }}
+                                </a>
+                            </div>
+                            <p
+                                v-if="assist.error"
+                                class="mt-2 rounded-md border border-danger/30 bg-danger-soft/60 px-3 py-2 text-[11.5px] leading-6 text-danger"
+                            >
+                                {{ assist.error }}
+                            </p>
+                            <div v-if="assistHints.length" class="mt-2 rounded-md border border-line bg-paper px-3 py-2">
+                                <p class="text-[11px] text-ink-faint">待补资料 / 提示</p>
+                                <ul class="mt-1 list-disc space-y-0.5 pl-4 text-[11.5px] leading-5 text-ink-soft">
+                                    <li v-for="hint in assistHints" :key="hint">{{ hint }}</li>
+                                </ul>
+                            </div>
+                        </template>
+                        <p v-else class="mt-2 text-[12px] leading-6 text-ink-faint">
+                            暂无核对结果。采购比价结果推送后，平台会自动获取结果表并在后台核对，不需要负责人上传。
+                        </p>
                     </section>
 
                     <!-- 开发任务包：只对编码、自测试任务显示 -->

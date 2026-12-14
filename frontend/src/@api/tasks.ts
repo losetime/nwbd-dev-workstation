@@ -353,6 +353,30 @@ export function getMyTask(id: string): Promise<TaskDetail> {
     return request<TaskDetail>(`/api/my/tasks/${id}`);
 }
 
+/** 任务辅助任务（智能核对）最新一条。 */
+export interface TaskAssist {
+    id: string;
+    kind: string;
+    status: "待执行" | "执行中" | "已完成" | "失败" | string;
+    result_file_name: string;
+    error: string;
+    summary: Record<string, unknown>;
+    updated_at: string;
+    finished_at: string | null;
+}
+
+/** 读取任务最新辅助任务；没有记录时接口返回 404，由调用方处理。 */
+export function getTaskAssist(taskId: string, kind: string): Promise<TaskAssist> {
+    return request<TaskAssist>(
+        `/api/my/tasks/${taskId}/assist-tasks/${encodeURIComponent(kind)}`,
+    );
+}
+
+/** 辅助任务结果文件下载地址。 */
+export function taskAssistFileURL(taskId: string, kind: string): string {
+    return `/api/my/tasks/${taskId}/assist-tasks/${encodeURIComponent(kind)}/file`;
+}
+
 /** 改状态。 */
 export function updateMyTaskStatus(id: string, status: string): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>(`/api/my/tasks/${id}/status`, {
