@@ -76,7 +76,12 @@ if (-not $nodeExe) {
     Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
     $tmp = Join-Path $env:TEMP "nwai-node-extract"
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
-    Expand-Archive -Path $zip -DestinationPath $tmp -Force
+    if (Get-Command tar -ErrorAction SilentlyContinue) {
+        New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+        tar -xf $zip -C $tmp
+    } else {
+        Expand-Archive -Path $zip -DestinationPath $tmp -Force
+    }
     $inner = Get-ChildItem $tmp -Directory | Select-Object -First 1
     if (Test-Path $NodeDir) { Remove-Item $NodeDir -Recurse -Force }
     Move-Item $inner.FullName $NodeDir
@@ -117,7 +122,12 @@ Invoke-WebRequest -Uri $pkgUrl -OutFile $pkgZip -UseBasicParsing
 if (Test-Path $InstallDir) {
     Get-ChildItem $InstallDir -Exclude "config.local" | Remove-Item -Recurse -Force
 }
-Expand-Archive -Path $pkgZip -DestinationPath $InstallDir -Force
+New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+if (Get-Command tar -ErrorAction SilentlyContinue) {
+    tar -xf $pkgZip -C $InstallDir
+} else {
+    Expand-Archive -Path $pkgZip -DestinationPath $InstallDir -Force
+}
 Remove-Item $pkgZip -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
 
@@ -153,7 +163,7 @@ $cfgFile = Join-Path $cfgDir "config.json"
 if (-not (Test-Path $cfgFile)) {
     New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
     $cfg = '{"platform":"' + $Platform + '","token":"","user":null,"model":null,"projects":{}}'
-    Set-Content -Path $cfgFile -Value $cfg -Encoding UTF8
+    [IO.File]::WriteAllText($cfgFile, $cfg, [Text.UTF8Encoding]::new($false))
     Write-Ok "已写入平台地址：$Platform"
 }
 
