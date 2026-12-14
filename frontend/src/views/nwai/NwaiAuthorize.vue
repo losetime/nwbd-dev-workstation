@@ -21,6 +21,11 @@ const params = computed(() => ({
 async function load(): Promise<void> {
     loading.value = true;
     error.value = "";
+    if (!params.value.state || !params.value.code_challenge || !params.value.redirect_uri) {
+        loading.value = false;
+        error.value = "授权参数缺失，请回到终端重新执行 nwai login";
+        return;
+    }
     try {
         info.value = await getNwaiAuthorizeInfo(params.value);
     } catch (err) {

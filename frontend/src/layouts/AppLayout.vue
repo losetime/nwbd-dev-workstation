@@ -217,9 +217,10 @@ async function onSwitchRole(event: Event): Promise<void> {
     switching.value = true;
     try {
         const result = await switchUser(id);
-        // 把新令牌写进本地，用户信息页可以直接复制给 agent 用
+        // 把新令牌写进本地，用户信息页可以直接复制给 agent 用；
+        // 在 nwai 授权页切换用户时保留查询参数，避免丢失 redirect_uri。
         auth.setSession(result.user, result.token);
-        window.location.assign("/");
+        window.location.assign(route.name === "nwai-authorize" ? route.fullPath : "/");
     } catch {
         switching.value = false;
         select.value = "";
