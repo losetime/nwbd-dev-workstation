@@ -252,10 +252,31 @@ export function prepareWorkspace({
     maxBuffer: 4 * 1024 * 1024,
   });
   if (checkout.status !== 0) {
+    // Empty repositories have no HEAD; create the initial branch instead of failing.
+    const head = spawnSync("git", ["rev-parse", "--verify", "HEAD"], {
+      cwd: target,
+      encoding: "utf8",
+    });
+    if (head.status !== 0) {
+      const createBranch = spawnSync("git", ["checkout", "-b", branch], {
+        cwd: target,
+        encoding: "utf8",
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      if (createBranch.status !== 0) {
+        const detail = trimDetail(createBranch.stderr || createBranch.stdout);
+        throw new WorkspaceError(
+          "BRANCH_NOT_FOUND",
+          `\u4ed3\u5e93\u5df2 clone \u5230 ${target}\uff0c\u4f46\u521b\u5efa\u9ed8\u8ba4\u5206\u652f ${branch} \u5931\u8d25\uff1a${detail || "\u5206\u652f\u4e0d\u5b58\u5728"}`,
+          { repo_url: url, path: target, branch },
+        );
+      }
+      return { path: target, cloned: true, existing: false, branch, remote: url, empty: true };
+    }
     const detail = trimDetail(checkout.stderr || checkout.stdout);
     throw new WorkspaceError(
       "BRANCH_NOT_FOUND",
-      `仓库已 clone 到 ${target}，但切换默认分支 ${branch} 失败：${detail || "分支不存在"}`,
+      `\u4ed3\u5e93\u5df2 clone \u5230 ${target}\uff0c\u4f46\u5207\u6362\u9ed8\u8ba4\u5206\u652f ${branch} \u5931\u8d25\uff1a${detail || "\u5206\u652f\u4e0d\u5b58\u5728"}`,
       { repo_url: url, path: target, branch },
     );
   }
