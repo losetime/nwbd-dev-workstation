@@ -76,6 +76,8 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /internal/dev/rebuild", a.devGuard(a.devRebuild))
 	mux.HandleFunc("POST /internal/dev/clear-projects", a.devGuard(a.devClearProjects))
 	mux.HandleFunc("GET /api/meta", a.meta)
+	// 通用连接清单：免登录，供 Agent 安装并注册本地 MCP
+	mux.HandleFunc("GET /api/mcp/manifest", a.mcpManifest)
 
 	mux.HandleFunc("GET /api/auth/config", a.authConfig)
 	mux.HandleFunc("POST /api/auth/device", a.startDevice)
@@ -141,6 +143,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/plan/preview-url", a.projectPlanPreviewURL)
 	mux.HandleFunc("DELETE /api/projects/{id}", a.deleteProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", a.updateProject)
+	mux.HandleFunc("PATCH /api/projects/{id}/repo", a.updateProjectRepo)
 	mux.HandleFunc("PATCH /api/projects/{id}/status", a.updateProjectStatus)
 	mux.HandleFunc("PATCH /api/projects/{id}/risk-flag", a.updateRiskFlag)
 	mux.HandleFunc("GET /api/risks", a.listRisks)

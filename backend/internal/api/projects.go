@@ -69,6 +69,8 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		Customer       string   `json:"customer"`
 		ContractAmount *float64 `json:"contract_amount"`
 		ManagerIDs     []string `json:"manager_ids"`
+		RepoURL        string   `json:"repo_url"`
+		DefaultBranch  string   `json:"default_branch"`
 	}
 	if err := decodeJSON(r, &payload); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "请求体不合法", nil)
@@ -87,6 +89,16 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(payload.ManagerIDs) == 0 {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "至少选择一位项目经理", nil)
+		return
+	}
+	repoURL, err := NormalizeRepoURL(payload.RepoURL)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REPO_URL", err.Error(), nil)
+		return
+	}
+	defaultBranch, err := NormalizeRepoBranch(payload.DefaultBranch)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_BRANCH", err.Error(), nil)
 		return
 	}
 
@@ -117,6 +129,8 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		ManagerIDs:     payload.ManagerIDs,
 		CreatedBy:      user.ID,
 		Source:         "平台自建",
+		RepoURL:        repoURL,
+		DefaultBranch:  defaultBranch,
 	}, domain.StageTemplates[payload.Type])
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -286,6 +300,8 @@ func projectView(p *store.Project) map[string]any {
 		"contract_business_id": p.ContractBusinessID,
 		"contract_status":      p.ContractStatus,
 		"source":               p.Source,
+		"repo_url":             p.RepoURL,
+		"default_branch":       p.DefaultBranch,
 	}
 }
 

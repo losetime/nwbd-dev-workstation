@@ -228,6 +228,12 @@ func (a *API) getMyTask(w http.ResponseWriter, r *http.Request) {
 			templateName = path.Base(templatePath)
 		}
 	}
+	projectRepoURL, projectBranch, projectCode := "", "", ""
+	if project, perr := a.store.GetProject(r.Context(), task.ProjectID); perr == nil && project != nil {
+		projectRepoURL = strings.TrimSpace(project.RepoURL)
+		projectBranch = project.DefaultBranch
+		projectCode = project.Code
+	}
 	writeOK(w, map[string]any{
 		"task":          taskView(task),
 		"events":        events,
@@ -241,6 +247,10 @@ func (a *API) getMyTask(w http.ResponseWriter, r *http.Request) {
 		"creator_name":  task.CreatorName,
 		"template_name": templateName,
 		"template_path": templatePath,
+		// 项目代码仓库（事实来源）：编码任务未绑定仓库时不允许开始，MCP 也不展示任务包
+		"project_code":   projectCode,
+		"repo_url":       projectRepoURL,
+		"default_branch": projectBranch,
 		// 技能库地址：任务详情里的技能可以跳到线上技能库页
 		"skills_base": a.cfg.SkillsBase,
 	})

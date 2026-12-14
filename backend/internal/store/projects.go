@@ -37,6 +37,8 @@ type Project struct {
 	ContractStatus     string
 	ContractDraftURL   string
 	Source             string
+	RepoURL            string
+	DefaultBranch      string
 	DeletedAt          *time.Time
 
 	TaskTotal   int
@@ -54,7 +56,8 @@ const projectColumns = `p.id, p.code, p.name, p.type, p.status, COALESCE(p.custo
 	p.created_at,
 	COALESCE(p.dt_contract_instance_id, ''), COALESCE(p.dt_business_id, ''),
 	COALESCE(p.contract_status, ''), COALESCE(p.source, '平台自建'),
-	COALESCE(p.contract_draft_url, ''), p.deleted_at`
+	COALESCE(p.contract_draft_url, ''), COALESCE(p.repo_url, ''),
+	COALESCE(p.default_branch, 'main'), p.deleted_at`
 
 const projectStats = `,
 	(SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.status <> '已废弃'),
@@ -74,7 +77,7 @@ func scanProject(row pgx.Row, withStats bool) (Project, error) {
 		&p.RiskFlag, &p.Remark, &p.WeeklySummary, &p.SummaryAt,
 		&p.CreatedAt,
 		&p.ContractInstanceID, &p.ContractBusinessID, &p.ContractStatus, &p.Source,
-		&p.ContractDraftURL, &p.DeletedAt}
+		&p.ContractDraftURL, &p.RepoURL, &p.DefaultBranch, &p.DeletedAt}
 	if withStats {
 		dest = append(dest, &p.TaskTotal, &p.TaskDone, &p.OpenRisks, &p.MemberCount, &p.Managers)
 	}
@@ -187,6 +190,8 @@ type ProjectInput struct {
 	ContractBusinessID string
 	ContractDraftURL   string
 	Source             string
+	RepoURL            string
+	DefaultBranch      string
 }
 
 // CreateProject 在一个事务里写项目、按阶段模板生成里程碑、写入项目经理。
@@ -207,12 +212,14 @@ func (s *Store) CreateProject(ctx context.Context, in ProjectInput, stages []str
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO project (id, code, name, type, status, customer, current_stage, current_milestone,
 			milestone_status, contract_amount, created_by, dt_contract_instance_id, dt_business_id, source,
-			contract_draft_url)
+			contract_draft_url, repo_url, default_branch)
 		VALUES ($1, $2, $3, $4, '未开始', NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), $8, $9, NULLIF($10, ''),
-			NULLIF($11, ''), NULLIF($12, ''), COALESCE(NULLIF($13, ''), '平台自建'), $14)`,
+			NULLIF($11, ''), NULLIF($12, ''), COALESCE(NULLIF($13, ''), '平台自建'), $14, COALESCE($15, ''),
+			COALESCE(NULLIF($16, ''), 'main'))`,
 		id, in.Code, in.Name, in.Type, in.Customer, currentStage, currentMilestone,
 		milestoneStatusFor(len(stages)), in.ContractAmount, in.CreatedBy,
 		in.ContractInstanceID, in.ContractBusinessID, in.Source, in.ContractDraftURL,
+		in.RepoURL, in.DefaultBranch,
 	); err != nil {
 		return nil, err
 	}
@@ -505,6 +512,8 @@ type ProjectUpdate struct {
 	LaborBudget    *float64
 	LaborRate      *float64
 	Remark         *string
+	RepoURL        *string
+	DefaultBranch  *string
 }
 
 // UpdateProject 更新项目基本信息。
@@ -520,10 +529,13 @@ func (s *Store) UpdateProject(ctx context.Context, id string, in ProjectUpdate) 
 			labor_budget = COALESCE($7, labor_budget),
 			labor_rate = COALESCE($8, labor_rate),
 			remark = COALESCE($9, remark),
+			repo_url = COALESCE($11, repo_url),
+			default_branch = COALESCE($12, default_branch),
 			updated_at = now()
 		WHERE id = $1`,
 		id, in.Customer, in.ContractAmount, in.PlanStart, in.PlanEnd,
-		in.Budget, in.LaborBudget, in.LaborRate, in.Remark, in.Name)
+		in.Budget, in.LaborBudget, in.LaborRate, in.Remark, in.Name,
+		in.RepoURL, in.DefaultBranch)
 	return err
 }
 

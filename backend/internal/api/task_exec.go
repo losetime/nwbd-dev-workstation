@@ -91,6 +91,17 @@ func (a *API) startMyTask(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 编码/自测试任务必须先绑定平台代码仓库，否则本地 Agent 无处拉取代码。
+	repoMissing, err := a.projectRepoMissing(r, task)
+	if err != nil {
+		a.fail(w, "读取项目代码仓库失败", err)
+		return
+	}
+	if repoMissing {
+		writeError(w, http.StatusUnprocessableEntity, "REPO_NOT_CONFIGURED", repoNotConfiguredMessage, nil)
+		return
+	}
+
 	// 本地客户端可上报实际平台 / 模型；与任务推荐值不一致时不直接开始，等用户确认后带 force 重试。
 	var payload struct {
 		Platform string `json:"platform"`

@@ -76,7 +76,7 @@ func isPublicPath(path string) bool {
 	switch path {
 	case "/api/health", "/api/ready",
 		"/api/auth/config", "/api/auth/device", "/api/auth/device/poll", "/api/auth/dingtalk/exchange",
-		"/api/nwai/token", "/api/nwai/version":
+		"/api/nwai/token", "/api/nwai/version", "/api/mcp/manifest":
 		return true
 	}
 	return false

@@ -36,6 +36,10 @@ export interface Project {
     contract_instance_id: string;
     contract_business_id: string;
     contract_status: string;
+    /** 平台侧代码仓库地址（事实来源，空表示未绑定） */
+    repo_url: string;
+    /** 默认分支 */
+    default_branch: string;
 }
 
 export interface Milestone {
@@ -233,6 +237,16 @@ export interface ProjectInfoPayload {
 /** 编辑项目信息。 */
 export function updateProject(id: string, payload: ProjectInfoPayload): Promise<Project> {
     return request<Project>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export interface ProjectRepoPayload {
+    repo_url: string;
+    default_branch: string;
+}
+
+/** 保存项目代码仓库（项目经理或部门经理）。 */
+export function updateProjectRepo(id: string, payload: ProjectRepoPayload): Promise<Project> {
+    return request<Project>(`/api/projects/${id}/repo`, { method: "PATCH", body: JSON.stringify(payload) });
 }
 
 /** 手动改项目状态。 */
