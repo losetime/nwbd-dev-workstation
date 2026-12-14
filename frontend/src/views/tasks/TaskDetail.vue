@@ -998,9 +998,6 @@ onUnmounted(() => {
                     >
                         {{ archiveSaving ? "归档中…" : task.archive_status === "待审批" ? "立即归档" : "重试归档" }}
                     </button>
-                    <button v-if="canBindRepo" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRepo">
-                        {{ repoUrl ? "修改仓库" : "绑定仓库" }}
-                    </button>
                     <button v-if="canEdit" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openEdit">编辑</button>
                     <a
                         v-if="templateName"
