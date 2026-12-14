@@ -717,15 +717,57 @@ func (s *Store) UpdateMilestone(ctx context.Context, projectID, id string, in Mi
 // ErrMilestoneLocked 表示阶段已锁定，须走变更。
 var ErrMilestoneLocked = errors.New("该阶段已锁定，修改请走变更单")
 
+// blockingMilestoneJoin 关联阶段的阻塞配置：playbook 里查不到该阶段时按阻塞处理，
+// 保持旧数据（未配置 blocking）的行为不变。
+const blockingMilestoneJoin = `
+		LEFT JOIN playbook_stage ps ON ps.stage_key = m.stage
+			AND ps.playbook_id = (
+				SELECT id FROM playbook
+				WHERE project_type = (SELECT type FROM project WHERE id = m.project_id)
+				  AND status = '已发布'
+				ORDER BY version DESC LIMIT 1)`
+
 // RecalcProjectStage 按里程碑重算当前阶段 / 当前里程碑 / 里程碑状态。
 // 全部完成时停留在最后一个阶段。
 func (s *Store) RecalcProjectStage(ctx context.Context, projectID string) error {
 	var stage, milestone, status string
 	err := s.pool.QueryRow(ctx, `
-		SELECT stage, name, status FROM milestone
-		WHERE project_id = $1 AND status NOT IN ('已完成', '不适用')
-		ORDER BY sort_order LIMIT 1`, projectID).Scan(&stage, &milestone, &status)
+		SELECT m.stage, m.name, m.status
+		FROM milestone m`+blockingMilestoneJoin+`
+		WHERE m.project_id = $1
+		  AND m.status NOT IN ('已完成', '不适用')
+		  AND COALESCE(ps.blocking, TRUE)
+		ORDER BY m.sort_order
+		LIMIT 1`, projectID).Scan(&stage, &milestone, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
+		// 阻塞阶段都结束了：若并行支线还没完，current_stage 停在最后一个阻塞阶段，
+		// 不能推进到「已结束」，否则并行阶段的活没人管。
+		var pending int
+		if err := s.pool.QueryRow(ctx, `
+			SELECT count(*) FROM milestone
+			WHERE project_id = $1 AND status NOT IN ('已完成', '不适用')`, projectID).Scan(&pending); err != nil {
+			return err
+		}
+		if pending > 0 {
+			err = s.pool.QueryRow(ctx, `
+				SELECT m.stage, m.name, m.status
+				FROM milestone m`+blockingMilestoneJoin+`
+				WHERE m.project_id = $1 AND COALESCE(ps.blocking, TRUE)
+				ORDER BY m.sort_order DESC
+				LIMIT 1`, projectID).Scan(&stage, &milestone, &status)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil // 没有阻塞阶段定义：不动 current_stage
+			}
+			if err != nil {
+				return err
+			}
+			_, err = s.pool.Exec(ctx, `
+				UPDATE project SET current_stage = $2, current_milestone = $3,
+					milestone_status = $4, updated_at = now()
+				WHERE id = $1`, projectID, stage, milestone, status)
+			return err
+		}
+		// 全部完成：保持原行为，停在最后一个阶段
 		_, err = s.pool.Exec(ctx, `
 			UPDATE project p SET
 				current_stage = COALESCE(
@@ -734,7 +776,7 @@ func (s *Store) RecalcProjectStage(ctx context.Context, projectID string) error 
 				current_milestone = COALESCE(
 					(SELECT name FROM milestone WHERE project_id = $1 ORDER BY sort_order DESC LIMIT 1),
 					p.current_milestone),
-				milestone_status = '已完成',
+				milestone_status = '已结束',
 				updated_at = now()
 			WHERE p.id = $1`, projectID)
 		return err

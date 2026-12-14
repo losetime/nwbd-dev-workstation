@@ -108,6 +108,69 @@ func (a *API) listPlaybooks(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, map[string]any{"items": items})
 }
 
+// PATCH /api/admin/playbooks/{id}/stages/{stageKey}
+// 更新阶段的「阻塞后续阶段 / 启动时机」配置；只动这两个字段，其余阶段配置不改。
+func (a *API) updatePlaybookStage(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
+		return
+	}
+	bookID := r.PathValue("id")
+	stageKey := r.PathValue("stageKey")
+
+	var payload struct {
+		Blocking   *bool   `json:"blocking"`
+		StartAfter *string `json:"start_after"`
+	}
+	if err := decodeJSON(r, &payload); err != nil || payload.Blocking == nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "请求体不合法：缺少 blocking", nil)
+		return
+	}
+	startAfter := ""
+	if payload.StartAfter != nil {
+		startAfter = strings.TrimSpace(*payload.StartAfter)
+	}
+
+	stages, err := a.store.ListPlaybookStages(r.Context(), bookID)
+	if err != nil {
+		a.fail(w, "读取阶段配置失败", err)
+		return
+	}
+	keys := make(map[string]bool, len(stages))
+	found := false
+	for _, st := range stages {
+		keys[st.Key] = true
+		if st.Key == stageKey {
+			found = true
+		}
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "阶段不存在", nil)
+		return
+	}
+	// 启动时机只能是同流程里的其他阶段；阻塞阶段不使用启动时机（清空）
+	if startAfter != "" && (!keys[startAfter] || startAfter == stageKey) {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_START_AFTER", "启动时机必须是同流程中的其他阶段", nil)
+		return
+	}
+	if *payload.Blocking {
+		startAfter = ""
+	}
+
+	updated, err := a.store.UpdatePlaybookStageConfig(r.Context(), bookID, stageKey, *payload.Blocking, startAfter)
+	if err != nil {
+		a.fail(w, "保存阶段配置失败", err)
+		return
+	}
+	if !updated {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "阶段不存在", nil)
+		return
+	}
+	a.writeAudit(r, "playbook_stage.update", "playbook_stage", stageKey, map[string]any{
+		"playbook_id": bookID, "blocking": *payload.Blocking, "start_after": startAfter,
+	})
+	writeOK(w, map[string]any{"ok": true, "blocking": *payload.Blocking, "start_after": startAfter})
+}
+
 // GET /api/admin/events 最近领域事件。
 func (a *API) listDomainEvents(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
@@ -215,6 +278,7 @@ func playbookView(p store.Playbook, templates []store.PlaybookTaskTemplate) map[
 		}
 		stages = append(stages, map[string]any{
 			"key": stage.Key, "name": stage.Name, "sort_order": stage.SortOrder, "tasks": tasks,
+			"blocking": stage.Blocking, "start_after": stage.StartAfter,
 		})
 	}
 	return map[string]any{

@@ -108,6 +108,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/admin/agents", a.listAgents)
 	mux.HandleFunc("PATCH /api/admin/agents/{id}", a.updateAgent)
 	mux.HandleFunc("GET /api/admin/playbooks", a.listPlaybooks)
+	mux.HandleFunc("PATCH /api/admin/playbooks/{id}/stages/{stageKey}", a.updatePlaybookStage)
 	mux.HandleFunc("GET /api/admin/events", a.listDomainEvents)
 	mux.HandleFunc("GET /api/admin/decisions", a.listDecisions)
 	mux.HandleFunc("PATCH /api/admin/decisions/{id}", a.decideProposal)

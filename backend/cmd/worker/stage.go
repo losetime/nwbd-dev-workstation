@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/store"
@@ -80,7 +81,7 @@ func resolveNextStage(
 	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
 	project *store.Project, book *store.Playbook, current string,
 ) (string, error) {
-	next := stageAfter(book, current)
+	next := nextBlockingStage(book, current)
 	for next != "" {
 		cfg := stageByKey(book, next)
 		if cfg == nil || !cfg.Optional {
@@ -91,7 +92,7 @@ func resolveNextStage(
 			if err := skipStage(ctx, st, log, project, next, reason); err != nil {
 				return "", err
 			}
-			next = stageAfter(book, next)
+			next = nextBlockingStage(book, next)
 			continue
 		}
 		if cfg.SkipOnly {
@@ -103,7 +104,7 @@ func resolveNextStage(
 			if err := skipStage(ctx, st, log, project, next, "该阶段暂未配置任务模板，先跳过；模型判断："+note); err != nil {
 				return "", err
 			}
-			next = stageAfter(book, next)
+			next = nextBlockingStage(book, next)
 			continue
 		}
 		log.Info("可选阶段需要人工确认", "project", project.ID, "stage", next, "applicable", applicable, "confident", confident, "reason", reason)
@@ -163,16 +164,158 @@ func skipStage(
 	return nil
 }
 
-func stageAfter(book *store.Playbook, current string) string {
+// nextBlockingStage 返回 current 之后的下一个「阻塞」阶段。
+// 并行支线阶段（blocking=false）不参与阶段推进，直接跳过——
+// 它由自己的 start_after 触发启动，不作为 current_stage。
+func nextBlockingStage(book *store.Playbook, current string) string {
+	if book == nil {
+		return ""
+	}
+	found := false
+	for _, s := range book.Stages {
+		if !found {
+			if s.Key == current {
+				found = true
+			}
+			continue
+		}
+		if s.Blocking {
+			return s.Key
+		}
+	}
+	return ""
+}
+
+// isParallelStage 阶段是否为并行支线（blocking=false）。
+func isParallelStage(book *store.Playbook, stage string) bool {
+	cfg := stageByKey(book, stage)
+	return cfg != nil && !cfg.Blocking
+}
+
+// markStageInProgress 把并行阶段的里程碑从「未开始」置为「进行中」（幂等，只动未开始的）。
+// 返回是否真的改了；并行阶段启动不改 project.current_stage，current_stage 只在阻塞阶段间推进。
+func markStageInProgress(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	projectID, stageKey string, milestones []store.Milestone,
+) bool {
+	for i := range milestones {
+		m := &milestones[i]
+		if m.Stage != stageKey || m.Status != "未开始" {
+			continue
+		}
+		doing := "进行中"
+		if err := st.UpdateMilestone(ctx, projectID, m.ID, store.MilestoneUpdate{Status: &doing}); err != nil {
+			log.Warn("并行阶段置进行中失败", "project", projectID, "stage", stageKey, "error", err)
+			return false
+		}
+		m.Status = doing
+		return true
+	}
+	return false
+}
+
+// stageBefore 返回阶段的前一个阶段（按流程顺序）。
+func stageBefore(book *store.Playbook, key string) string {
 	if book == nil {
 		return ""
 	}
 	for i, s := range book.Stages {
-		if s.Key == current && i+1 < len(book.Stages) {
-			return book.Stages[i+1].Key
+		if s.Key == key && i > 0 {
+			return book.Stages[i-1].Key
 		}
 	}
 	return ""
+}
+
+// parallelStageReady 并行支线的启动时机：start_after 指定阶段已完成（或已跳过）后自动启动；
+// start_after 为空时默认取该阶段的前一个阶段。
+func parallelStageReady(book *store.Playbook, milestoneStatus map[string]string, stageKey string) bool {
+	cfg := stageByKey(book, stageKey)
+	if cfg == nil {
+		return false
+	}
+	after := strings.TrimSpace(cfg.StartAfter)
+	if after == "" {
+		after = stageBefore(book, stageKey)
+	}
+	if after == "" {
+		return true // 流程第一个阶段，没有前置
+	}
+	status, ok := milestoneStatus[after]
+	if !ok {
+		return false // 前置阶段还没有里程碑，等它建出来再说
+	}
+	return status == "已完成" || status == "不适用"
+}
+
+// stageGateEligible 判断某阶段任务完成后是否需要评估阶段门禁：
+// 并行支线阶段不评估（完成只更新自己的里程碑）；非当前阶段（历史 / 跨阶段下发的任务）也不评估。
+func stageGateEligible(book *store.Playbook, stage, currentStage string) bool {
+	if isParallelStage(book, stage) {
+		return false
+	}
+	if book == nil {
+		return true
+	}
+	currentOrder, currentOK := stageOrderOf(book, currentStage)
+	taskOrder, taskOK := stageOrderOf(book, stage)
+	if currentOK && taskOK && taskOrder != currentOrder {
+		return false
+	}
+	return true
+}
+
+// parallelStageAllDone 并行阶段是否已全部完成（含复核通过）。
+// 任务为空不算完成：没有任务模板的并行阶段不能被误标为已完成。
+func parallelStageAllDone(tasks []store.StageTask) bool {
+	if len(tasks) == 0 {
+		return false
+	}
+	for _, t := range tasks {
+		if t.Status != "已完成" {
+			return false
+		}
+		if t.ReviewStatus != "" && t.ReviewStatus != "通过" {
+			return false
+		}
+	}
+	return true
+}
+
+// finishParallelStage 并行阶段的任务全部完成时，只更新自己的里程碑：
+// 不评估阶段门禁、不提议下一阶段、不改 current_stage。
+func finishParallelStage(
+	ctx context.Context, st *store.Store, log *slog.Logger, projectID, stage string,
+) error {
+	tasks, err := st.StageTaskStatus(ctx, projectID, stage)
+	if err != nil {
+		return err
+	}
+	if !parallelStageAllDone(tasks) {
+		return nil
+	}
+	milestones, err := st.ListMilestones(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for i := range milestones {
+		m := &milestones[i]
+		if m.Stage != stage || m.Status == "已完成" || m.Status == "不适用" {
+			continue
+		}
+		done := "已完成"
+		actual := time.Now()
+		if err := st.UpdateMilestone(ctx, projectID, m.ID,
+			store.MilestoneUpdate{Status: &done, ActualDone: &actual}); err != nil {
+			return err
+		}
+		log.Info("并行阶段已完成", "project", projectID, "stage", stage)
+		emit(ctx, st, log, "agent", "", "stage.parallel_completed", "project", projectID, projectID, map[string]any{
+			"stage": stage, "tasks": len(tasks),
+		})
+	}
+	deriveAndEmit(ctx, st, log, projectID)
+	return nil
 }
 
 func stageByKey(book *store.Playbook, key string) *store.PlaybookStage {

@@ -25,6 +25,10 @@ export interface PlaybookStage {
     name: string;
     sort_order: number;
     tasks?: PlaybookStageTask[];
+    /** TRUE=阻塞后续阶段（串行门禁，现有默认）；FALSE=并行支线 */
+    blocking: boolean;
+    /** 并行支线的启动时机（同流程阶段 key），空=前一阶段完成后启动 */
+    start_after: string;
 }
 
 export interface PlaybookItem {
@@ -90,6 +94,18 @@ export function setAgentStatus(id: string, status: string): Promise<{ ok: boolea
 
 export function listPlaybooks(): Promise<{ items: PlaybookItem[] }> {
     return request("/api/admin/playbooks");
+}
+
+/** 更新阶段的「阻塞后续阶段 / 启动时机」配置（只动这两个字段）。 */
+export function updatePlaybookStage(
+    playbookId: string,
+    stageKey: string,
+    patch: { blocking: boolean; start_after: string },
+): Promise<{ ok: boolean; blocking: boolean; start_after: string }> {
+    return request(`/api/admin/playbooks/${playbookId}/stages/${encodeURIComponent(stageKey)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+    });
 }
 
 export function listDomainEvents(limit = 80): Promise<{ items: DomainEvent[]; summary: EventSummary }> {

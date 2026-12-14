@@ -1099,6 +1099,12 @@ onMounted(load);
                             <span class="font-display text-[13px] text-ink">{{ m.stage }} · {{ m.name }}</span>
                             <span class="rounded border px-1.5 py-0.5 text-[10px] leading-none" :class="taskStatusTone(m.status)">{{ m.status }}</span>
                             <span
+                                v-if="m.blocking === false"
+                                class="rounded border border-accent/40 bg-accent/5 px-1.5 py-0.5 text-[10px] leading-none text-accent"
+                                title="并行支线：不阻塞后续阶段，按自己的启动时机进行"
+                            >并行</span>
+                            <span
+                                v-if="m.blocking !== false"
                                 class="rounded border px-1.5 py-0.5 text-[10px] leading-none"
                                 :class="gateTone(gateFor(m.stage)?.status)"
                                 :title="gateSummary(gateFor(m.stage))"

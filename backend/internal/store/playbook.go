@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -24,6 +25,11 @@ type PlaybookStage struct {
 	SortOrder int
 	Optional  bool
 	SkipOnly  bool
+	// Blocking 为 TRUE 时保持串行门禁（必须完成后才能进入下一阶段，现有默认行为）；
+	// FALSE 表示并行支线：不阻塞后续阶段，在 StartAfter 指定阶段完成后自动启动。
+	Blocking bool
+	// StartAfter 并行支线的启动时机（阶段 Key）；留空默认取该阶段的前一个阶段。
+	StartAfter string
 }
 
 // ListPlaybooks 返回全部 playbook 及阶段，按类型与版本倒序。
@@ -61,7 +67,8 @@ func (s *Store) ListPlaybooks(ctx context.Context) ([]Playbook, error) {
 // ListPlaybookStages 取某个 playbook 的阶段。
 func (s *Store) ListPlaybookStages(ctx context.Context, playbookID string) ([]PlaybookStage, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT stage_key, name, sort_order, optional, skip_only FROM playbook_stage
+		SELECT stage_key, name, sort_order, optional, skip_only, blocking, start_after
+		FROM playbook_stage
 		WHERE playbook_id = $1 ORDER BY sort_order`, playbookID)
 	if err != nil {
 		return nil, err
@@ -71,12 +78,27 @@ func (s *Store) ListPlaybookStages(ctx context.Context, playbookID string) ([]Pl
 	out := make([]PlaybookStage, 0, 12)
 	for rows.Next() {
 		var st PlaybookStage
-		if err := rows.Scan(&st.Key, &st.Name, &st.SortOrder, &st.Optional, &st.SkipOnly); err != nil {
+		if err := rows.Scan(&st.Key, &st.Name, &st.SortOrder, &st.Optional, &st.SkipOnly,
+			&st.Blocking, &st.StartAfter); err != nil {
 			return nil, err
 		}
 		out = append(out, st)
 	}
 	return out, rows.Err()
+}
+
+// UpdatePlaybookStageConfig 更新阶段的阻塞/启动时机配置（仅这两个字段，其余配置不动）。
+func (s *Store) UpdatePlaybookStageConfig(
+	ctx context.Context, playbookID, stageKey string, blocking bool, startAfter string,
+) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE playbook_stage SET blocking = $3, start_after = NULLIF($4, '')
+		WHERE playbook_id = $1 AND stage_key = $2`,
+		playbookID, stageKey, blocking, strings.TrimSpace(startAfter))
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // PlaybookForProjectType 取项目类型当前已发布的 playbook。

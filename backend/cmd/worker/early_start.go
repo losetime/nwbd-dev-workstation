@@ -141,6 +141,18 @@ func issueReadyTasks(ctx context.Context, st *store.Store, log *slog.Logger, pro
 		if exists {
 			continue
 		}
+		// 并行支线阶段（blocking=false）：start_after 完成后自动启动并创建任务，
+		// 不参与阶段顺序判断、不发跨阶段提案、不改 current_stage。
+		parallel := isParallelStage(book, tpl.StageKey)
+		if parallel {
+			if !parallelStageReady(book, milestoneStatus, tpl.StageKey) {
+				continue // 启动时机未到，本轮不下发
+			}
+			if milestoneStatus[tpl.StageKey] == "未开始" &&
+				markStageInProgress(ctx, st, log, project.ID, tpl.StageKey, milestones) {
+				milestoneStatus[tpl.StageKey] = "进行中"
+			}
+		}
 		// 项目策划阶段的其余任务由部门经理确认后生成，不在这里补。
 		if targetOrder == currentOrder && currentStageHasPlan && !batchApproved &&
 			tt.Code != store.TaskTypeProjectPlanCode {
@@ -155,8 +167,8 @@ func issueReadyTasks(ctx context.Context, st *store.Store, log *slog.Logger, pro
 			if !satisfied {
 				continue
 			}
-		} else if targetOrder > currentOrder {
-			// 后续阶段的无前置任务，等阶段启动时统一下发。
+		} else if targetOrder > currentOrder && !parallel {
+			// 后续阶段的无前置任务，等阶段启动时统一下发（并行支线已就绪则直接下发）。
 			continue
 		}
 
@@ -170,7 +182,7 @@ func issueReadyTasks(ctx context.Context, st *store.Store, log *slog.Logger, pro
 			continue
 		}
 
-		if targetOrder > currentOrder {
+		if targetOrder > currentOrder && !parallel {
 			if agent == nil {
 				log.Warn("没有启用的流程管家，跨阶段任务未生成提议", "project", projectID, "task_type", tt.Code)
 				continue

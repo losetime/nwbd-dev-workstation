@@ -172,6 +172,18 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取里程碑失败", err)
 		return
 	}
+	// 阶段阻塞配置：默认按阻塞处理，只有 playbook 明确配成并行的才是 false（兼容旧数据）
+	stageBlocking := make(map[string]bool, len(milestones))
+	for _, m := range milestones {
+		stageBlocking[m.Stage] = true
+	}
+	if book, berr := a.store.PlaybookForProjectType(r.Context(), project.Type); berr == nil && book != nil {
+		for _, st := range book.Stages {
+			if _, seen := stageBlocking[st.Key]; seen {
+				stageBlocking[st.Key] = st.Blocking
+			}
+		}
+	}
 	tasks, err := a.store.ListTasks(r.Context(), id)
 	if err != nil {
 		a.fail(w, "读取任务失败", err)
@@ -211,7 +223,7 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 	canManage, _ := a.store.IsProjectManager(r.Context(), id, user.ID)
 	writeOK(w, map[string]any{
 		"project":           projectView(project),
-		"milestones":        milestoneViews(milestones),
+		"milestones":        milestoneViews(milestones, stageBlocking),
 		"tasks":             taskViews(tasks),
 		"members":           memberViews(members),
 		"risks":             riskViews(risks),
@@ -277,7 +289,7 @@ func projectView(p *store.Project) map[string]any {
 	}
 }
 
-func milestoneViews(items []store.Milestone) []map[string]any {
+func milestoneViews(items []store.Milestone, blocking map[string]bool) []map[string]any {
 	now := time.Now()
 	out := make([]map[string]any, 0, len(items))
 	for i := range items {
@@ -290,6 +302,7 @@ func milestoneViews(items []store.Milestone) []map[string]any {
 			"contract_due":     m.ContractDue,
 			"actual_done":      m.ActualDone,
 			"status":           m.Status,
+			"blocking":         blocking[m.Stage],
 			"reviewer":         m.Reviewer,
 			"review_date":      m.ReviewDate,
 			"version":          m.Version,

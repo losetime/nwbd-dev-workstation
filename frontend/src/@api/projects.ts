@@ -46,6 +46,8 @@ export interface Milestone {
     contract_due: string | null;
     actual_done: string | null;
     status: string;
+    /** 是否阻塞后续阶段；并行支线下为 false */
+    blocking?: boolean;
     reviewer: string;
     review_date: string | null;
     version: number;

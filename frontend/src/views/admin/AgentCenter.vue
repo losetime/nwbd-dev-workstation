@@ -22,6 +22,7 @@ import {
     setEvalCaseEnabled,
     setProjectAutonomy,
     updateAgent,
+    updatePlaybookStage,
     type AgentItem,
     type AutonomyOverview,
     type DomainEvent,
@@ -34,6 +35,7 @@ import {
     type KnowledgeHit,
     type LedgerItem,
     type PlaybookItem,
+    type PlaybookStage,
 } from "@/@api/agents";
 import { listProjects, type Project } from "@/@api/projects";
 import LedgerList, { type LedgerRowView } from "@/components/ledger/LedgerList.vue";
@@ -163,6 +165,31 @@ const playbookCards = computed(() => {
         };
     });
 });
+
+/** 保存阶段的「阻塞后续阶段 / 启动时机」配置（后端只动这两个字段）。 */
+async function saveStageConfig(book: PlaybookItem, stage: PlaybookStage): Promise<void> {
+    try {
+        const res = await updatePlaybookStage(book.id, stage.key, {
+            blocking: stage.blocking !== false,
+            start_after: stage.start_after || "",
+        });
+        stage.blocking = res.blocking;
+        stage.start_after = res.start_after || "";
+        toast.success(`「${stage.name}」阶段配置已保存`);
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "保存阶段配置失败");
+    }
+}
+
+function toggleStageBlocking(book: PlaybookItem, stage: PlaybookStage, ev: Event): void {
+    stage.blocking = (ev.target as HTMLInputElement).checked;
+    void saveStageConfig(book, stage);
+}
+
+function changeStageStartAfter(book: PlaybookItem, stage: PlaybookStage, ev: Event): void {
+    stage.start_after = (ev.target as HTMLSelectElement).value;
+    void saveStageConfig(book, stage);
+}
 
 const visibleLedger = computed(() =>
     ledgerKind.value ? ledgerItems.value.filter((row) => row.kind === ledgerKind.value) : ledgerItems.value,
@@ -657,8 +684,23 @@ onMounted(() => {
                             <details v-for="stage in card.current.stages" :key="stage.key" class="border border-line bg-white">
                                 <summary class="flex cursor-pointer select-none items-center gap-2 px-2 py-1 text-[11.5px] text-ink-soft">
                                     <span>{{ stage.name }}</span>
+                                    <span v-if="stage.blocking === false" class="rounded border border-accent/40 bg-accent/5 px-1 py-0.5 text-[9.5px] leading-none text-accent">并行</span>
                                     <span class="text-[10px] text-ink-faint">{{ stage.tasks?.length ?? 0 }} 个任务</span>
                                 </summary>
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-paper px-2 py-1.5 text-[11px]">
+                                    <label class="flex cursor-pointer items-center gap-1.5">
+                                        <input type="checkbox" class="h-3.5 w-3.5 accent-ink" :checked="stage.blocking !== false" @change="toggleStageBlocking(card.current, stage, $event)" />
+                                        <span class="text-ink-soft">阻塞后续阶段</span>
+                                    </label>
+                                    <label v-if="stage.blocking === false" class="flex items-center gap-1.5 text-ink-soft">
+                                        启动时机
+                                        <select class="field !py-0.5 !text-[11px]" :value="stage.start_after || ''" @change="changeStageStartAfter(card.current, stage, $event)">
+                                            <option value="">默认（前一阶段完成）</option>
+                                            <option v-for="s in card.current.stages.filter((x) => x.key !== stage.key)" :key="s.key" :value="s.key">{{ s.name }}</option>
+                                        </select>
+                                    </label>
+                                    <span v-else class="text-[10px] text-ink-faint">串行：必须完成后才能进入下一阶段</span>
+                                </div>
                                 <ul v-if="stage.tasks?.length" class="divide-y divide-line border-t border-line">
                                     <li v-for="task in stage.tasks" :key="task.code" class="flex items-center justify-between px-2 py-1 text-[11px]">
                                         <span class="text-ink-soft">{{ task.name }}</span>

@@ -206,16 +206,17 @@ func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger,
 		log.Warn("按依赖处理任务失败", "project", projectID, "error", err)
 	}
 
+	// 并行支线阶段：不评估阶段门禁、不推进下一阶段；任务全部完成时只更新自己的里程碑。
+	if isParallelStage(book, stage) {
+		return finishParallelStage(ctx, st, log, projectID, stage)
+	}
+
 	// 跨阶段下发的任务或补做的历史任务，不属于当前阶段，不评估该阶段门禁。
-	if book != nil {
-		currentOrder, currentOK := stageOrderOf(book, project.CurrentStage)
-		taskOrder, taskOK := stageOrderOf(book, stage)
-		if currentOK && taskOK && taskOrder != currentOrder {
-			log.Info("任务不属于当前阶段，暂不评估阶段门禁",
-				"project", projectID, "task", e.AggregateID, "stage", stage,
-				"current_stage", project.CurrentStage)
-			return nil
-		}
+	if !stageGateEligible(book, stage, project.CurrentStage) {
+		log.Info("任务不属于当前阶段，暂不评估阶段门禁",
+			"project", projectID, "task", e.AggregateID, "stage", stage,
+			"current_stage", project.CurrentStage)
+		return nil
 	}
 
 	if taskType == store.TaskTypeProjectPlanCode {
@@ -382,13 +383,8 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		return nil
 	}
 
-	nextStage := ""
-	for i, s := range book.Stages {
-		if s.Key == stage && i+1 < len(book.Stages) {
-			nextStage = book.Stages[i+1].Key
-			break
-		}
-	}
+	// 下一阶段 = 下一个「阻塞」阶段；并行支线阶段不参与阶段推进
+	nextStage := nextBlockingStage(book, stage)
 	if nextStage == "" {
 		return nil
 	}
@@ -529,7 +525,7 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		return nil
 	}
 
-	// 注意：resolveNextStage 内部会再取一次 stageAfter，这里必须传当前阶段，
+	// 注意：resolveNextStage 内部会再取一次「下一个阻塞阶段」，这里必须传当前阶段，
 	// 传 nextStage 会再跳一个阶段（例如从项目策划直接跳到系统设计）。
 	// 门禁通过即视为本阶段完成：立即写入实际完成时间，不等待下一阶段提议审批。
 	for _, m := range milestones {
@@ -1499,8 +1495,10 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger,
 	}
 
 	today := time.Now()
-	// 前一阶段未完成时，先补成已完成
-	if targetIdx > 0 && milestones[targetIdx-1].Status != "已完成" && milestones[targetIdx-1].Status != "不适用" {
+	// 前一阶段未完成时，先补成已完成；
+	// 并行支线不补：它的启动时机是 start_after，自身或前一阶段可能仍在进行中。
+	if targetIdx > 0 && milestones[targetIdx-1].Status != "已完成" && milestones[targetIdx-1].Status != "不适用" &&
+		!isParallelStage(book, milestones[targetIdx-1].Stage) && !isParallelStage(book, stage) {
 		done := "已完成"
 		actual := today
 		if err := st.UpdateMilestone(ctx, project.ID, milestones[targetIdx-1].ID,
