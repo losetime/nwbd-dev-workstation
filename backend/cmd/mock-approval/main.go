@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,6 +85,7 @@ type instance struct {
 	Tasks        []task
 	Operations   []operation
 	Node         int // 当前节点下标；len(nodes) 表示完成
+	Nodes        []nodeDef
 	NextTaskID   int64
 	ProcessCode  string
 }
@@ -92,26 +94,111 @@ type nodeDef struct {
 	Activity string
 	Name     string
 	User     string // originator / pm
+	Short    string
 }
 
-var nodes = []nodeDef{
-	{"c5e6_d947", "01 项目发起并确定人员（研发部经理）", "originator"},
-	{"4954_b5cf", "02 项目策划（项目经理）", "pm"},
-	{"a3db_0d51", "03 项目策划评审（四人会签；不通过请退回「02 项目策划（项目经理）」，勿点拒绝）", "originator"},
-	{"2a24_292a", "04 决定自研或者外协（研发部经理）", "originator"},
-	{"8ed0_871f", "05 策划归档（项目经理）", "pm"},
+var planningNodes = []nodeDef{
+	{"c5e6_d947", "01 \u9879\u76ee\u53d1\u8d77\u5e76\u786e\u5b9a\u4eba\u5458\uff08\u7814\u53d1\u90e8\u7ecf\u7406\uff09", "originator", "发起"},
+	{"4954_b5cf", "02 \u9879\u76ee\u7b56\u5212\uff08\u9879\u76ee\u7ecf\u7406\uff09", "pm", "项目策划"},
+	{"a3db_0d51", "03 \u9879\u76ee\u7b56\u5212\u8bc4\u5ba1\uff08\u56db\u4eba\u4f1a\u7b7e\uff1b\u4e0d\u901a\u8fc7\u8bf7\u9000\u56de\u300c02 \u9879\u76ee\u7b56\u5212\uff08\u9879\u76ee\u7ecf\u7406\uff09\u300d\uff0c\u52ff\u70b9\u62d2\u7edd\uff09", "originator", "评审"},
+	{"2a24_292a", "04 \u51b3\u5b9a\u81ea\u7814\u6216\u5916\u534f\uff08\u7814\u53d1\u90e8\u7ecf\u7406\uff09", "originator", "决策"},
+	{"8ed0_871f", "05 \u7b56\u5212\u5f52\u6863\uff08\u9879\u76ee\u7ecf\u7406\uff09", "pm", "归档"},
+}
+
+var procurementNodes = []nodeDef{
+	{"c5e6_d947", "01 \u91c7\u8d2d\u7533\u8bf7\uff08\u9879\u76ee\u8d1f\u8d23\u4eba\uff09", "originator", "采购申请"},
+	{"4954_b5cf", "02 \u9879\u76ee\u7ecf\u7406\u5ba1\u6279\uff08\u9879\u76ee\u7ecf\u7406\uff09", "pm", "项目经理"},
+	{"a3db_0d51", "03 \u91c7\u8d2d\u90e8\u5ba1\u6279\uff08\u91c7\u8d2d\u90e8\uff09", "originator", "采购部"},
+	{"2a24_292a", "04 \u8d22\u52a1/\u9884\u7b97\u5ba1\u6279\uff08\u8d22\u52a1\uff09", "originator", "财务"},
+	{"8ed0_871f", "05 \u91c7\u8d2d\u5f52\u6863\uff08\u9879\u76ee\u7ecf\u7406\uff09", "pm", "归档"},
+}
+
+var contractNodes = []nodeDef{
+	{"contract_01", "\u5408\u540c\u5ba1\u6279", "originator", "合同"},
+}
+
+func flowNodes(processCode string) []nodeDef {
+	switch strings.TrimSpace(processCode) {
+	case env("MOCK_PROCUREMENT_PROCESS_CODE", "PROC-RIYJB6OV-4J3MFJJ8O47C42WY07Q82-DMYF8F4J-2"):
+		return procurementNodes
+	case env("MOCK_CONTRACT_PROCESS_CODE", "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"):
+		return contractNodes
+	default:
+		return planningNodes
+	}
+}
+
+func instNodes(inst *instance) []nodeDef {
+	if len(inst.Nodes) == 0 {
+		inst.Nodes = flowNodes(inst.ProcessCode)
+	}
+	return inst.Nodes
 }
 
 type server struct {
 	mu        sync.Mutex
 	instances map[string]*instance
 	contract  string
+	stateFile string
 }
 
 func newServer() *server {
-	return &server{
+	s := &server{
 		instances: map[string]*instance{},
 		contract:  env("MOCK_CONTRACT_INSTANCE", "okeiHcI-RTukhrsTmLcIpw05041796116798"),
+		stateFile: strings.TrimSpace(os.Getenv("MOCK_STATE_FILE")),
+	}
+	s.loadState()
+	return s
+}
+
+// loadState ????????????????????????
+func (s *server) loadState() {
+	if s.stateFile == "" {
+		return
+	}
+	raw, err := os.ReadFile(s.stateFile)
+	if err != nil {
+		return
+	}
+	var saved struct {
+		Instances map[string]*instance `json:"instances"`
+	}
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		log.Printf("?? mock ???????%v", err)
+		return
+	}
+	if saved.Instances == nil {
+		return
+	}
+	for id, inst := range saved.Instances {
+		if inst == nil {
+			continue
+		}
+		if len(inst.Nodes) == 0 {
+			inst.Nodes = flowNodes(inst.ProcessCode)
+		}
+		s.instances[id] = inst
+	}
+	log.Printf("??? %d ? mock ????", len(s.instances))
+}
+
+// persistLocked ??? s.mu ????
+func (s *server) persistLocked() {
+	if s.stateFile == "" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(s.stateFile), 0o755); err != nil {
+		log.Printf("?? mock ???????%v", err)
+		return
+	}
+	raw, err := json.MarshalIndent(map[string]any{"instances": s.instances}, "", "  ")
+	if err != nil {
+		log.Printf("??? mock ?????%v", err)
+		return
+	}
+	if err := os.WriteFile(s.stateFile, raw, 0o644); err != nil {
+		log.Printf("?? mock ?????%v", err)
 	}
 }
 
@@ -159,7 +246,7 @@ func (s *server) userFor(inst *instance, kind string) string {
 }
 
 func (s *server) addTask(inst *instance, node int) {
-	def := nodes[node]
+	def := instNodes(inst)[node]
 	inst.Tasks = append(inst.Tasks, task{
 		TaskID: s.nextTaskID(), UserID: s.userFor(inst, def.User),
 		Status: "RUNNING", Result: "NONE", ActivityID: def.Activity,
@@ -193,11 +280,11 @@ func (s *server) advance(inst *instance, actioner, result string) bool {
 		inst.Result = "refuse"
 		now := time.Now()
 		inst.FinishTime = &now
-		inst.Node = len(nodes)
+		inst.Node = len(instNodes(inst))
 		return true
 	}
 	inst.Node++
-	if inst.Node >= len(nodes) {
+	if inst.Node >= len(instNodes(inst)) {
 		inst.Status = "COMPLETED"
 		inst.Result = "agree"
 		now := time.Now()
@@ -236,10 +323,12 @@ func (s *server) handleInstances(w http.ResponseWriter, r *http.Request) {
 			BusinessID:   "MOCK-BIZ-" + strconv.FormatInt(time.Now().Unix(), 10),
 			OriginatorID: req.OriginatorUserID, CreateTime: time.Now(),
 			Form: req.FormComponentValues, Node: 0, ProcessCode: req.ProcessCode,
+			Nodes:      flowNodes(req.ProcessCode),
 			Operations: []operation{{UserID: req.OriginatorUserID, Date: cstNow(), Type: "START_PROCESS_INSTANCE", Result: "NONE", ShowName: "提交申请"}},
 		}
 		s.addTask(inst, 0)
 		s.instances[id] = inst
+		s.persistLocked()
 		writeJSON(w, map[string]any{"instanceId": id})
 	case http.MethodGet:
 		id := r.URL.Query().Get("processInstanceId")
@@ -285,6 +374,7 @@ func (s *server) handleExecute(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	s.advance(inst, req.ActionerUserID, req.Result)
+	s.persistLocked()
 	writeJSON(w, map[string]any{"result": true, "success": true})
 }
 
@@ -305,6 +395,7 @@ func (s *server) handleTerminate(w http.ResponseWriter, r *http.Request) {
 			UserID: "system", Date: cstNow(), Type: "TERMINATE_PROCESS_INSTANCE",
 			Result: "NONE", Remark: req.Remark, ShowName: "撤销审批",
 		})
+		s.persistLocked()
 	}
 	writeJSON(w, map[string]any{"result": true, "success": true})
 }
@@ -347,6 +438,7 @@ func (s *server) detail(inst *instance) map[string]any {
 }
 
 func (s *server) currentNode(inst *instance) string {
+	nodes := instNodes(inst)
 	if inst.Node >= 0 && inst.Node < len(nodes) {
 		return nodes[inst.Node].Name
 	}
@@ -382,16 +474,17 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 	draft := pick(req.DraftURL, "MOCK_CONTRACT_DRAFT_URL", "")
 
 	s.mu.Lock()
-	instID := s.contract
-	if strings.TrimSpace(req.InstanceID) != "" {
-		instID = strings.TrimSpace(req.InstanceID)
+	instID := strings.TrimSpace(req.InstanceID)
+	if instID == "" {
+		instID = fmt.Sprintf("DEMO-CONTRACT-%d", time.Now().UnixNano())
 	}
 	now := time.Now()
 	inst := &instance{
 		ID: instID, Title: "刘玉婷提交的03_销售合同签订", Status: "COMPLETED", Result: "agree",
-		BusinessID: "MOCK-CONTRACT-BIZ", OriginatorID: "17125394869227702", CreateTime: now,
-		FinishTime: &now, Node: len(nodes),
+		BusinessID: fmt.Sprintf("DEMO-BIZ-%d", time.Now().UnixNano()), OriginatorID: "17125394869227702", CreateTime: now,
+		FinishTime: &now, Node: len(contractNodes),
 		ProcessCode: env("MOCK_CONTRACT_PROCESS_CODE", "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"),
+		Nodes:       contractNodes,
 		Form: []formValue{
 			{Name: "项目代号", Value: projectCode},
 			{Name: "合同名称", Value: contractName},
@@ -407,6 +500,7 @@ func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 	s.instances[inst.ID] = inst
+	s.persistLocked()
 	s.mu.Unlock()
 
 	synced, syncErr := syncProject(inst.ID)
@@ -457,6 +551,7 @@ func (s *server) reset(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.instances = map[string]*instance{}
+	s.persistLocked()
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -464,6 +559,7 @@ func (s *server) reset(w http.ResponseWriter, r *http.Request) {
 func (s *server) clearAll(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.instances = map[string]*instance{}
+	s.persistLocked()
 	s.mu.Unlock()
 
 	ok, message := clearProjects()
@@ -488,9 +584,22 @@ func (s *server) controlList(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
 		inst := s.instances[id]
+		nodeViews := make([]map[string]string, 0, len(instNodes(inst)))
+		for _, n := range instNodes(inst) {
+			key := n.Short
+			if key == "" {
+				key = n.Name
+			}
+			runes := []rune(n.Name)
+			nodeKey := ""
+			if len(runes) >= 2 {
+				nodeKey = string(runes[:2])
+			}
+			nodeViews = append(nodeViews, map[string]string{"k": nodeKey, "label": key})
+		}
 		out = append(out, map[string]any{
 			"id": inst.ID, "title": inst.Title, "status": inst.Status, "result": inst.Result,
-			"node": s.currentNode(inst), "node_index": inst.Node,
+			"node": s.currentNode(inst), "node_index": inst.Node, "nodes": nodeViews,
 			"create_time": inst.CreateTime.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02T15:04:05Z"),
 			"form":        inst.Form, "tasks": inst.Tasks, "operations": inst.Operations,
 		})
@@ -549,6 +658,8 @@ func (s *server) controlAction(w http.ResponseWriter, r *http.Request) {
 		inst.Result = "agree"
 		now := time.Now()
 		inst.FinishTime = &now
+	case "delete":
+		delete(s.instances, id)
 	case "form":
 		var body struct {
 			Name  string `json:"name"`
@@ -572,6 +683,7 @@ func (s *server) controlAction(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	s.persistLocked()
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -599,6 +711,9 @@ func main() {
 	mux.HandleFunc("/mock/draft.pdf", s.draftFile)
 	mux.HandleFunc("/mock/instances/", s.controlAction)
 	mux.HandleFunc("/mock/instances", s.controlList)
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"ok": true, "instances": len(s.instances)})
+	})
 	mux.HandleFunc("/", s.ui)
 	addr := env("MOCK_ADDR", ":8788")
 	log.Printf("审批模拟服务已启动 %s", addr)

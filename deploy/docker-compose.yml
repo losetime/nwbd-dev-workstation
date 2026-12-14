@@ -393,6 +393,7 @@ services:
     entrypoint: ["/usr/local/bin/mock-approval"]
     environment:
       MOCK_ADDR: ":8788"
+      MOCK_STATE_FILE: /data/state.json
       MOCK_CONTRACT_INSTANCE: ${MOCK_CONTRACT_INSTANCE:-okeiHcI-RTukhrsTmLcIpw05041796116798}
       # 合同初稿地址：留空则由 runner 从项目「售前与合同签订」目录自动挑
       MOCK_CONTRACT_DRAFT_URL: ${MOCK_CONTRACT_DRAFT_URL:-}
@@ -402,6 +403,14 @@ services:
       DEV_SYNC_TOKEN: ${DEV_TOKEN:-local-dev}
     ports:
       - "0.0.0.0:8788:8788"
+    volumes:
+      - ./data/mock-approval:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8788/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     depends_on:
       - api
     networks:

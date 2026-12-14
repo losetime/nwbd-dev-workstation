@@ -121,12 +121,13 @@ aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-
 <div class="overlay hidden" id="overlay">
   <div class="modal">
     <h3>种子 03 合同</h3>
-    <div class="mrow"><label>项目代号</label><input id="s-code" placeholder="26HT112"></div>
-    <div class="mrow"><label>合同名称</label><input id="s-name" placeholder="课程考核管理系统"></div>
-    <div class="mrow"><label>甲方单位</label><input id="s-customer" placeholder="陆军工程大学"></div>
-    <div class="mrow"><label>合同金额</label><input id="s-amount" placeholder="996000"></div>
-    <div class="mrow"><label>项目经理 ID</label><input id="s-pmid" placeholder="17361269875072498"></div>
-    <div class="mrow"><label>项目经理</label><input id="s-pmname" placeholder="朱凯亮"></div>
+    <div class="mrow"><label>项目代号</label><input id="s-code" value="26HT900"></div>
+    <div class="mrow"><label>合同实例 ID</label><input id="s-instance" placeholder="留空自动生成唯一实例"></div>
+    <div class="mrow"><label>合同名称</label><input id="s-name" value="课程考核管理系统（演示）"></div>
+    <div class="mrow"><label>甲方单位</label><input id="s-customer" value="陆军工程大学"></div>
+    <div class="mrow"><label>合同金额</label><input id="s-amount" value="996000"></div>
+    <div class="mrow"><label>项目经理 ID</label><input id="s-pmid" value="17361269875072498"></div>
+    <div class="mrow"><label>项目经理</label><input id="s-pmname" value="朱凯亮"></div>
     <div class="mrow"><label>初稿地址</label><input id="s-draft" placeholder="留空则从项目「售前与合同签订」目录自动挑"></div>
     <div class="mfoot">
       <button class="btn" id="seedCancel">取消</button>
@@ -143,7 +144,8 @@ function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){retur
 function who(id){return NAMES[id]||id||"—"}
 function fmt(t){return t?String(t).slice(5,16).replace("T"," "):""}
 function nodeKey(inst){return (inst.node||"").slice(0,2)}
-function nodeShort(inst){var k=nodeKey(inst);if(!k)return "已结束";for(var i=0;i<NODES.length;i++){if(NODES[i].k===k)return NODES[i].label}return inst.node}
+function instNodes(inst){return (inst&&inst.nodes&&inst.nodes.length)?inst.nodes:NODES}
+function nodeShort(inst){var k=nodeKey(inst);if(!k)return '已结束';var list=instNodes(inst);for(var i=0;i<list.length;i++){if(list[i].k===k)return list[i].label}return inst.node}
 function statusChip(inst){
   if(inst.status==="RUNNING")return '<span class="chip run">运行中</span>';
   if(inst.status==="TERMINATED")return '<span class="chip bad">已撤销</span>';
@@ -182,7 +184,7 @@ function renderList(){
 function stepHTML(inst){
   var tasks=inst.tasks||[];
   var key=nodeKey(inst);
-  return '<div class="stepper">'+NODES.map(function(n){
+  return '<div class="stepper">'+instNodes(inst).map(function(n){
     var done=tasks.some(function(t){return (t.taskGroupName||"").indexOf(n.k)===0&&t.status==="COMPLETED"});
     var cur=inst.status==="RUNNING"&&key===n.k;
     var latest=tasks.filter(function(t){return (t.taskGroupName||"").indexOf(n.k)===0}).pop();
@@ -261,6 +263,7 @@ function openSeed(){$("overlay").classList.remove("hidden")}
 function closeSeed(){$("overlay").classList.add("hidden")}
 async function submitSeed(){
   var body={
+    instance_id:$("s-instance")?$("s-instance").value.trim():"",
     project_code:$("s-code").value.trim(),
     contract_name:$("s-name").value.trim(),
     customer:$("s-customer").value.trim(),
