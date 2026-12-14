@@ -7,9 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 
+	"nwbd-dev-workstation/internal/deposit"
 	"nwbd-dev-workstation/internal/model"
+	"nwbd-dev-workstation/internal/plandoc"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -55,7 +58,7 @@ func Generate(
 	result, err := client.Chat(ctx, "", []model.Message{
 		{Role: "system", Content: splitPrompt},
 		{Role: "user", Content: BuildInput(project, task, requirements, design)},
-	}, 4096)
+	}, 8192)
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +122,146 @@ func ParseModules(content string) ([]Module, error) {
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// GenerateForTask 从项目的上游产出中取需求和设计文本，生成任务包模块。
+func GenerateForTask(ctx context.Context, st *store.Store, client *model.Client, projectID, taskID string) ([]Module, error) {
+	project, err := st.GetProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		return nil, fmt.Errorf("项目不存在")
+	}
+	task, err := st.GetBoardTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if task == nil {
+		return nil, fmt.Errorf("任务不存在")
+	}
+	requirements := latestArtifactText(ctx, st, projectID, "TT08", "TT09", "TT07")
+	design := latestArtifactText(ctx, st, projectID, "TT15", "TT11", "TT14")
+	return Generate(ctx, client, project, task, requirements, design)
+}
+
+// DefaultSteps 返回编码/自测试任务的默认执行步骤。
+func DefaultSteps(taskTypeCode string) []map[string]any {
+	var texts []string
+	if taskTypeCode == "TT19" {
+		texts = []string{"准备测试环境与数据", "执行功能与单测", "整理缺陷与失败清单", "提交复核"}
+	} else {
+		texts = []string{"确认实现方案", "完成开发与自测", "联调验证", "提交复核"}
+	}
+	out := make([]map[string]any, 0, len(texts))
+	for _, t := range texts {
+		out = append(out, map[string]any{"text": t, "done": false})
+	}
+	return out
+}
+
+// SaveModules 把模块写成任务包；调用方负责先检查是否已存在。
+func SaveModules(ctx context.Context, st *store.Store, task *store.BoardTask, modules []Module) ([]store.TaskPackage, error) {
+	created := make([]store.TaskPackage, 0, len(modules))
+	for i, m := range modules {
+		pkg, err := st.CreateTaskPackage(ctx, store.TaskPackageInput{
+			TaskID:     task.ID,
+			Seq:        i + 1,
+			ModuleName: m.Name,
+			ModulePath: m.Path,
+			Scope:      marshalJSON(map[string]any{"allow": m.Allow, "deny": m.Deny}),
+			Requirements: marshalJSON([]map[string]any{{
+				"title": "需求范围", "content": m.Requirements, "source": "TT08",
+			}}),
+			Design: marshalJSON([]map[string]any{{
+				"title": "设计说明", "content": m.Design, "source": "TT15",
+			}}),
+			Stack: marshalJSON(map[string]any{
+				"language": m.Stack.Language, "framework": m.Stack.Framework,
+				"build": m.Stack.Build, "test": m.Stack.Test,
+			}),
+			Steps:      marshalJSON(DefaultSteps(task.TaskTypeCode)),
+			Acceptance: marshalJSON(acceptanceItems(m.Acceptance)),
+			Status:     "待执行",
+			CreatedBy:  task.OwnerID,
+		})
+		if err != nil {
+			return created, err
+		}
+		created = append(created, *pkg)
+	}
+	return created, nil
+}
+
+func acceptanceItems(texts []string) []map[string]any {
+	out := make([]map[string]any, 0, len(texts))
+	for _, text := range texts {
+		out = append(out, map[string]any{"text": text, "done": false})
+	}
+	return out
+}
+
+func marshalJSON(v any) []byte {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
+// latestArtifactText 按任务类型顺序找最近一份可读产出；归档到 Nextcloud 的正文从 DAV 回读。
+func latestArtifactText(ctx context.Context, st *store.Store, projectID string, codes ...string) string {
+	taskIDs, err := st.ProjectTaskIDsByType(ctx, projectID, codes)
+	if err != nil {
+		return ""
+	}
+	for _, taskID := range taskIDs {
+		arts, err := st.ListArtifacts(ctx, taskID)
+		if err != nil {
+			continue
+		}
+		for i := range arts {
+			if arts[i].ConfirmStatus == "失败" {
+				continue
+			}
+			content, err := st.GetArtifactContent(ctx, arts[i].ID)
+			if err != nil {
+				continue
+			}
+			if len(content) == 0 && strings.TrimSpace(arts[i].FilePath) != "" {
+				content = readDeposit(ctx, arts[i].FilePath)
+			}
+			if len(content) == 0 {
+				continue
+			}
+			return artifactText(arts[i].Name, content)
+		}
+	}
+	return ""
+}
+
+func readDeposit(ctx context.Context, filePath string) []byte {
+	dep := deposit.Active()
+	if dep == nil || dep.DAV == nil {
+		return nil
+	}
+	segs := strings.Split(strings.Trim(filePath, "/"), "/")
+	body, _, _, err := dep.DAV.Get(ctx, segs...)
+	if err != nil {
+		return nil
+	}
+	defer body.Close()
+	data, _ := io.ReadAll(io.LimitReader(body, 40<<20))
+	return data
+}
+
+func artifactText(name string, content []byte) string {
+	if strings.HasSuffix(strings.ToLower(name), ".docx") {
+		if text, err := plandoc.PlainTextBytes(content); err == nil && strings.TrimSpace(text) != "" {
+			return text
+		}
+	}
+	return strings.TrimSpace(string(content))
 }
 
 func truncateRunes(text string, limit int) string {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -29,6 +30,7 @@ import (
 	"nwbd-dev-workstation/internal/procurement"
 	"nwbd-dev-workstation/internal/qualitynotice"
 	"nwbd-dev-workstation/internal/store"
+	"nwbd-dev-workstation/internal/taskpackage"
 )
 
 func main() {
@@ -129,6 +131,8 @@ func processBatch(
 			return handleProjectCreated(ctx, st, log, e)
 		case "task.completed":
 			return handleTaskCompleted(ctx, st, log, client, approval, cfg, e)
+		case "task.created":
+			return handleCodingTaskCreated(ctx, st, log, client, e)
 		case "task.plan_approved":
 			return handleTaskCompleted(ctx, st, log, client, approval, cfg, e)
 		case "task.procurement_ready":
@@ -141,6 +145,51 @@ func processBatch(
 			return nil
 		}
 	})
+}
+
+// handleCodingTaskCreated 编码/自测试任务创建后自动拆出模块任务包。
+// 任务本身仍按人机协同执行；这里只准备任务包，失败不阻塞任务创建。
+func handleCodingTaskCreated(
+	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client, e store.Event,
+) error {
+	task, err := st.GetBoardTask(ctx, e.AggregateID)
+	if err != nil || task == nil || !store.IsCodingTaskType(task.TaskTypeCode) {
+		return err
+	}
+	existing, err := st.ListTaskPackages(ctx, task.ID)
+	if err != nil {
+		log.Warn("读取任务包失败，跳过自动拆包", "task", task.ID, "error", err)
+		return nil
+	}
+	if len(existing) > 0 {
+		return nil
+	}
+	if client == nil || !client.Enabled() {
+		_ = st.AddTaskEvent(ctx, task.ID, "package", "模型未配置，任务包未自动生成", "", "system", "warn", task.AttemptCount)
+		return nil
+	}
+	modules, err := taskpackage.GenerateForTask(ctx, st, client, task.ProjectID, task.ID)
+	if err != nil {
+		log.Warn("自动拆任务包失败", "task", task.ID, "error", err)
+		_ = st.AddTaskEvent(ctx, task.ID, "package", "任务包自动生成失败："+err.Error(), "", "system", "warn", task.AttemptCount)
+		return nil
+	}
+	if len(modules) == 0 {
+		_ = st.AddTaskEvent(ctx, task.ID, "package", "任务包自动生成失败：模型没有拆出模块", "", "system", "warn", task.AttemptCount)
+		return nil
+	}
+	created, err := taskpackage.SaveModules(ctx, st, task, modules)
+	if err != nil {
+		log.Warn("保存自动任务包失败", "task", task.ID, "error", err)
+		_ = st.AddTaskEvent(ctx, task.ID, "package", "任务包自动保存失败："+err.Error(), "", "system", "warn", task.AttemptCount)
+		return nil
+	}
+	_ = st.AddTaskEvent(ctx, task.ID, "package",
+		fmt.Sprintf("任务包已自动生成：%d 个模块", len(created)), "", "system", "success", task.AttemptCount)
+	emit(ctx, st, log, "system", "", "task.packages_generated", "task", task.ID, task.ProjectID, map[string]any{
+		"packages": len(created), "task_type_code": task.TaskTypeCode,
+	})
+	return nil
 }
 
 // handleTaskCompleted 任务完成 → 评估所属阶段门禁；通过则提议开启下一阶段。
