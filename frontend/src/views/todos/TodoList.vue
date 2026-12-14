@@ -68,14 +68,26 @@ const KINDS: { key: FilterKey; label: string }[] = [
     { key: "overdue", label: "逾期" },
 ];
 
+/** 外部入站事项的真实 kind：后端按业务类型下发（price_compare / quality_review_reject），
+ *  "inbound" 只是分类页签的 key，不是 item.kind。 */
+const INBOUND_KINDS = new Set<string>(["inbound", "price_compare", "quality_review_reject"]);
+
+function matchesFilter(kind: string, key: FilterKey): boolean {
+    if (key === "inbound") return INBOUND_KINDS.has(kind);
+    return kind === key;
+}
+
 const kindCounts = computed(() => {
     const out: Record<string, number> = {};
-    for (const item of pending.value) out[item.kind] = (out[item.kind] ?? 0) + 1;
+    for (const item of pending.value) {
+        const key = INBOUND_KINDS.has(item.kind) ? "inbound" : item.kind;
+        out[key] = (out[key] ?? 0) + 1;
+    }
     return out;
 });
 
 const visible = computed(() =>
-    filter.value === "all" ? pending.value : pending.value.filter((i) => i.kind === filter.value),
+    filter.value === "all" ? pending.value : pending.value.filter((i) => matchesFilter(i.kind, filter.value)),
 );
 
 async function load(silent = false): Promise<void> {
@@ -424,11 +436,19 @@ onMounted(() => {
                                 <a
                                     v-if="item.file_url"
                                     class="!px-1 !py-0.5 text-[10.5px] text-accent hover:underline"
-                                    :href="item.file_url"
+                                    :href="item.preview_url || item.file_url"
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     @click.stop
                                 >查看比价文件</a>
+                                <a
+                                    v-if="item.file_url && item.preview_url"
+                                    class="!px-1 !py-0.5 text-[10.5px] text-ink-faint hover:underline"
+                                    :href="item.file_url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    @click.stop
+                                >下载</a>
                                 <button
                                     class="btn-solid !px-2 !py-0.5 text-[10.5px]"
                                     type="button"

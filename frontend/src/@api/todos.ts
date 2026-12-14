@@ -32,8 +32,10 @@ export interface PendingItem {
     todo_id?: string;
     /** ?????? ID */
     notice_id?: string;
-    /** ?????????? */
+    /** 比价文件直链 */
     file_url?: string;
+    /** kkFileView 在线预览地址（后端按 file_url 生成；未配预览服务时为空，回退直链） */
+    preview_url?: string;
 }
 
 export interface ExecutionRow {

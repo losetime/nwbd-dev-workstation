@@ -1,9 +1,12 @@
 package api
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
+	"strings"
 	"time"
 
 	"nwbd-dev-workstation/internal/store"
@@ -201,6 +204,7 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 			n.ProjectID, n.ProjectName, targetType, targetID, n.CreatedAt, "")
 		view["notice_id"] = n.ID
 		view["file_url"] = n.FileURL
+		view["preview_url"] = a.externalPreviewURL(n.FileURL)
 		pending = append(pending, view)
 	}
 
@@ -312,6 +316,24 @@ func (a *API) scopeProjectIDs(r *http.Request, user *store.Person) ([]string, er
 		ids = append(ids, projects[i].ID)
 	}
 	return ids, nil
+}
+
+// externalPreviewURL 把外部文件直链转成 kkFileView 在线预览地址。
+// 浏览器原生不渲染 xlsx 等文件，直链点开只会下载；由 kkFileView 拉取远端文件并转换预览。
+// 未配置预览服务、或不是 http/https 链接时返回空，前端回退为直链（保持原下载行为）。
+func (a *API) externalPreviewURL(raw string) string {
+	base := strings.TrimSpace(a.cfg.PreviewBase)
+	raw = strings.TrimSpace(raw)
+	if base == "" || raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	// 与 buildPreviewURL 一致：kkFileView 要求 url 参数先 Base64、再做一次 URL 编码。
+	return strings.TrimRight(base, "/") + "/onlinePreview?url=" +
+		url.QueryEscape(base64.StdEncoding.EncodeToString([]byte(raw)))
 }
 
 func pendingView(kind, label, title, detail, projectID, projectName, targetType, targetID string, at time.Time, level string) map[string]any {
