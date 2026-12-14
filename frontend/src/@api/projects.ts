@@ -40,6 +40,8 @@ export interface Project {
     repo_url: string;
     /** 默认分支 */
     default_branch: string;
+    /** 阶段步骤条：真实里程碑顺序，只含可执行任务的阶段（与执行配置同口径） */
+    stages?: { name: string; status: string; blocking: boolean }[];
 }
 
 export interface Milestone {

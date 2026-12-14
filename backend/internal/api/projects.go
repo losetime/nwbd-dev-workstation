@@ -44,9 +44,18 @@ func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 阶段步骤条：真实里程碑 + 可执行任务口径（与执行配置、详情里程碑一致）。
+	stageBars, err := a.store.StageBarsByProjects(r.Context(), projects)
+	if err != nil {
+		a.fail(w, "计算项目阶段进度失败", err)
+		return
+	}
+
 	items := make([]map[string]any, 0, len(projects))
 	for i := range projects {
-		items = append(items, projectView(&projects[i]))
+		view := projectView(&projects[i])
+		view["stages"] = stageBars[projects[i].ID]
+		items = append(items, view)
 	}
 	writeOK(w, map[string]any{"items": items, "total": len(items)})
 }

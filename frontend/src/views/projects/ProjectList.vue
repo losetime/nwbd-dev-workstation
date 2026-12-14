@@ -12,11 +12,9 @@ import {
     PROJECT_SOURCES,
     PROJECT_TYPES,
     RISK_FLAGS,
-    STAGES,
     fmtDate,
     fmtWan,
     riskTone,
-    stageIndex,
     statusTone,
 } from "@/utils/project";
 
@@ -57,8 +55,8 @@ function openDetail(id: string): void {
     void router.push({ name: "project-detail", params: { id } });
 }
 
-function stagesOf(p: Project): string[] {
-    return STAGES[p.type] ?? [];
+function stagesOf(p: Project): { name: string; status: string; blocking: boolean }[] {
+    return p.stages ?? [];
 }
 
 // ---------- 新建项目 ----------
@@ -242,20 +240,25 @@ onMounted(load);
 
                 <!-- 阶段条 -->
                 <div v-if="stagesOf(p).length" class="mt-4 flex gap-1.5">
-                    <div v-for="(s, i) in stagesOf(p)" :key="s" class="min-w-0 flex-1">
+                    <div
+                        v-for="s in stagesOf(p)"
+                        :key="s.name"
+                        class="min-w-0 flex-1"
+                        :title="s.status + (s.blocking ? '' : ' · 并行阶段')"
+                    >
                         <div
                             class="h-[3px]"
-                            :class="i < stageIndex(p.type, p.current_stage) ? 'bg-success' : i === stageIndex(p.type, p.current_stage) ? 'bg-accent' : 'bg-line'"
+                            :class="s.status === '已完成' ? 'bg-success' : s.name === p.current_stage ? 'bg-accent' : 'bg-line'"
                         ></div>
                         <p
                             class="mt-1.5 truncate text-[10px]"
-                            :class="i === stageIndex(p.type, p.current_stage) ? 'text-ink' : 'text-ink-faint'"
+                            :class="s.name === p.current_stage ? 'text-ink' : 'text-ink-faint'"
                         >
-                            {{ s }}
+                            {{ s.name }}
                         </p>
                     </div>
                 </div>
-                <p v-else class="mt-4 text-[11px] text-ink-faint">不设阶段</p>
+                <p v-else class="mt-4 text-[11px] text-ink-faint">无阶段</p>
 
                 <div class="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11.5px] text-ink-soft">
                     <span>在办任务 {{ p.task_total - p.task_done }}</span>
