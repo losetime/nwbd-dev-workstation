@@ -23,8 +23,9 @@ export function openBrowser(url) {
   let cmd;
   let args;
   if (platform === "win32") {
-    cmd = "cmd";
-    args = ["/c", "start", "", url];
+    // 不用 cmd start：URL 里的 & 会被 cmd 当命令分隔符，导致回调参数被截断。
+    cmd = "rundll32.exe";
+    args = ["url.dll,FileProtocolHandler", url];
   } else if (platform === "darwin") {
     cmd = "open";
     args = [url];
