@@ -1586,6 +1586,15 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger,
 		if len(wanted) > 0 && !wanted[tt.Code] {
 			continue
 		}
+		// 跨阶段下发等路径可能已经建过该类型任务（那些任务不带 decision_id，不在
+		// ux_task_decision_name 唯一索引范围内），只靠 23505 兜不住，先按类型查重。
+		exists, err := st.TaskTypeExistsInProject(ctx, project.ID, tt.Code)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
 		if len(tt.DependsOn) > 0 {
 			satisfied, err := dependenciesSatisfied(ctx, st, project.ID, book, tt.DependsOn, typeByCode)
 			if err != nil {
