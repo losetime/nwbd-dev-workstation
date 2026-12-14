@@ -5,13 +5,19 @@
   "type": "module",
   "description": "诺维 AI 本地执行端：拉取编码/自测试任务包，在本地 worktree 调用 OpenCode 执行，回传 diff 与日志。",
   "bin": {
-    "nwai": "./bin/nwai.mjs"
+    "nwai": "./bin/nwai.mjs",
+    "nwbd-mcp": "./bin/nwbd-mcp.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "start": "node ./bin/nwai.mjs",
-    "pack": "node ./scripts/pack.mjs"
+    "mcp": "node ./bin/nwbd-mcp.mjs",
+    "pack": "node ./scripts/pack.mjs",
+    "test:mcp": "node ./scripts/test-mcp.mjs",
+    "test:mcp-unit": "node --test ./scripts/test-mcp-unit.mjs",
+    "test:login": "node ./scripts/test-login.mjs",
+    "test:tasks": "node ./scripts/test-tasks.mjs"
   }
 }

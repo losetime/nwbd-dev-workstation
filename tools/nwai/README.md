@@ -3,6 +3,29 @@
 把平台上的 **编码 / 自测试** 任务拉到本地，在独立的 git worktree 里用 OpenCode 执行，
 再把 diff、变更文件包和执行日志回传平台。
 
+> 新版本主入口是本地 stdio MCP 服务 `nwbd-mcp`。在平台「用户信息 → Agent 接入」复制连接清单给
+> opencode / Codex 等 Agent，由 Agent 安装并注册；旧的 `nwai` 命令保留兼容，不需要手动执行。
+
+## MCP 工具
+
+| 工具 | 说明 |
+|---|---|
+| `auth_start` / `auth_status` | 两阶段浏览器授权登录 |
+| `project_repo_bind` | 绑定平台项目代码仓库，自动 clone 到本机工作区 |
+| `project_list` / `project_bind` | 查看项目 / 兼容入口：绑定本机已有仓库目录 |
+| `task_list` | 只列编码任务（TT18/TT19），带仓库配置与任务包进度 |
+| `task_packages` | 查看任务包哪些已通过、哪些待复核、当前该做哪个 |
+| `task_get` / `task_status` | 查看任务详情与任务包摘要 |
+| `task_pull` | 自动准备本地工作区并拉到 `.nwbd/tasks/<taskId>/`，生成 `PROMPT.md` |
+| `task_submit` | 上传 diff / zip / CHANGES.md，任务包改为待复核 |
+| `doctor` | 环境自检 |
+
+推荐顺序：`project_repo_bind`（平台未绑定仓库时）→ `task_list` → `task_packages` → `task_pull`。
+平台仓库地址是事实来源，本地目录只是这台机器上的 clone；未绑定仓库的编码任务不能开始，任务列表也不会展示任务包。
+本机默认工作区：`%USERPROFILE%\nwbd\workspaces\<项目编号>\<仓库名>`，可用 `workspace_root` 配置或 `NWBD_WORKSPACE_ROOT` 覆盖。
+
+任务由宿主 Agent 执行，MCP 不启动子 Agent；`task_submit` 默认不完成任务。
+
 ## 安装（Windows）
 
 ```powershell

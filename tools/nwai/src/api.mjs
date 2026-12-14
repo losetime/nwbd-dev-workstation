@@ -44,6 +44,11 @@ export class PlatformApi {
     return this.request(`/api/projects${q}`);
   }
 
+  /** 保存项目代码仓库（项目经理/部门经理）。 */
+  updateProjectRepo(projectId, payload) {
+    return this.request(`/api/projects/${projectId}/repo`, { method: "PATCH", body: payload });
+  }
+
   listMyTasks() {
     return this.request("/api/my/tasks");
   }

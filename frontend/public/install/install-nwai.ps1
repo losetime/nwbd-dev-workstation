@@ -138,7 +138,16 @@ if (-not (Test-Path $entry)) { $entry = Join-Path $InstallDir "bin\nwai.mjs" }
 @echo off
 "$nodeExe" "%~dp0nwai.mjs" %*
 "@ | Set-Content -Path $cmdPath -Encoding ASCII
-Write-Ok "已安装 nwai 到 $InstallDir"
+
+# MCP 主入口：Agent 直接启动这个 shim，不需要用户手动执行 nwai 命令
+$mcpCmdPath = Join-Path $BinDir "nwbd-mcp.cmd"
+$mcpEntry = Join-Path $BinDir "nwbd-mcp.mjs"
+if (-not (Test-Path $mcpEntry)) { $mcpEntry = Join-Path $InstallDir "bin\nwbd-mcp.mjs" }
+@"
+@echo off
+"$nodeExe" "%~dp0nwbd-mcp.mjs" %*
+"@ | Set-Content -Path $mcpCmdPath -Encoding ASCII
+Write-Ok "已安装 nwai 与 nwbd-mcp 到 $InstallDir"
 
 # ---------- 4. PATH ----------
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -171,7 +180,11 @@ Write-Host ""
 Write-Host "安装完成。" -ForegroundColor Green
 Write-Host "下一步："
 Write-Host "  1. 重新打开一个终端（让 PATH 生效）"
-Write-Host "  2. 执行：nwai login"
-Write-Host "  3. 执行：nwai project --code <项目编号> --repo <本地仓库路径>"
+Write-Host "  2. 打开平台「用户信息 → Agent 接入」，复制连接清单给你的 MCP Agent"
+Write-Host "  3. Agent 会启动 nwbd-mcp，首次使用按提示完成浏览器授权"
+Write-Host ""
+Write-Host "命令行方式（可选，仍兼容旧用法）："
+Write-Host "  nwai login"
+Write-Host "  nwai project --code <项目编号> --repo <本地仓库路径>"
 Write-Host ""
 Write-Host "如果 npm 是第一次安装，可能需要先执行：nwai update"

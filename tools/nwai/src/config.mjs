@@ -26,7 +26,7 @@ export function taskDir(taskId) {
 }
 
 export function defaultConfig() {
-  return { platform: "", token: "", user: null, model: null, projects: {} };
+  return { platform: "", token: "", user: null, model: null, workspace_root: "", projects: {} };
 }
 
 export function loadConfig() {
