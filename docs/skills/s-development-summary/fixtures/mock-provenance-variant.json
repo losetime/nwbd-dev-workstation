@@ -1,0 +1,2456 @@
+{
+  "meta.doc.version": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "meta.doc.status": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "meta.doc.classification": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "meta.doc.title": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "模板固定",
+    "source_file": "模板固定.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "doc.type_code": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "模板固定",
+    "source_file": "模板固定.docx",
+    "locator": "文档类型代码固定值",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "meta.doc.identifier": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "派生",
+    "source_file": "派生.docx",
+    "locator": "四段标识拼接",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "org.code_prefix": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "模板固定",
+    "source_file": "模板固定.docx",
+    "locator": "单位代码前缀固定值",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "meta.project.name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "meta.project.code": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "meta.system.short": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明封面",
+    "source_file": "需求规格说明封面.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "meta.system.name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明封面",
+    "source_file": "需求规格说明封面.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "org.customer": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "org.user": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "org.developer.name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "org.developer.contact": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "org.thirdparty": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "org.thirdparty_a.name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "person.author": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "项目组名单",
+    "source_file": "项目组名单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "person.reviewer": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "项目组名单",
+    "source_file": "项目组名单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "person.approver": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "项目组名单",
+    "source_file": "项目组名单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[0].version": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[0].date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[0].section": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[0].editor": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[0].basis": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[1].version": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[1].date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[1].section": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[1].editor": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "revisions[1].basis": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].system_name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].type": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].level": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].runtime_env": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].dev_env": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].language": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].version": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].code_lines": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[0].developer": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].system_name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].type": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].level": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].runtime_env": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].dev_env": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].language": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].version": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].code_lines": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "software[1].developer": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "references[0].code": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "references[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "references[0].date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "references[0].issuer": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "references[1].code": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "references[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "references[1].date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "references[1].issuer": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "fixed_docs.bid.code": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "fixed_docs.bid.name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "fixed_docs.contract.code": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "fixed_docs.contract.name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "fixed_docs.biz_tech.code": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "fixed_docs.biz_tech.name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同附件",
+    "source_file": "合同附件.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].plan_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].actual_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].ordinal_cn": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].date_range": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].content_summary": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].check_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks_text": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "任务内容拼接",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[0].content": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[0].progress": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "周报",
+    "source_file": "周报.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[0].artifact": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[0].check_method": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[0].check_result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[1].content": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[1].progress": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "周报",
+    "source_file": "周报.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[1].artifact": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[1].check_method": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[0].tasks[1].check_result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].plan_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].actual_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].ordinal_cn": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].date_range": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].content_summary": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].check_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks_text": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "任务内容拼接",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[0].content": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[0].progress": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "周报",
+    "source_file": "周报.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[0].artifact": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[0].check_method": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[0].check_result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[1].content": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[1].progress": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "周报",
+    "source_file": "周报.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[1].artifact": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[1].check_method": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[1].tasks[1].check_result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].id": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].expert": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].report_id": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].content": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].form": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].report": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].found": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].regression": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].opinions[0].text": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].opinions[0].result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].opinions[1].text": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[0].opinions[1].result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].id": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].expert": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].report_id": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].content": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].form": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].report": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].found": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].regression": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].opinions[0].text": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].opinions[0].result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].opinions[1].text": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "reviews[1].opinions[1].result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[0].function": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[0].case_count": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[0].pass_count": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[1].function": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[1].case_count": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[1].pass_count": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[2].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[2].function": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[2].case_count": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "selftest[2].pass_count": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "thirdparties[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "thirdparties[0].qualifications": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "thirdparties[0].capability": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "thirdparties[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "thirdparties[1].qualifications": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "thirdparties[1].capability": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "tech_issues[0].type": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "tech_issues[0].analysis": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "tech_issues[0].solution": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "tech_issues[0].resolved": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "tech_issues[1].type": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "tech_issues[1].analysis": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "tech_issues[1].solution": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "tech_issues[1].resolved": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "contract_metrics[0].requirement": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "contract_metrics[0].section": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "contract_metrics[0].satisfied": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "contract_metrics[0].detail": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "contract_metrics[1].requirement": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "contract_metrics[1].section": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "contract_metrics[1].satisfied": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "contract_metrics[1].detail": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[0].model": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[0].unit": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[0].quantity": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[0].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[1].model": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[1].unit": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[1].quantity": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.software[1].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.docs[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.docs[0].unit": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.docs[0].quantity": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.docs[0].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.docs[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.docs[1].unit": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.docs[1].quantity": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "deliverables.docs[1].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "交付清单",
+    "source_file": "交付清单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "metrics[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明指标章节",
+    "source_file": "需求规格说明指标章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "metrics[0].status": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明指标章节",
+    "source_file": "需求规格说明指标章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "metrics[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明指标章节",
+    "source_file": "需求规格说明指标章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "metrics[1].status": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明指标章节",
+    "source_file": "需求规格说明指标章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[0].description": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[0].functions[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[0].functions[0].description": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[0].functions[0].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[0].functions[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[0].functions[1].description": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[0].functions[1].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[1].description": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[1].functions[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[1].functions[0].description": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[1].functions[0].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[1].functions[1].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[1].functions[1].description": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[1].functions[1].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[2].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[2].description": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[2].functions[0].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[2].functions[0].description": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "modules[2].functions[0].remark": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明对应章节",
+    "source_file": "需求规格说明对应章节.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.item_count": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.func_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.perf_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.interface_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.other_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.completeness_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.total_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.executed_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.passed_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.partial_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.failed_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "system_test.not_executed_cases": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "test_plans.unit.deadline": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试计划",
+    "source_file": "测试计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "test_plans.integration.deadline": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试计划",
+    "source_file": "测试计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "test_plans.csci.deadline": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试计划",
+    "source_file": "测试计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "test_plans.hwci.deadline": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "测试计划",
+    "source_file": "测试计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "team.roles.leader": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "项目组名单",
+    "source_file": "项目组名单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "team.roles.tester": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "项目组名单",
+    "source_file": "项目组名单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "team.roles.config_manager": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "项目组名单",
+    "source_file": "项目组名单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "team.roles.quality_manager": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "项目组名单",
+    "source_file": "项目组名单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "team.roles.developer": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "项目组名单",
+    "source_file": "项目组名单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "images.image_system_composition.path": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "images.image_system_composition.caption": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "images.image_system_composition.status": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "images.image_system_architecture.path": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "设计说明",
+    "source_file": "设计说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "images.image_system_architecture.caption": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "设计说明",
+    "source_file": "设计说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "images.image_system_architecture.status": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "设计说明",
+    "source_file": "设计说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.3.task_source": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.4.software_overview": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "需求规格说明 1.2",
+    "source_file": "需求规格说明 1.2.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.4.system_composition": {
+    "status": "generic",
+    "method": "ai",
+    "source_doc": "综合",
+    "note": "按模板通用表述生成，无项目特异事实"
+  },
+  "prose.1.2.system_overview": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "需求规格说明 1.2",
+    "source_file": "需求规格说明 1.2.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.1.2.system_positioning": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "需求规格说明 1.2",
+    "source_file": "需求规格说明 1.2.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.phase_overall_date": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.phase_names": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.1.requirement": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.1.requirement_review": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.1.requirement_docs": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.2.design": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.2.design_review": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.2.review_attendees": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.2.design_report": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.3.develop": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试记录",
+    "source_file": "测试记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.3.year": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.3.version_internal": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.4.test_plan": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.4.test_plan_review": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.4.test_plan_review_detail": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.4.test": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.5.prototype_done_date": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.5.prototype_review": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.5.prototype_report": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.6.deploy_date": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "部署记录",
+    "source_file": "部署记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.6.deploy": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "部署记录",
+    "source_file": "部署记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.7.thirdparty_date": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.7.thirdparty_contract": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "合同",
+    "source_file": "合同.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.7.thirdparty_period": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.8.acceptance_start": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "验收记录",
+    "source_file": "验收记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.8.acceptance_end": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "验收记录",
+    "source_file": "验收记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.8.acceptance_org": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.1.9.integration_month": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "集成记录",
+    "source_file": "集成记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.2.system_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.2.function_list": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.3.project_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "设计说明",
+    "source_file": "设计说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.3.design_basis": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "设计说明",
+    "source_file": "设计说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.4.1.impl_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.4.2.unit_test_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试说明",
+    "source_file": "测试说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.5.module_list": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "需求规格说明",
+    "source_file": "需求规格说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.5.1.integration_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试说明",
+    "source_file": "测试说明.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.6.csci_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.6.1.csci_criteria_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.7.hwci_intro": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "硬件配置项",
+    "source_file": "硬件配置项.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.7.1.hwci_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "硬件配置项",
+    "source_file": "硬件配置项.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.5.8.qualification_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "第三方报告",
+    "source_file": "第三方报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.7.3.issue_form": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "质量记录",
+    "source_file": "质量记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.7.3.issue_count": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "评审记录",
+    "source_file": "评审记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.8.1.tech_issue_count": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.8.1.tech_issue_breakdown": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "问题报告单",
+    "source_file": "问题报告单.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.9.2.vcs_tool": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "配置管理记录",
+    "source_file": "配置管理记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.9.3.srs_version_change": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.9.3.design_version_change": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "配置状态记录",
+    "source_file": "配置状态记录.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.11.2.thirdparty_verdict": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "第三方测评报告",
+    "source_file": "第三方测评报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.13.1.engineering_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "综合",
+    "source_file": "综合.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.13.2.module_summary": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "测试报告",
+    "source_file": "测试报告.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.13.3.delivery_ref": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "综合",
+    "source_file": "综合.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "prose.4.system_goals": {
+    "status": "filled",
+    "method": "ai",
+    "source_doc": "综合",
+    "source_file": "综合.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].name": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].plan_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].actual_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].ordinal_cn": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].date_range": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].content_summary": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].check_date": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks_text": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[0].content": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[1].content": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[0].progress": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[1].progress": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[0].artifact": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[1].artifact": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[0].check_method": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[1].check_method": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[0].check_result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  },
+  "phases[2].tasks[1].check_result": {
+    "status": "filled",
+    "method": "script",
+    "source_doc": "开发计划",
+    "source_file": "开发计划.docx",
+    "locator": "样例定位",
+    "extracted_at": "2026-11-06T10:00:00+08:00"
+  }
+}

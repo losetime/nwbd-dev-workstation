@@ -1,0 +1,654 @@
+{
+  "version": "1.0",
+  "generated_at": "2026-11-06T08:19:47.792Z",
+  "data": "D:\\文档智能体\\nw-spec-kit-master-de266d1670bbd783b40dc6360cbfff247e544926\\.trae\\skills\\software-development-summary\\design\\scripts\\fixtures\\mock-extract.json",
+  "provenance": "D:\\文档智能体\\nw-spec-kit-master-de266d1670bbd783b40dc6360cbfff247e544926\\.trae\\skills\\software-development-summary\\design\\scripts\\fixtures\\mock-provenance.json",
+  "rule": "D9 覆盖率：filled=1、generic=0.5、pending=0；数组按源计；开关关闭的条件节不计入分母",
+  "overall": {
+    "units": 118,
+    "score": 116.5,
+    "coverage": 98.7
+  },
+  "threshold": {
+    "v_class_required": "100%（允许 pending 但须清单化）",
+    "total_required": 95
+  },
+  "gate": {
+    "v_class_ok": true,
+    "total_ok": true,
+    "v_chapters_below_100": [
+      "4",
+      "6.1"
+    ]
+  },
+  "by_chapter": [
+    {
+      "chapter": "1.1",
+      "title": "标识",
+      "class": "V",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "1.2",
+      "title": "系统概述",
+      "class": "V",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "2",
+      "title": "引用文档及执行标准",
+      "class": "V",
+      "units": 7,
+      "score": 7,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "3",
+      "title": "任务来源与研制依据",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "4",
+      "title": "软件概述",
+      "class": "V",
+      "units": 4,
+      "score": 3.5,
+      "coverage": 87.5,
+      "pending": [
+        "prose.4.system_composition"
+      ]
+    },
+    {
+      "chapter": "5.1",
+      "title": "软件研制过程开展情况",
+      "class": "V",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.1",
+      "title": "需求调研和分析",
+      "class": "V",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.2",
+      "title": "系统设计",
+      "class": "V",
+      "units": 4,
+      "score": 4,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.3",
+      "title": "系统研制",
+      "class": "V",
+      "units": 4,
+      "score": 4,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.4",
+      "title": "系统测试",
+      "class": "V",
+      "units": 16,
+      "score": 16,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.5",
+      "title": "系统出厂审核",
+      "class": "V",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.6",
+      "title": "部署校验与驻场联调",
+      "class": "N",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.7",
+      "title": "系统第三方测试",
+      "class": "N",
+      "units": 4,
+      "score": 4,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.8",
+      "title": "现场验收",
+      "class": "V",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.1.9",
+      "title": "系统集成",
+      "class": "N",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.2",
+      "title": "软件需求分析",
+      "class": "C",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.3",
+      "title": "软件设计",
+      "class": "V",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.4.1",
+      "title": "软件实现",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.4.2",
+      "title": "软件单元测试",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.4.2.3",
+      "title": "单元测试计划",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.5",
+      "title": "单元集成和测试",
+      "class": "C",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.5.1",
+      "title": "单元与集成测试准则",
+      "class": "F",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.5.3",
+      "title": "单元与集成测试计划",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.6",
+      "title": "CSCI合格性测试",
+      "class": "C",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.6.1",
+      "title": "CSCI合格性测试准则",
+      "class": "F",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.6.3",
+      "title": "CSCI合格性测试计划",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.7",
+      "title": "CSCI/HWCI集成和测试",
+      "class": "N",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.7.1",
+      "title": "CSCI/HWCI集成和测试准则",
+      "class": "F",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.7.3",
+      "title": "CSCI/HWCI集成和测试计划",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "5.8",
+      "title": "系统合格性测试",
+      "class": "N",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "6.1",
+      "title": "质量控制活动",
+      "class": "V",
+      "units": 1,
+      "score": 0,
+      "coverage": 0,
+      "pending": [
+        "quality_issues[]"
+      ]
+    },
+    {
+      "chapter": "7.1",
+      "title": "质量保证组织",
+      "class": "V",
+      "units": 5,
+      "score": 5,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "7.3",
+      "title": "质量保证活动",
+      "class": "V",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "8.1",
+      "title": "技术问题汇总",
+      "class": "V",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "9.2",
+      "title": "软件配置管理实施情况",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "9.3",
+      "title": "软件配置状态变更情况",
+      "class": "V",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "11.2",
+      "title": "指标满足情况分析",
+      "class": "V",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "12.1",
+      "title": "软件成果",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "12.2",
+      "title": "文档成果",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "13.1",
+      "title": "软件工程化实施情况评述",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "13.2",
+      "title": "软件功能和性能指标满足情况说明",
+      "class": "V",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "13.3",
+      "title": "软件交付建议",
+      "class": "V",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "chapter": "封面",
+      "title": "",
+      "class": "—",
+      "units": 16,
+      "score": 16,
+      "coverage": 100,
+      "pending": []
+    }
+  ],
+  "by_material": [
+    {
+      "source": "测试报告",
+      "units": 19,
+      "score": 19,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "合同",
+      "units": 12,
+      "score": 12,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "评审记录",
+      "units": 12,
+      "score": 12,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "项目组名单",
+      "units": 8,
+      "score": 8,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "第三方测评报告",
+      "units": 7,
+      "score": 7,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "配置状态记录",
+      "units": 6,
+      "score": 6,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "需求规格说明",
+      "units": 5,
+      "score": 5,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "合同附件",
+      "units": 5,
+      "score": 5,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "开发计划",
+      "units": 5,
+      "score": 5,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "测试计划",
+      "units": 4,
+      "score": 4,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "综合",
+      "units": 4,
+      "score": 3.5,
+      "coverage": 87.5,
+      "pending": [
+        "prose.4.system_composition"
+      ]
+    },
+    {
+      "source": "问题报告单",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "设计说明",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "需求规格说明 1.2",
+      "units": 3,
+      "score": 3,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "需求规格说明封面",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "测试记录",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "质量记录",
+      "units": 2,
+      "score": 1,
+      "coverage": 50,
+      "pending": [
+        "quality_issues[]"
+      ]
+    },
+    {
+      "source": "交付清单",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "部署记录",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "验收记录",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "测试说明",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "硬件配置项",
+      "units": 2,
+      "score": 2,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "模板固定",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "需求规格说明对应章节",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "需求规格说明指标章节",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "集成记录",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "第三方报告",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    },
+    {
+      "source": "配置管理记录",
+      "units": 1,
+      "score": 1,
+      "coverage": 100,
+      "pending": []
+    }
+  ],
+  "by_category": [
+    {
+      "category": "标量",
+      "units": 44,
+      "score": 44,
+      "coverage": 100
+    },
+    {
+      "category": "数组",
+      "units": 14,
+      "score": 13,
+      "coverage": 92.9
+    },
+    {
+      "category": "image",
+      "units": 2,
+      "score": 2,
+      "coverage": 100
+    },
+    {
+      "category": "prose",
+      "units": 58,
+      "score": 57.5,
+      "coverage": 99.1
+    }
+  ],
+  "pending_list": [
+    {
+      "path": "quality_issues[]",
+      "tokens": [],
+      "chapter": "6.1",
+      "source": "质量记录",
+      "status": "pending"
+    }
+  ]
+}

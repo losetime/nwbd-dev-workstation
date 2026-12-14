@@ -1,0 +1,568 @@
+{
+  "meta": {
+    "doc": {
+      "version": "V1.0",
+      "status": "CFC",
+      "classification": "公开",
+      "title": "软件研制总结报告",
+      "identifier": "NW-25HT022-ZBBZ-SDSR"
+    },
+    "project": {
+      "name": "XXX项目",
+      "code": "25HT022"
+    },
+    "system": {
+      "short": "ZBBZ",
+      "name": "XXX应用系统"
+    }
+  },
+  "doc": { "type_code": "SDSR" },
+  "org": {
+    "code_prefix": "NW",
+    "customer": "XXXX所",
+    "user": "XXXX本级",
+    "developer": {
+      "name": "陕西诺维北斗信息科技股份有限公司",
+      "contact": "杨XXX，029-8564XXXX"
+    },
+    "thirdparty": "北京谱尼测试科技有限公司",
+    "thirdparty_a": {
+      "name": "北京谱尼测试科技有限公司"
+    }
+  },
+  "person": {
+    "author": "张三",
+    "reviewer": "李四",
+    "approver": "王五"
+  },
+  "switches": {
+    "deploy": true,
+    "thirdparty_test": true,
+    "integration": true,
+    "hwci": true,
+    "system_qualification": true,
+    "models": false
+  },
+  "revisions": [
+    {
+      "version": "V1.0",
+      "date": "2026-05-10",
+      "section": "全文",
+      "editor": "张三",
+      "basis": "初稿"
+    },
+    {
+      "version": "V1.1",
+      "date": "2026-06-20",
+      "section": "第5章",
+      "editor": "李四",
+      "basis": "评审修改"
+    }
+  ],
+  "software": [
+    {
+      "system_name": "XXX应用系统",
+      "name": "态势掌握软件",
+      "type": "应用软件",
+      "level": "A",
+      "runtime_env": "麒麟 V10",
+      "dev_env": "Windows 10",
+      "language": "C++",
+      "version": "V1.0",
+      "code_lines": "12万行",
+      "developer": "陕西诺维北斗信息科技股份有限公司"
+    },
+    {
+      "system_name": "XXX应用系统",
+      "name": "数据支撑软件",
+      "type": "支撑软件",
+      "level": "B",
+      "runtime_env": "麒麟 V10",
+      "dev_env": "Windows 10",
+      "language": "Java",
+      "version": "V1.0",
+      "code_lines": "8万行",
+      "developer": "陕西诺维北斗信息科技股份有限公司"
+    }
+  ],
+  "references": [
+    {
+      "code": "GJB 438C-2021",
+      "name": "军用软件开发文档通用要求",
+      "date": "2021-12-01",
+      "issuer": "中央军委装备发展部"
+    },
+    {
+      "code": "GJB 2786A-2009",
+      "name": "军用软件开发通用要求",
+      "date": "2009-06-01",
+      "issuer": "中国人民解放军总装备部"
+    }
+  ],
+  "fixed_docs": {
+    "bid": {
+      "code": "2025-JT05-F1007",
+      "name": "《xxx系统软件开发项目公开招标文件》"
+    },
+    "contract": {
+      "code": "NW2025XS058",
+      "name": "《xxx系统软件开发项目研制合同》"
+    },
+    "biz_tech": {
+      "code": "NW-25HT055-ZLXX-SRS",
+      "name": "《xxx系统软件开发项目商务技术文件》"
+    }
+  },
+  "phases": [
+    {
+      "name": "需求分析",
+      "plan_date": "2026-01-10",
+      "actual_date": "2026-01-12",
+      "result": "通过",
+      "ordinal_cn": "一",
+      "date_range": "1月10日至1月20日",
+      "content_summary": "需求规格说明、概要设计说明编写两部分。",
+      "check_date": "2026年1月20日",
+      "tasks_text": "完成需求调研；完成需求评审",
+      "tasks": [
+        {
+          "content": "完成需求调研",
+          "progress": "100%",
+          "artifact": "需求规格说明",
+          "check_method": "评审",
+          "check_result": "通过"
+        },
+        {
+          "content": "完成需求评审",
+          "progress": "100%",
+          "artifact": "评审记录",
+          "check_method": "会议评审",
+          "check_result": "通过"
+        }
+      ]
+    },
+    {
+      "name": "设计实现",
+      "plan_date": "2026-02-01",
+      "actual_date": "2026-03-15",
+      "result": "通过",
+      "ordinal_cn": "二",
+      "date_range": "2月1日至3月15日",
+      "content_summary": "编码实现、单元测试两部分。",
+      "check_date": "2026年3月15日",
+      "tasks_text": "完成概要设计；完成编码实现",
+      "tasks": [
+        {
+          "content": "完成概要设计",
+          "progress": "100%",
+          "artifact": "概要设计说明",
+          "check_method": "评审",
+          "check_result": "通过"
+        },
+        {
+          "content": "完成编码实现",
+          "progress": "100%",
+          "artifact": "源代码",
+          "check_method": "自测",
+          "check_result": "通过"
+        }
+      ]
+    },
+    {
+      "name": "集成联试",
+      "plan_date": "2026-04-01",
+      "actual_date": "2026-05-31",
+      "result": "通过",
+      "ordinal_cn": "三",
+      "date_range": "2026-04-01至2026-05-31",
+      "content_summary": "集成联试与系统测试准备",
+      "check_date": "2026年6月5日",
+      "tasks_text": "完成集成联试；完成系统测试",
+      "tasks": [
+        {
+          "content": "完成集成联试",
+          "progress": "100%",
+          "artifact": "集成联试记录",
+          "check_method": "评审",
+          "check_result": "通过"
+        },
+        {
+          "content": "完成系统测试",
+          "progress": "100%",
+          "artifact": "系统测试报告",
+          "check_method": "自测",
+          "check_result": "通过"
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "id": "R1",
+      "expert": "赵六",
+      "report_id": "BG-01",
+      "content": "需求规格说明",
+      "form": "会议评审",
+      "report": "需求评审报告",
+      "found": "3项",
+      "regression": "已闭环",
+      "opinions": [
+        {
+          "text": "接口描述需细化",
+          "result": "已修改"
+        },
+        {
+          "text": "性能指标需量化",
+          "result": "已修改"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "expert": "钱七",
+      "report_id": "BG-02",
+      "content": "概要设计说明",
+      "form": "会议评审",
+      "report": "设计评审报告",
+      "found": "2项",
+      "regression": "已闭环",
+      "opinions": [
+        {
+          "text": "模块划分需调整",
+          "result": "已修改"
+        },
+        {
+          "text": "异常处理需补充",
+          "result": "已修改"
+        }
+      ]
+    }
+  ],
+  "selftest": [
+    {
+      "name": "态势掌握软件",
+      "function": "态势显示",
+      "case_count": "18",
+      "pass_count": "18"
+    },
+    {
+      "name": "态势掌握软件",
+      "function": "态势推演",
+      "case_count": "12",
+      "pass_count": "12"
+    },
+    {
+      "name": "数据支撑软件",
+      "function": "数据接入",
+      "case_count": "15",
+      "pass_count": "15"
+    }
+  ],
+  "thirdparties": [
+    {
+      "name": "北京谱尼测试科技有限公司",
+      "qualifications": "CNAS、CMA",
+      "capability": "具备软件测评能力"
+    },
+    {
+      "name": "中国赛宝实验室",
+      "qualifications": "CNAS",
+      "capability": "具备第三方测评能力"
+    }
+  ],
+  "quality_issues": [],
+  "tech_issues": [
+    {
+      "type": "接口",
+      "analysis": "跨域接口协议不一致",
+      "solution": "统一接口协议",
+      "resolved": "是"
+    },
+    {
+      "type": "接口",
+      "analysis": "接口超时设置不合理",
+      "solution": "调整超时阈值",
+      "resolved": "是"
+    }
+  ],
+  "contract_metrics": [
+    {
+      "requirement": "功能需求实现率",
+      "section": "5.2",
+      "satisfied": "是",
+      "detail": "全部实现"
+    },
+    {
+      "requirement": "性能指标达标率",
+      "section": "5.3",
+      "satisfied": "是",
+      "detail": "达标"
+    }
+  ],
+  "deliverables": {
+    "software": [
+      {
+        "name": "态势掌握软件",
+        "model": "定制",
+        "unit": "套",
+        "quantity": "1",
+        "remark": "含安装包"
+      },
+      {
+        "name": "数据支撑软件",
+        "model": "定制",
+        "unit": "套",
+        "quantity": "1",
+        "remark": "含安装包"
+      }
+    ],
+    "docs": [
+      {
+        "name": "软件研制总结报告",
+        "unit": "份",
+        "quantity": "1",
+        "remark": "纸质与电子各一份"
+      },
+      {
+        "name": "软件用户手册",
+        "unit": "份",
+        "quantity": "1",
+        "remark": "电子版"
+      }
+    ],
+    "models": []
+  },
+  "metrics": [
+    {
+      "name": "态势刷新时间",
+      "status": "≤1秒，实测0.6秒"
+    },
+    {
+      "name": "并发用户数",
+      "status": "≥50，实测60"
+    }
+  ],
+  "modules": [
+    {
+      "name": "态势掌握",
+      "description": "态势掌握模块是系统的核心模块，实现战场态势的实时显示与推演回放，为指挥决策提供直观的态势信息支持。",
+      "functions": [
+        {
+          "name": "态势显示",
+          "description": "实时显示战场态势",
+          "remark": "—"
+        },
+        {
+          "name": "态势推演",
+          "description": "支持态势推演回放",
+          "remark": "—"
+        }
+      ]
+    },
+    {
+      "name": "数据支撑",
+      "description": "数据支撑模块实现多源异构数据的接入与融合，为其他功能模块提供准确、完整的数据服务。",
+      "functions": [
+        {
+          "name": "数据接入",
+          "description": "接入多源异构数据",
+          "remark": "—"
+        },
+        {
+          "name": "数据融合",
+          "description": "完成多源数据融合",
+          "remark": "—"
+        }
+      ]
+    },
+    {
+      "name": "指挥控制",
+      "description": "指挥控制模块实现指挥控制指令的下发与执行跟踪，支撑指挥业务流程的闭环管理。",
+      "functions": [
+        {
+          "name": "指令下发",
+          "description": "下发指挥控制指令",
+          "remark": "—"
+        }
+      ]
+    }
+  ],
+  "system_test": {
+    "item_count": "6",
+    "func_cases": "120",
+    "perf_cases": "18",
+    "interface_cases": "24",
+    "other_cases": "10",
+    "completeness_cases": "172",
+    "total_cases": "172",
+    "executed_cases": "172",
+    "passed_cases": "170",
+    "partial_cases": "1",
+    "failed_cases": "1",
+    "not_executed_cases": "0"
+  },
+  "test_plans": {
+    "unit": {
+      "deadline": "2026-03-20"
+    },
+    "integration": {
+      "deadline": "2026-04-10"
+    },
+    "csci": {
+      "deadline": "2026-04-25"
+    },
+    "hwci": {
+      "deadline": "2026-05-05"
+    }
+  },
+  "team": {
+    "roles": {
+      "leader": "张三",
+      "tester": "李四、王五",
+      "config_manager": "赵六",
+      "quality_manager": "钱七",
+      "developer": "孙八"
+    }
+  },
+  "images": {
+    "image_system_composition": {
+      "path": "images/system_composition.png",
+      "caption": "系统组成图",
+      "status": "filled"
+    },
+    "image_system_architecture": {
+      "path": "images/system_architecture.png",
+      "caption": "系统总体架构图",
+      "status": "filled"
+    }
+  },
+  "prose": {
+    "3": {
+      "task_source": "2025年6月份公开投标中标取得。研制依据为《XXXX保障数据应用系统软件开发》技术服务合同（合同编号：NW2025XS058）"
+    },
+    "4": {
+      "software_overview": "本软件是实现任务系统的核心应用软件，部署于XX平台，基于XX框架开发。",
+      "system_goals": [
+        "实现XXXX",
+        "支持XXXX",
+        "保障XXXX",
+        "优化XXXX"
+      ],
+      "system_composition": "系统由数据接入、数据处理、综合显示等部分组成。"
+    },
+    "1.2": {
+      "system_overview": "XXXXXXXXXXXXXXXXXXXX态掌握保障资源情况，实施筹划决策、组织指挥、精准调控提供方法手段。",
+      "system_positioning": "系统采用层次化、模块化设计思想，依托成熟技术体系构建。"
+    },
+    "5.1": {
+      "phase_overall_date": "2026年1月10日正式启动，至2026年3月15日结束，历时2个月",
+      "phase_names": "需求分析、设计实现、集成联试"
+    },
+    "5.1.1": {
+      "requirement": "2026年1月10日至2026年1月20日开展需求调研与分析，走访用户单位3家，形成需求规格说明。",
+      "requirement_review": "2026年1月20日，组织召开《软件需求规格说明》评审会。",
+      "requirement_docs": "经评审修改后形成《软件需求规格说明》V1.0，并通过配置项入库。"
+    },
+    "5.1.2": {
+      "design": "2026年2月1日至2026年2月10日完成概要设计，明确模块划分与接口关系。",
+      "design_review": "2026年2月12日组织设计评审，专家提出修改意见2项。",
+      "review_attendees": "共9个单位17名代表",
+      "design_report": "形成《概要设计说明》V1.0，评审结论为通过。"
+    },
+    "5.1.3": {
+      "develop": "2026年2月15日至2026年3月10日完成编码实现，并完成单元自测。",
+      "year": "2026",
+      "version_internal": "V0.0.1"
+    },
+    "5.1.4": {
+      "test_plan": "2026年3月12日编制完成系统测试计划，明确测试范围与进度安排。",
+      "test_plan_review": "2026年3月14日组织测试计划评审，评审通过。",
+      "test_plan_review_detail": "评审专家对用例覆盖性提出1项建议，已采纳修改。",
+      "test": "2026年3月15日至2026年3月18日完成系统测试，共执行用例172个。"
+    },
+    "5.1.5": {
+      "prototype_done_date": "2026年3月15日",
+      "prototype_review": "2026年3月16日组织出厂审核，确认软件产品状态满足交付要求。",
+      "prototype_report": "形成出厂审核报告，审核结论为同意出厂。"
+    },
+    "5.1.6": {
+      "deploy_date": "2026年3月20日",
+      "deploy": "2026年3月20日至2026年3月22日完成现场部署与驻场联调，系统运行正常。"
+    },
+    "5.1.7": {
+      "thirdparty_date": "2026年3月25日至2026年4月5日",
+      "thirdparty_contract": "按合同约定，委托具备资质的第三方机构开展测评。",
+      "thirdparty_period": "2026年3月25日至2026年4月5日在北京谱尼测试科技有限公司"
+    },
+    "5.1.8": {
+      "acceptance_start": "2026年4月10日",
+      "acceptance_end": "2026年4月15日",
+      "acceptance_org": "北京谱尼测试科技有限公司"
+    },
+    "5.1.9": {
+      "integration_month": "4月"
+    },
+    "5.2": {
+      "system_ref": "XXX应用系统",
+      "function_list": "态势掌握、数据支撑、指挥控制。"
+    },
+    "5.3": {
+      "project_ref": "XXX保障数据应用系统软件开发项目",
+      "design_basis": "依据《软件需求规格说明》与《概要设计说明》开展详细设计。"
+    },
+    "5.4.1": {
+      "impl_ref": "在XXX保障数据应用系统"
+    },
+    "5.4.2": {
+      "unit_test_ref": "在XXX保障数据应用系统"
+    },
+    "5.5": {
+      "module_list": "态势掌握、数据支撑、指挥控制"
+    },
+    "5.5.1": {
+      "integration_ref": "XXX保障数据应用系统"
+    },
+    "5.6": {
+      "csci_ref": "XXX保障数据应用系统"
+    },
+    "5.6.1": {
+      "csci_criteria_ref": "XXX保障数据应用系统"
+    },
+    "5.7": {
+      "hwci_intro": "本系统包含1个硬件配置项（数据服务器），与软件配置项协同完成集成测试。"
+    },
+    "5.7.1": {
+      "hwci_ref": "XXX保障数据应用系统"
+    },
+    "5.8": {
+      "qualification_ref": "XXX保障数据应用系统"
+    },
+    "7.3": {
+      "issue_form": "《问题报告单》",
+      "issue_count": "5"
+    },
+    "8.1": {
+      "tech_issue_count": "2",
+      "tech_issue_breakdown": "，主要涉及接口兼容性等方面。其中，接口兼容性问题2个。"
+    },
+    "9.2": {
+      "vcs_tool": "Git"
+    },
+    "9.3": {
+      "srs_version_change": "V0.01.01到最终的V0.02.01",
+      "design_version_change": "从V0.01.01变更到V0.02.01"
+    },
+    "11.2": {
+      "thirdparty_verdict": "系统通过北京谱尼测试科技有限公司组织的第三方测评，测评结论为通过。"
+    },
+    "13.1": {
+      "engineering_ref": "XXX应用系统"
+    },
+    "13.2": {
+      "module_summary": "态势掌握、数据支撑、指挥控制，3大模块的各项"
+    },
+    "13.3": {
+      "delivery_ref": "XXX应用系统"
+    }
+  }
+}

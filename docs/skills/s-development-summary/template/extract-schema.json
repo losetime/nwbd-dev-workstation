@@ -1,0 +1,455 @@
+{
+  "version": "1.0",
+  "date": "2026-11-06",
+  "source": "项目数据抽取详细设计.md v1.0",
+  "description": "project-extract.json 数据契约：覆盖模板 token 与 17 条蓝图数据源路径（token 总数以重建后 tokens.json 为准）",
+  "scalars": [
+    { "path": "meta.doc.version", "type": "string", "required": true, "tokens": ["meta.doc.version"], "sources": ["配置状态记录", "合同"] },
+    { "path": "meta.doc.status", "type": "string", "required": true, "tokens": ["meta.doc.status"], "sources": ["配置状态记录"] },
+    { "path": "meta.doc.classification", "type": "string", "required": true, "tokens": ["meta.doc.classification"], "sources": ["合同"] },
+    { "path": "meta.doc.title", "type": "string", "required": true, "tokens": ["meta.doc.title"], "fixed": "软件研制总结报告", "sources": ["模板固定"] },
+    { "path": "doc.type_code", "type": "string", "required": true, "fixed": "SDSR", "sources": ["模板固定"], "pattern": "^[A-Z]{4}$" },
+    { "path": "meta.doc.identifier", "type": "string", "required": true, "derived": true, "tokens": ["meta.doc.identifier"], "deriveFrom": ["org.code_prefix", "meta.project.code", "meta.system.short", "doc.type_code"] },
+    { "path": "org.code_prefix", "type": "string", "required": true, "fixed": "NW", "tokens": [], "sources": ["模板固定"], "pattern": "^[A-Z]{2,4}$" },
+    { "path": "meta.project.name", "type": "string", "required": true, "tokens": ["meta.project.name"], "sources": ["合同"] },
+    { "path": "meta.project.code", "type": "string", "required": true, "tokens": ["meta.project.code"], "sources": ["合同"], "pattern": "^\\d{2}[A-Z]{2}\\d{3}$" },
+    { "path": "meta.system.name", "type": "string", "required": true, "tokens": ["meta.system.name"], "sources": ["需求规格说明封面"], "group": "G1" },
+    { "path": "meta.system.short", "type": "string", "required": true, "tokens": ["meta.system.short"], "sources": ["需求规格说明封面"], "group": "G1", "pattern": "^[A-Z]{4}$" },
+    { "path": "meta.system.name_with_short", "type": "string", "required": false, "derived": true, "tokens": ["meta.system.name_with_short"], "deriveFrom": ["meta.system.name", "meta.system.short"] },
+    { "path": "org.customer", "type": "string", "required": true, "tokens": ["org.customer"], "sources": ["合同"] },
+    { "path": "org.user", "type": "string", "required": true, "tokens": ["org.user"], "sources": ["合同"] },
+    { "path": "org.developer.name", "type": "string", "required": true, "sources": ["合同"], "group": "G2" },
+    { "path": "org.developer.contact", "type": "string", "required": true, "tokens": ["org.developer.contact"], "sources": ["合同"] },
+    { "path": "org.thirdparty", "type": "string", "required": true, "conditionalOn": "thirdparty_test", "tokens": ["org.thirdparty"], "sources": ["第三方测评报告"] },
+    { "path": "org.thirdparty_a.name", "type": "string", "required": true, "conditionalOn": "thirdparty_test", "tokens": ["org.thirdparty_a.name"], "sources": ["第三方测评报告"] },
+    { "path": "person.author", "type": "string", "required": true, "tokens": ["person.author"], "sources": ["项目组名单", "配置状态记录"] },
+    { "path": "person.reviewer", "type": "string", "required": true, "tokens": ["person.reviewer"], "sources": ["项目组名单", "配置状态记录"] },
+    { "path": "person.approver", "type": "string", "required": true, "tokens": ["person.approver"], "sources": ["项目组名单", "配置状态记录"] }
+  ],
+  "switches": [
+    { "name": "deploy", "drives": ["5.1.6"], "source": "部署记录", "derived": false },
+    { "name": "thirdparty_test", "drives": ["5.1.7", "5.1.8"], "source": "第三方测评报告/合同", "derived": false },
+    { "name": "integration", "drives": ["5.1.9"], "source": "集成记录/合同", "derived": false },
+    { "name": "hwci", "drives": ["5.7", "test_plans.hwci"], "source": "硬件配置项/合同", "derived": false },
+    { "name": "system_qualification", "drives": ["5.8"], "source": "第三方报告/验收", "derived": false },
+    { "name": "models", "drives": ["12.3", "deliverables.models[]"], "derived": true, "deriveFrom": ["deliverables.models[]"] }
+  ],
+  "arrays": [
+    {
+      "path": "revisions[]", "min": 1, "max": 8, "sources": ["配置状态记录"],
+      "fields": [
+        { "name": "version", "type": "string", "required": true },
+        { "name": "date", "type": "date", "required": true },
+        { "name": "section", "type": "string", "required": true },
+        { "name": "editor", "type": "string", "required": true },
+        { "name": "basis", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "software[]", "min": 1, "max": 10, "sources": ["需求规格说明", "合同"],
+      "fields": [
+        { "name": "system_name", "type": "string", "required": true, "group": "G1" },
+        { "name": "name", "type": "string", "required": true },
+        { "name": "type", "type": "string", "required": true },
+        { "name": "level", "type": "string", "required": true },
+        { "name": "runtime_env", "type": "string", "required": true },
+        { "name": "dev_env", "type": "string", "required": true },
+        { "name": "language", "type": "string", "required": true },
+        { "name": "version", "type": "string", "required": true },
+        { "name": "code_lines", "type": "string", "required": true },
+        { "name": "developer", "type": "string", "required": true, "group": "G2" }
+      ]
+    },
+    {
+      "path": "references[]", "min": 0, "max": 20, "emptyStrategy": "keep_header_pending", "sources": ["合同附件", "开发计划"],
+      "semantic": "研制依据文档表（表2）动态区：仅收录外部研制依据——标准规范（GJB/T-CICC 等）与合同附件类文件；本项目产出文档（需求分析报告/需求规格/设计说明/测试四件套/评审记录/归零台账/研制总结/交付清单/手册/培训教材）不得入表；与 fixed_docs（招标/合同/技术协议）固定行重复的文件也不得入表",
+      "fields": [
+        { "name": "code", "type": "string", "required": true },
+        { "name": "name", "type": "string", "required": true },
+        { "name": "date", "type": "date_or_year", "required": true },
+        { "name": "issuer", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "phases[]", "min": 1, "max": 20, "sources": ["开发计划", "会议纪要", "周报"], "group": "G6",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "plan_date", "type": "date", "required": true },
+        { "name": "actual_date", "type": "date", "required": true },
+        { "name": "result", "type": "enum", "enum": ["通过", "不通过"], "required": true },
+        { "name": "ordinal_cn", "type": "string", "required": true },
+        { "name": "date_range", "type": "string", "required": true },
+        { "name": "content_summary", "type": "string", "required": true },
+        { "name": "check_date", "type": "date_cn", "required": true },
+        { "name": "tasks_text", "type": "string", "required": true, "derived": true, "deriveFrom": ["tasks[].content"], "sources": ["开发计划"] }
+      ],
+      "nested": {
+        "path": "tasks[]", "min": 1, "max": 30,
+        "fields": [
+          { "name": "content", "type": "string", "required": true },
+          { "name": "progress", "type": "string", "required": true },
+          { "name": "artifact", "type": "string", "required": true },
+          { "name": "check_method", "type": "string", "required": true },
+          { "name": "check_result", "type": "string", "required": true }
+        ]
+      }
+    },
+    {
+      "path": "reviews[]", "min": 1, "max": 30, "sources": ["评审记录"], "group": "G5",
+      "fields": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "expert", "type": "string", "required": true },
+        { "name": "report_id", "type": "string", "required": true },
+        { "name": "content", "type": "string", "required": true },
+        { "name": "form", "type": "string", "required": true },
+        { "name": "report", "type": "string", "required": true },
+        { "name": "found", "type": "string", "required": true },
+        { "name": "regression", "type": "string", "required": true }
+      ],
+      "nested": {
+        "path": "opinions[]", "min": 1, "max": 30,
+        "fields": [
+          { "name": "text", "type": "string", "required": true },
+          { "name": "result", "type": "string", "required": true }
+        ]
+      }
+    },
+    {
+      "path": "selftest[]", "min": 1, "max": 30, "sources": ["测试记录"],
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "function", "type": "string", "required": true },
+        { "name": "case_count", "type": "number", "required": true },
+        { "name": "pass_count", "type": "number", "required": true }
+      ]
+    },
+    {
+      "path": "thirdparties[]", "min": 1, "max": 5, "conditionalOn": "thirdparty_test", "sources": ["第三方测评报告"],
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "qualifications", "type": "string", "required": true },
+        { "name": "capability", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "modules[]", "min": 1, "max": 10, "sources": ["需求规格说明对应章节"], "group": "G4",
+      "fields": [
+        { "name": "name", "type": "string", "required": true, "tokens": ["module.name"] },
+        { "name": "description", "type": "string", "required": true }
+      ],
+      "nested": {
+        "path": "functions[]", "min": 1, "max": 40,
+        "fields": [
+          { "name": "name", "type": "string", "required": true },
+          { "name": "description", "type": "string", "required": true },
+          { "name": "remark", "type": "string", "required": true }
+        ]
+      }
+    },
+    {
+      "path": "quality_issues[]", "min": 0, "max": 30, "emptyStrategy": "keep_header_pending", "sources": ["质量记录"],
+      "fields": [
+        { "name": "phase", "type": "string", "required": true },
+        { "name": "problem", "type": "string", "required": true },
+        { "name": "solution", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "tech_issues[]", "min": 1, "max": 30, "sources": ["问题报告单"],
+      "fields": [
+        { "name": "type", "type": "string", "required": true },
+        { "name": "analysis", "type": "string", "required": true },
+        { "name": "solution", "type": "string", "required": true },
+        { "name": "resolved", "type": "enum", "enum": ["是", "否"], "required": true }
+      ]
+    },
+    {
+      "path": "contract_metrics[]", "min": 1, "max": 30, "sources": ["合同", "验收大纲"], "group": "G8",
+      "fields": [
+        { "name": "requirement", "type": "string", "required": true },
+        { "name": "section", "type": "string", "required": true },
+        { "name": "satisfied", "type": "enum", "enum": ["是", "否", "部分满足"], "required": true },
+        { "name": "detail", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "deliverables.software[]", "min": 1, "max": 10, "sources": ["交付清单"], "group": "G7",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "model", "type": "string", "required": true },
+        { "name": "unit", "type": "string", "required": true },
+        { "name": "quantity", "type": "number", "required": true },
+        { "name": "remark", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "deliverables.docs[]", "min": 1, "max": 30, "sources": ["交付清单"], "group": "G7",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "unit", "type": "string", "required": true },
+        { "name": "quantity", "type": "number", "required": true },
+        { "name": "remark", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "deliverables.models[]", "min": 0, "max": 30, "emptyStrategy": "drop", "conditionalOn": "models", "sources": ["交付清单"], "group": "G7",
+      "fields": [
+        { "name": "type", "type": "string", "required": true },
+        { "name": "name", "type": "string", "required": true },
+        { "name": "remark", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "metrics[]", "min": 1, "max": 30, "sources": ["需求规格说明指标章节", "测试报告"], "group": "G8",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "status", "type": "string", "required": true }
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "path": "system_test", "sources": ["测试报告"],
+      "fields": [
+        { "name": "item_count", "type": "number", "required": true, "tokens": ["system_test.item_count"] },
+        { "name": "func_cases", "type": "number", "required": true, "tokens": ["system_test.func_cases"] },
+        { "name": "perf_cases", "type": "number", "required": true, "tokens": ["system_test.perf_cases"] },
+        { "name": "interface_cases", "type": "number", "required": true, "tokens": ["system_test.interface_cases"] },
+        { "name": "other_cases", "type": "number", "required": true, "tokens": ["system_test.other_cases"] },
+        { "name": "completeness_cases", "type": "number", "required": true, "tokens": ["system_test.completeness_cases"] },
+        { "name": "total_cases", "type": "number", "required": true, "tokens": ["system_test.total_cases"] },
+        { "name": "executed_cases", "type": "number", "required": true, "tokens": ["system_test.executed_cases"] },
+        { "name": "passed_cases", "type": "number", "required": true, "tokens": ["system_test.passed_cases"] },
+        { "name": "partial_cases", "type": "number", "required": true, "tokens": ["system_test.partial_cases"] },
+        { "name": "failed_cases", "type": "number", "required": true, "tokens": ["system_test.failed_cases"] },
+        { "name": "not_executed_cases", "type": "number", "required": true, "tokens": ["system_test.not_executed_cases"] }
+      ]
+    },
+    {
+      "path": "test_plans.unit", "sources": ["测试计划"],
+      "fields": [{ "name": "deadline", "type": "date", "required": true, "tokens": ["test_plans.unit.deadline"] }]
+    },
+    {
+      "path": "test_plans.integration", "sources": ["测试计划"],
+      "fields": [{ "name": "deadline", "type": "date", "required": true, "tokens": ["test_plans.integration.deadline"] }]
+    },
+    {
+      "path": "test_plans.csci", "sources": ["测试计划"],
+      "fields": [{ "name": "deadline", "type": "date", "required": true, "tokens": ["test_plans.csci.deadline"] }]
+    },
+    {
+      "path": "test_plans.hwci", "conditionalOn": "hwci", "sources": ["测试计划"],
+      "fields": [{ "name": "deadline", "type": "date", "required": true, "tokens": ["test_plans.hwci.deadline"] }]
+    },
+    {
+      "path": "team.roles", "sources": ["项目组名单"],
+      "fields": [
+        { "name": "leader", "type": "string", "required": true, "tokens": ["team.roles.leader"] },
+        { "name": "tester", "type": "string", "required": true, "tokens": ["team.roles.tester"] },
+        { "name": "config_manager", "type": "string", "required": true, "tokens": ["team.roles.config_manager"] },
+        { "name": "quality_manager", "type": "string", "required": true, "tokens": ["team.roles.quality_manager"] },
+        { "name": "developer", "type": "string", "required": true, "tokens": ["team.roles.developer"] }
+      ]
+    },
+    {
+      "path": "fixed_docs.bid", "sources": ["合同附件"],
+      "fields": [
+        { "name": "code", "type": "string", "required": true, "tokens": ["table.t3.r5.c2"] },
+        { "name": "name", "type": "string", "required": true, "tokens": ["table.t3.r5.c3"] }
+      ]
+    },
+    {
+      "path": "fixed_docs.contract", "sources": ["合同"],
+      "fields": [
+        { "name": "code", "type": "string", "required": true, "tokens": ["table.t3.r6.c2"] },
+        { "name": "name", "type": "string", "required": true, "tokens": ["table.t3.r6.c3"] }
+      ]
+    },
+    {
+      "path": "fixed_docs.biz_tech", "sources": ["合同附件"],
+      "fields": [
+        { "name": "code", "type": "string", "required": true, "tokens": ["table.t3.r7.c2"] },
+        { "name": "name", "type": "string", "required": true, "tokens": ["table.t3.r7.c3"] }
+      ]
+    },
+    {
+      "path": "images.image_system_composition", "sources": ["需求规格说明"],
+      "fields": [
+        { "name": "path", "type": "string", "required": true, "tokens": ["image.system_composition"] },
+        { "name": "caption", "type": "string", "required": true },
+        { "name": "status", "type": "enum", "enum": ["filled", "pending"], "required": true }
+      ]
+    },
+    {
+      "path": "images.image_system_architecture", "sources": ["设计说明"],
+      "fields": [
+        { "name": "path", "type": "string", "required": true, "tokens": ["image.system_architecture"] },
+        { "name": "caption", "type": "string", "required": true },
+        { "name": "status", "type": "enum", "enum": ["filled", "pending"], "required": true }
+      ]
+    }
+  ],
+  "prose": [
+    { "section": "1.2", "fields": [
+      { "name": "system_overview", "type": "string", "required": true, "tokens": ["text.system_overview"], "sources": ["需求规格说明 1.2"] },
+      { "name": "system_positioning", "type": "string", "required": true, "tokens": ["text.system_positioning"], "sources": ["需求规格说明 1.2"] }
+    ]},
+    { "section": "3", "fields": [
+      { "name": "task_source", "type": "string", "required": true, "tokens": ["text.task_source"], "sources": ["合同", "中标通知"] }
+    ]},
+    { "section": "4", "fields": [
+      { "name": "software_overview", "type": "string", "required": true, "tokens": ["text.software_overview"], "sources": ["需求规格说明 1.2", "设计说明"] },
+      { "name": "system_goals", "type": "string[]", "required": true, "tokens": ["list.system_goal.1", "list.system_goal.2", "list.system_goal.3", "list.system_goal.4"], "sources": ["需求规格说明"] },
+      { "name": "system_composition", "type": "string", "required": true, "tokens": ["text.system_composition"], "sources": ["设计说明"] }
+    ]},
+    { "section": "5.1", "fields": [
+      { "name": "phase_overall_date", "type": "string", "required": true, "tokens": ["date.phase.overall"], "sources": ["开发计划"] },
+      { "name": "phase_names", "type": "string", "required": true, "tokens": ["list.phase.name"], "sources": ["开发计划"], "group": "G6" }
+    ]},
+    { "section": "5.1.1", "fields": [
+      { "name": "requirement", "type": "string", "required": true, "tokens": ["text.phase_requirement"], "sources": ["评审记录", "会议纪要"] },
+      { "name": "requirement_review", "type": "string", "required": true, "tokens": ["text.phase_requirement_review"], "sources": ["评审记录"] },
+      { "name": "requirement_docs", "type": "string", "required": true, "tokens": ["text.phase_requirement_docs"], "sources": ["评审记录"] }
+    ]},
+    { "section": "5.1.2", "fields": [
+      { "name": "design", "type": "string", "required": true, "tokens": ["text.phase_design"], "sources": ["评审记录"] },
+      { "name": "design_review", "type": "string", "required": true, "tokens": ["text.phase_design_review"], "sources": ["评审记录"] },
+      { "name": "review_attendees", "type": "string", "required": true, "tokens": ["num.review_attendees"], "sources": ["评审记录"] },
+      { "name": "design_report", "type": "string", "required": true, "tokens": ["text.phase_design_report"], "sources": ["评审记录"] }
+    ]},
+    { "section": "5.1.3", "fields": [
+      { "name": "develop", "type": "string", "required": true, "tokens": ["text.phase_develop"], "sources": ["测试记录", "开发计划"] },
+      { "name": "year", "type": "number", "required": true, "tokens": ["num.year"], "sources": ["开发计划"] },
+      { "name": "version_internal", "type": "string", "required": true, "tokens": ["enum.version_internal"], "sources": ["配置状态记录"] }
+    ]},
+    { "section": "5.1.4", "fields": [
+      { "name": "test_plan", "type": "string", "required": true, "tokens": ["text.phase_test_plan"], "sources": ["测试报告"] },
+      { "name": "test_plan_review", "type": "string", "required": true, "tokens": ["text.phase_test_plan_review"], "sources": ["测试报告"] },
+      { "name": "test_plan_review_detail", "type": "string", "required": true, "tokens": ["text.phase_test_plan_review_detail"], "sources": ["测试报告"] },
+      { "name": "test", "type": "string", "required": true, "tokens": ["text.phase_test"], "sources": ["测试报告"] }
+    ]},
+    { "section": "5.1.5", "fields": [
+      { "name": "prototype_done_date", "type": "date_cn", "required": true, "tokens": ["date.phase_prototype_done"], "sources": ["评审记录"] },
+      { "name": "prototype_review", "type": "string", "required": true, "tokens": ["text.phase_prototype_review"], "sources": ["评审记录"] },
+      { "name": "prototype_report", "type": "string", "required": true, "tokens": ["text.phase_prototype_report"], "sources": ["评审记录"] }
+    ]},
+    { "section": "5.1.6", "conditionalOn": "deploy", "fields": [
+      { "name": "deploy_date", "type": "date_cn", "required": true, "tokens": ["date.phase_deploy"], "sources": ["部署记录"] },
+      { "name": "deploy", "type": "string", "required": true, "tokens": ["text.phase_deploy"], "sources": ["部署记录"] }
+    ]},
+    { "section": "5.1.7", "conditionalOn": "thirdparty_test", "fields": [
+      { "name": "thirdparty_date", "type": "string", "required": true, "tokens": ["date.phase_thirdparty"], "sources": ["第三方测评报告"] },
+      { "name": "thirdparty_contract", "type": "string", "required": true, "tokens": ["text.phase_thirdparty_contract"], "sources": ["合同"] },
+      { "name": "thirdparty_period", "type": "string", "required": true, "tokens": ["auto.s517.date044"], "sources": ["第三方测评报告"] }
+    ]},
+    { "section": "5.1.8", "fields": [
+      { "name": "acceptance_start", "type": "date_cn", "required": true, "tokens": ["auto.s518.date045"], "sources": ["验收记录"] },
+      { "name": "acceptance_end", "type": "date_cn", "required": true, "tokens": ["auto.s518.date046"], "sources": ["验收记录"] },
+      { "name": "acceptance_org", "type": "string", "required": true, "tokens": ["auto.s518.text047"], "sources": ["第三方测评报告"] }
+    ]},
+    { "section": "5.1.9", "conditionalOn": "integration", "fields": [
+      { "name": "integration_month", "type": "string", "required": true, "tokens": ["auto.s519.text048"], "sources": ["集成记录"] }
+    ]},
+    { "section": "5.2", "fields": [
+      { "name": "system_ref", "type": "string", "required": true, "tokens": ["auto.s52.text049"], "sources": ["需求规格说明"], "group": "G1" },
+      { "name": "function_list", "type": "string", "required": true, "tokens": ["auto.s52.text050"], "sources": ["需求规格说明"], "group": "G4" }
+    ]},
+    { "section": "5.3", "fields": [
+      { "name": "project_ref", "type": "string", "required": true, "tokens": ["auto.s53.text055"], "sources": ["设计说明"] },
+      { "name": "design_basis", "type": "string", "required": true, "tokens": ["auto.s53.text056"], "sources": ["设计说明"] }
+    ]},
+    { "section": "5.4.1", "fields": [
+      { "name": "impl_ref", "type": "string", "required": true, "tokens": ["auto.s541.text057"], "sources": ["开发计划"] }
+    ]},
+    { "section": "5.4.2", "fields": [
+      { "name": "unit_test_ref", "type": "string", "required": true, "tokens": ["auto.s542.text062"], "sources": ["测试说明"] }
+    ]},
+    { "section": "5.5", "fields": [
+      { "name": "module_list", "type": "string", "required": true, "tokens": ["auto.s55.text063"], "sources": ["需求规格说明"], "group": "G4" }
+    ]},
+    { "section": "5.5.1", "fields": [
+      { "name": "integration_ref", "type": "string", "required": true, "tokens": ["auto.s551.text064"], "sources": ["测试说明"] }
+    ]},
+    { "section": "5.6", "fields": [
+      { "name": "csci_ref", "type": "string", "required": true, "tokens": ["auto.s56.text065"], "sources": ["测试报告"] }
+    ]},
+    { "section": "5.6.1", "fields": [
+      { "name": "csci_criteria_ref", "type": "string", "required": true, "tokens": ["auto.s561.text066"], "sources": ["测试报告"] }
+    ]},
+    { "section": "5.7", "conditionalOn": "hwci", "fields": [
+      { "name": "hwci_intro", "type": "string", "required": true, "tokens": ["auto.s57.text067"], "sources": ["硬件配置项", "合同"] }
+    ]},
+    { "section": "5.7.1", "conditionalOn": "hwci", "fields": [
+      { "name": "hwci_ref", "type": "string", "required": true, "tokens": ["auto.s571.text068"], "sources": ["硬件配置项"] }
+    ]},
+    { "section": "5.8", "conditionalOn": "system_qualification", "fields": [
+      { "name": "qualification_ref", "type": "string", "required": true, "tokens": ["auto.s58.text069"], "sources": ["第三方报告", "验收"] }
+    ]},
+    { "section": "7.3", "fields": [
+      { "name": "issue_form", "type": "string", "required": true, "tokens": ["auto.s73.text070"], "sources": ["质量记录"] },
+      { "name": "issue_count", "type": "number", "required": true, "tokens": ["auto.s73.num071"], "sources": ["评审记录"] }
+    ]},
+    { "section": "8.1", "fields": [
+      { "name": "tech_issue_count", "type": "number", "required": true, "tokens": ["auto.s81.num072"], "sources": ["问题报告单"] },
+      { "name": "tech_issue_breakdown", "type": "string", "required": true, "tokens": ["auto.s81.text073"], "sources": ["问题报告单"] }
+    ]},
+    { "section": "9.2", "fields": [
+      { "name": "vcs_tool", "type": "string", "required": true, "tokens": ["auto.s92.text074"], "sources": ["配置管理记录"] }
+    ]},
+    { "section": "9.3", "fields": [
+      { "name": "srs_version_change", "type": "string", "required": true, "tokens": ["auto.s93.text075"], "sources": ["配置状态记录"] },
+      { "name": "design_version_change", "type": "string", "required": true, "tokens": ["auto.s93.text076"], "sources": ["配置状态记录"] }
+    ]},
+    { "section": "11.2", "fields": [
+      { "name": "thirdparty_verdict", "type": "string", "required": true, "tokens": ["auto.s112.text077"], "sources": ["第三方测评报告"] }
+    ]},
+    { "section": "13.1", "fields": [
+      { "name": "engineering_ref", "type": "string", "required": true, "tokens": ["auto.s131.text078"], "sources": ["综合"], "group": "G1" }
+    ]},
+    { "section": "13.2", "fields": [
+      { "name": "module_summary", "type": "string", "required": true, "tokens": ["auto.s132.text079"], "sources": ["测试报告"], "group": "G4" }
+    ]},
+    { "section": "13.3", "fields": [
+      { "name": "delivery_ref", "type": "string", "required": true, "tokens": ["auto.s133.text080"], "sources": ["综合"], "group": "G1" }
+    ]}
+  ],
+  "provisionalBindings": [
+    { "token": "auto.s517.date044", "path": "prose.5.1.7.thirdparty_period" },
+    { "token": "auto.s518.date045", "path": "prose.5.1.8.acceptance_start" },
+    { "token": "auto.s518.date046", "path": "prose.5.1.8.acceptance_end" },
+    { "token": "auto.s518.text047", "path": "prose.5.1.8.acceptance_org" },
+    { "token": "auto.s519.text048", "path": "prose.5.1.9.integration_month" },
+    { "token": "auto.s52.text049", "path": "prose.5.2.system_ref" },
+    { "token": "auto.s52.text050", "path": "prose.5.2.function_list" },
+    { "token": "auto.s521.text051", "path": "modules[].description", "instance": "5.2.1" },
+    { "token": "auto.s522.text052", "path": "modules[].description", "instance": "5.2.2" },
+    { "token": "auto.s523.text053", "path": "modules[].description", "instance": "5.2.3" },
+    { "token": "auto.s524.text054", "path": "modules[].description", "instance": "5.2.4" },
+    { "token": "auto.s53.text055", "path": "prose.5.3.project_ref" },
+    { "token": "auto.s53.text056", "path": "prose.5.3.design_basis" },
+    { "token": "auto.s541.text057", "path": "prose.5.4.1.impl_ref" },
+    { "token": "auto.s5411.text058", "path": "phases[].date_range", "instance": "5.4.1.1" },
+    { "token": "auto.s5411.text059", "path": "phases[].content_summary", "instance": "5.4.1.1" },
+    { "token": "auto.s5411.date060", "path": "phases[].check_date", "instance": "5.4.1.1" },
+    { "token": "auto.s5412.date061", "path": "phases[].check_date", "instance": "5.4.1.2" },
+    { "token": "auto.s542.text062", "path": "prose.5.4.2.unit_test_ref" },
+    { "token": "auto.s55.text063", "path": "prose.5.5.module_list" },
+    { "token": "auto.s551.text064", "path": "prose.5.5.1.integration_ref" },
+    { "token": "auto.s56.text065", "path": "prose.5.6.csci_ref" },
+    { "token": "auto.s561.text066", "path": "prose.5.6.1.csci_criteria_ref" },
+    { "token": "auto.s57.text067", "path": "prose.5.7.hwci_intro" },
+    { "token": "auto.s571.text068", "path": "prose.5.7.1.hwci_ref" },
+    { "token": "auto.s58.text069", "path": "prose.5.8.qualification_ref" },
+    { "token": "auto.s73.text070", "path": "prose.7.3.issue_form" },
+    { "token": "auto.s73.num071", "path": "prose.7.3.issue_count" },
+    { "token": "auto.s81.num072", "path": "prose.8.1.tech_issue_count" },
+    { "token": "auto.s81.text073", "path": "prose.8.1.tech_issue_breakdown" },
+    { "token": "auto.s92.text074", "path": "prose.9.2.vcs_tool" },
+    { "token": "auto.s93.text075", "path": "prose.9.3.srs_version_change" },
+    { "token": "auto.s93.text076", "path": "prose.9.3.design_version_change" },
+    { "token": "auto.s112.text077", "path": "prose.11.2.thirdparty_verdict" },
+    { "token": "auto.s131.text078", "path": "prose.13.1.engineering_ref" },
+    { "token": "auto.s132.text079", "path": "prose.13.2.module_summary" },
+    { "token": "auto.s133.text080", "path": "prose.13.3.delivery_ref" }
+  ]
+}

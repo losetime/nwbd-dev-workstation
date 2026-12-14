@@ -1,0 +1,1295 @@
+{
+  "count": 258,
+  "items": [
+    {
+      "section": "front",
+      "text": "目录",
+      "sha256": "52daa71ebc31058156b21dc21c01ed18eb4e9a723749259cacd1558afe32dfea"
+    },
+    {
+      "section": "front",
+      "text": "1范围1",
+      "sha256": "c6e0d85822012cada599d11e5989cf4bf2005b03463411c7dcf63137859dd0b6"
+    },
+    {
+      "section": "front",
+      "text": "1.1标识1",
+      "sha256": "8a6410252d7ae504ccd034558bc1785e4ac6d42566947d512f6bbdfa5579918d"
+    },
+    {
+      "section": "front",
+      "text": "1.2系统概述1",
+      "sha256": "1f684daaf92fe8143c70a605f1466d5991bb37b881b9a892c7ca9fbd7717bb83"
+    },
+    {
+      "section": "front",
+      "text": "1.3文档概述2",
+      "sha256": "208ac10b2d37bbdf7dccc9c696bc58e514fba57a73e99e44c9cfc33ef594fde1"
+    },
+    {
+      "section": "front",
+      "text": "2引用文档及执行标准3",
+      "sha256": "6adc7b0a9c7a42e18ddd445d0ec71cfb5009d381e076dbc37ea4fa1e37a0c202"
+    },
+    {
+      "section": "front",
+      "text": "3任务来源与研制依据3",
+      "sha256": "4323080bf13c1b93d3c1fa8764f17a87a5832baeffbb1a6067cc8ee91ab1c22c"
+    },
+    {
+      "section": "front",
+      "text": "4软件概述3",
+      "sha256": "35cc02e9f86f87d954710d159930b2b83743ea266040b0cbc5ab79255933851e"
+    },
+    {
+      "section": "front",
+      "text": "5件研制过程4",
+      "sha256": "b95ddd76cb4b048bf29b2bbbc82d6716a7e681c7ce57bcfc33316fe978e084d9"
+    },
+    {
+      "section": "front",
+      "text": "5.1软件研制过程开展情况4",
+      "sha256": "8f95c11b908b197097881066f5280689aae1b9aacacb62e17c787a7f76b5d833"
+    },
+    {
+      "section": "front",
+      "text": "5.1.1需求调研和分析5",
+      "sha256": "306c483295d2d6b3a410b765dd34cfcd91af105e02038615db63fb637bf808e5"
+    },
+    {
+      "section": "front",
+      "text": "5.1.2系统设计7",
+      "sha256": "4cbbb6bd9fc6fd89d2681a82a8b9102f60d8a26daddbf150a6b6b0921d3f2f5a"
+    },
+    {
+      "section": "front",
+      "text": "5.1.3系统研制8",
+      "sha256": "c5c8c5ce1705eeece2e477a6b05547db87d68a28b916096a09363f04cef6cff0"
+    },
+    {
+      "section": "front",
+      "text": "5.1.4系统测试8",
+      "sha256": "ecabd77199d69a875acddc562d49ef32bd9307429b4e2213ba7b902b5f721322"
+    },
+    {
+      "section": "front",
+      "text": "5.1.5系统出厂审核9",
+      "sha256": "86ef837736fa97090f2f7d320f9cb6635bbd52e624737e1935cf474ff2941f56"
+    },
+    {
+      "section": "front",
+      "text": "5.1.6部署校验与驻场联调10",
+      "sha256": "c53491049c75b35430300a15378f51e4b0a6a51f20bd71d3a2131b09651a566d"
+    },
+    {
+      "section": "front",
+      "text": "5.1.7系统第三方测试10",
+      "sha256": "e466df71bcd0f4c84052afd0642c2480572cfc754b4604341a1647b686e74d01"
+    },
+    {
+      "section": "front",
+      "text": "5.1.8现场验收11",
+      "sha256": "3450e8eafb88b4f5b5626bffcd0275b843235e7ca39336f3172a9860e5841cfb"
+    },
+    {
+      "section": "front",
+      "text": "5.1.9系统集成11",
+      "sha256": "ba894109de3a704bcec49414c029c450b399237414bc2f4e2b059af8a3798c4e"
+    },
+    {
+      "section": "front",
+      "text": "5.2软件需求分析11",
+      "sha256": "48da1fa16994b4905ab497ba4a92dacb45db88370f61ace7654e7f445f92a55c"
+    },
+    {
+      "section": "front",
+      "text": "5.2.1XX保障数据资源管理11",
+      "sha256": "06ed3ec9961e63391360450f08f250b61fca17aa03e8b780b3b337c766f23c80"
+    },
+    {
+      "section": "front",
+      "text": "5.2.2XX辅助决策12",
+      "sha256": "3fc35d71301e5435e5ba52a94b92f9e867fbfeedfea93adb8d4c1bb8e0fe5ef7"
+    },
+    {
+      "section": "front",
+      "text": "5.2.3XX保障数据应用模型管理13",
+      "sha256": "1923e9a522b5d75ecc32721b120ca1c350ed71fd91cdd2f49b3067ba590f2f6d"
+    },
+    {
+      "section": "front",
+      "text": "5.2.4XX保障资源分析评估13",
+      "sha256": "23c0a1234b4001e1e26219b075ed84e3dfb174033e9b68e487e529778269b081"
+    },
+    {
+      "section": "front",
+      "text": "5.3软件设计13",
+      "sha256": "0023c90858f3d3dcece51bd81ebaa7d80850b57c8c01770ea64a4773fe9ffaab"
+    },
+    {
+      "section": "front",
+      "text": "5.4软件实现和单元测试14",
+      "sha256": "6bd63ef33ba0d84f4779ce6dfe0822197cef2d1ab7f8e0b4301c537c5137e82f"
+    },
+    {
+      "section": "front",
+      "text": "5.4.1软件实现14",
+      "sha256": "cc099a983640117dc2580ed52fedf13f14103ccbcb17beb88a4148f0e0ea2fb9"
+    },
+    {
+      "section": "front",
+      "text": "5.4.1.1第一阶段研制进度检查15",
+      "sha256": "0906fa491ce3858f0be9a24932aa3a6a7b6e5fdf2d5938e44cf17b89beddfa05"
+    },
+    {
+      "section": "front",
+      "text": "5.4.1.2第二阶段研制进度检查15",
+      "sha256": "59fc0eccd5a94a9ce1ab6bc860b7c3a827582a721acc07f210d5a0a6854ff4a4"
+    },
+    {
+      "section": "front",
+      "text": "5.4.2软件单元测试16",
+      "sha256": "cce94d0b7cd092cc4e30ccad9adbf3edccddecdc0d61e554414c063d2a211c56"
+    },
+    {
+      "section": "front",
+      "text": "5.4.2.1单元测试准则17",
+      "sha256": "1e08bf769481b177e96519aaa4f293eb542fa92273b9579b7c6cae084e6d7baf"
+    },
+    {
+      "section": "front",
+      "text": "5.4.2.2单元测试方法和内容17",
+      "sha256": "107bad36f9869217dcee939998607276708327fdbe3c766507acdc388eb12c97"
+    },
+    {
+      "section": "front",
+      "text": "5.4.2.3单元测试计划17",
+      "sha256": "cd06172c6bf04ceb4fdecdd02bb3866cbef3a256a08f6d5c485a8c64a87ab6f9"
+    },
+    {
+      "section": "front",
+      "text": "5.5单元集成和测试18",
+      "sha256": "41519dd34dd63d385e6d96a1364171885e712711ad139405de397fccc769a196"
+    },
+    {
+      "section": "front",
+      "text": "5.5.1单元与集成测试准则18",
+      "sha256": "34361f5a2acba693ad7a192c2460c8c39f78ffeb22ea753c89c61bd74bfed657"
+    },
+    {
+      "section": "front",
+      "text": "5.5.2单元集成与测试内容18",
+      "sha256": "8fb47b290f68b67f09dee062d9ea659299ec2a059a7e165426234242de62248b"
+    },
+    {
+      "section": "front",
+      "text": "5.5.3单元与集成测试计划19",
+      "sha256": "dd6c89b5f9e4088621009eb62e91ed2d88f5f24cd03c8e7769e992c4f13b468d"
+    },
+    {
+      "section": "front",
+      "text": "5.6CSCI合格性测试19",
+      "sha256": "433736e64312a6522ae7ad8af3ea32d6bdef39f23b75bb9f4f56097bd171e9bf"
+    },
+    {
+      "section": "front",
+      "text": "5.6.1CSCI合格性测试准则19",
+      "sha256": "574b6bb758ec1b27b39750a79fbed310e531f28fc53fbdc0863dca80f9f77d48"
+    },
+    {
+      "section": "front",
+      "text": "5.6.2CSCI合格性测试内容20",
+      "sha256": "50bb8efe4444b29e6a85a9986561298e0a99d1f4d951df9d40d964ff5dc0cffc"
+    },
+    {
+      "section": "front",
+      "text": "5.6.3CSCI合格性测试计划20",
+      "sha256": "d70163d751c86636250cfb4f1c1b8d4d32dbd3899eb94f989c0953d242a0d86e"
+    },
+    {
+      "section": "front",
+      "text": "5.7CSCI/HWCI集成和测试20",
+      "sha256": "8fa8fbfd77e46ee6503dd01a5b2c169dae568302fdb6d7e90923dae459357e78"
+    },
+    {
+      "section": "front",
+      "text": "5.7.1CSCI/HWCI集成和测试准则20",
+      "sha256": "5714fad83dbcbb21f194863c905a23db5a73ae00632751b6ed88e389684e4f7a"
+    },
+    {
+      "section": "front",
+      "text": "5.7.2CSCI/HWCI集成和测试内容21",
+      "sha256": "883ac77722fb104044042ac715ab5233f2d50876845ba1af182cccd8f5136b87"
+    },
+    {
+      "section": "front",
+      "text": "5.7.3CSCI/HWCI集成和测试计划21",
+      "sha256": "763b62e8b23b5ef67bf87943dd6cf52d5f3988cf831208e29d003de72a355fa6"
+    },
+    {
+      "section": "front",
+      "text": "5.8系统合格性测试21",
+      "sha256": "8899c3c6c04755888d58e12506b040b601a36604a1b0f1fd10e0a3dcac3ca078"
+    },
+    {
+      "section": "front",
+      "text": "6质量控制情况22",
+      "sha256": "8ba8cb909e0548fefd47e57e511826e0ee4a374e39108619bdec4c7ac1023bc9"
+    },
+    {
+      "section": "front",
+      "text": "6.1质量控制活动22",
+      "sha256": "3f17d48e767ccb72f27c421fef312ad7b6dac455980adfcfce7b6a7e1488b572"
+    },
+    {
+      "section": "front",
+      "text": "6.2重大问题及解决情况22",
+      "sha256": "098f56cd257e147ecf51bb8f836eba6e35a65a22c77831d050e64bd008786017"
+    },
+    {
+      "section": "front",
+      "text": "7质量保证情况22",
+      "sha256": "2de4ea44743a44fc02b5c0918d04c10fd54dd11040afc95db18cd5f1173da3fa"
+    },
+    {
+      "section": "front",
+      "text": "7.1质量保证组织22",
+      "sha256": "5e2a59e7097daa4bac18e0c1004c7b10aba87503255cf5aa0179adc1f923a263"
+    },
+    {
+      "section": "front",
+      "text": "7.2质量保证制度23",
+      "sha256": "8593f9dd09eb817fcfe8fa5e31733d2f3e6c470447f466473ed139fba845a822"
+    },
+    {
+      "section": "front",
+      "text": "7.3质量保证活动23",
+      "sha256": "3fedead3f7031f4c364b60adf3ac42fdbb575782adbb4190d04da849dec1e8d6"
+    },
+    {
+      "section": "front",
+      "text": "8软件出现的技术问题及解决情况25",
+      "sha256": "9f06239618ee8f30d13ee54028cb2d5b5c56b0a442241b35095bbd7b22f05d3f"
+    },
+    {
+      "section": "front",
+      "text": "8.1技术问题汇总25",
+      "sha256": "d73e000c2b3ace8fab32d1c40900e793f77a1154a6fc015da68a8ae3a985e051"
+    },
+    {
+      "section": "front",
+      "text": "8.2解决情况说明25",
+      "sha256": "02ae6b0b0ef4036ad9c7a1d089de844b3a0c5ffcfd7ac5457e12753b61c12b24"
+    },
+    {
+      "section": "front",
+      "text": "9配置管理情况26",
+      "sha256": "38735f020764bedc3d84b02845e44603c58771a7610be1ca051962b955b37a8b"
+    },
+    {
+      "section": "front",
+      "text": "9.1软件配置管理要求26",
+      "sha256": "7199635399f5fad3d1d36883dfc20e4d84087d1249cddc20ac9dc72691257476"
+    },
+    {
+      "section": "front",
+      "text": "9.2软件配置管理实施情况26",
+      "sha256": "5e71bdff911da154c7b5c0f725348d30059d66f1ea6c6367bdf7a44d95acd8f9"
+    },
+    {
+      "section": "front",
+      "text": "9.3软件配置状态变更情况26",
+      "sha256": "860166f8b5a54d47851253e619ec4dd7a932c91597d7b11592a14aa6f8ee7a87"
+    },
+    {
+      "section": "front",
+      "text": "10软件安全性、保密性等关键需求情况26",
+      "sha256": "b70242fbd28efc83e9a1dc594dd8e93a6c880b02004c2aeee262c9d22fe7e567"
+    },
+    {
+      "section": "front",
+      "text": "10.1安全性措施26",
+      "sha256": "b06fc24577550d8728d68d2e21f51fc509cf86a9a42a3f55e76ab56e3cbd150f"
+    },
+    {
+      "section": "front",
+      "text": "10.2保密性措施27",
+      "sha256": "e1161a5b92d57d98aa17736252a683e7496654e0f1f6bc8be046507c801c788b"
+    },
+    {
+      "section": "front",
+      "text": "10.3关键需求满足情况27",
+      "sha256": "7d733cfa96e7ec251c15c9e1565ddf362154d987ea95c086c581624c271d8666"
+    },
+    {
+      "section": "front",
+      "text": "11软件满足任务指标情况27",
+      "sha256": "3556bc82e2e651048fb0a34c177c1ec487b1f12a09c224d6a9f090d08f673f2c"
+    },
+    {
+      "section": "front",
+      "text": "11.1任务指标概述27",
+      "sha256": "d375a5c2cc11cd39cd815d14aaca44812487dd84987da7d78466dab70d86a53e"
+    },
+    {
+      "section": "front",
+      "text": "11.2指标满足情况分析27",
+      "sha256": "0d1b5d7778ab6300d4480e872a0a8ae18f70fae50316bdeccbb1e7da6238b70f"
+    },
+    {
+      "section": "front",
+      "text": "12研制成果29",
+      "sha256": "9c11ca7cb2cc3b0337ee550814d4d2ebd5d9292d077dc58d72aeab334d022823"
+    },
+    {
+      "section": "front",
+      "text": "12.1软件成果29",
+      "sha256": "5e6de4aef42477c44d982d0ec7242674d5652101fabc3c89d687ac3a1ac249e5"
+    },
+    {
+      "section": "front",
+      "text": "12.2文档成果29",
+      "sha256": "9139afd58ec701420dfeeeca607b003b3044a37ced59d7646efc74de698a17b4"
+    },
+    {
+      "section": "front",
+      "text": "12.3其他成果29",
+      "sha256": "48b77d1d9d9c8a86f23c35f56f5343f02f4fc3af69c25ce44c48e472b2c3eef8"
+    },
+    {
+      "section": "front",
+      "text": "13结论30",
+      "sha256": "8573de8cc3c1ead613f5e58a43842cb0d400e6b35e969518c4203e37eb1a73ec"
+    },
+    {
+      "section": "front",
+      "text": "13.1软件工程化实施情况评述30",
+      "sha256": "2e97d6b6545e76dd7be51fc57a21411ef8f9bbb209e4cd81ad96abbb5f526f77"
+    },
+    {
+      "section": "front",
+      "text": "13.2软件功能和性能指标满足情况说明30",
+      "sha256": "6aeaad955c74b15fe278c9be19a5534740e1b4af66bd18d4ea6f143b7b61fb24"
+    },
+    {
+      "section": "front",
+      "text": "13.3软件交付建议31",
+      "sha256": "66694a22d1a046d3b6d8c2a4d8af6b74ae85ab54795a9ed298353e903caa5036"
+    },
+    {
+      "section": "front",
+      "text": "14注释31",
+      "sha256": "467fea5d92b84e8a1624e3fd25c98e2ddba237a31849c06cb62f82773c097b13"
+    },
+    {
+      "section": "1.1",
+      "text": "文档名称：XXX应用系统研制总结报告",
+      "sha256": "1e6fea4d0233b9f2dfc6721083caa3745f2c108c6b368ae058ba3872b4f8a2ba"
+    },
+    {
+      "section": "1.1",
+      "text": "文档标识号：NW-25HT022-ZBBZ-SDSR",
+      "sha256": "0ca817886422ad162607fd52e0976b56a3c94a8c720aed7f3f291b9b4a6e67f5"
+    },
+    {
+      "section": "1.1",
+      "text": "本文档适用的软件：XXX应用系统(ZBBZ）",
+      "sha256": "cfd0f0145b58c89b65be814dd02f36d189b1dc87157510a2293dbb8bf440b7c8"
+    },
+    {
+      "section": "1.1",
+      "text": "软件简称：XXX",
+      "sha256": "c061d4a59cc43497d601d3361082fc70e52a9c7449a3f432dda9067a1f9cb7cb"
+    },
+    {
+      "section": "1.2",
+      "text": "本项目重点针对XXXXXXXXXXXXXXXXXXXX态掌握保障资源情况，实施筹",
+      "sha256": "1f5e6719abd35e9b11aafefcc1a2230854651355ccf628ae4829f9c76438beac"
+    },
+    {
+      "section": "1.2",
+      "text": "围绕XXXXXXXXXXXXXXXXXXXXXXXXXXXX，实施筹划决策、组织",
+      "sha256": "ce016a4f5f2d14b3f9c56a46e7d029a45f156cb59b8a7b3cb4875817af3d35b9"
+    },
+    {
+      "section": "1.2",
+      "text": "需求方：XXXX所",
+      "sha256": "11c1d33382ef825e978638627538362e371df12c2c5e82f8d0f4faa5beadd2c3"
+    },
+    {
+      "section": "1.2",
+      "text": "用户：XXXX本级",
+      "sha256": "63ea343dc9a0ff06ca21b777d0acdd90dc5b68ae088712abe55a1856169a3400"
+    },
+    {
+      "section": "1.2",
+      "text": "开发方：陕西诺维北斗信息科技股份有限公司；地址：陕西省西安市国家民用航天产业基地",
+      "sha256": "48291ff3bde70b57095654b701ed1c4142a881e7b8439a70bd80732e36ef20ff"
+    },
+    {
+      "section": "1.2",
+      "text": "其他机构：北京谱尼测试科技有限公司；地址：北京市顺义区高丽营镇金恒街33号院1号",
+      "sha256": "06f88e899a5ff1b201c854d0b238965de14483b13ea32854266d5a8a796fbb3d"
+    },
+    {
+      "section": "1.2",
+      "text": "软件规模如下：",
+      "sha256": "b0ee698b5f734a55ba79578828b6003f78f5a9348f16045e2d7cf30020edccbc"
+    },
+    {
+      "section": "1.2",
+      "text": "表1软件规模一览表",
+      "sha256": "f01c3be58dc02d4e06efe5128a3b526a75fb701f8f05e3979517bb19cb7dfd4c"
+    },
+    {
+      "section": "1.3",
+      "text": "本文档用于总结软件研制过程以及质量控制情况和质量保障情况。",
+      "sha256": "4483d17d7ed140cf7bf9ad4b38b008bf4ca5108d31095903eaeb7b9fd0608191"
+    },
+    {
+      "section": "1.3",
+      "text": "在本文档中，列出了本文档中引用的其它文档的信息，描述了任务的来源和研制依据，对软",
+      "sha256": "cb47a27651f17c6a895f6ded1a5c71ac4fc8abfa2db08223d744e70968e3a7c3"
+    },
+    {
+      "section": "2",
+      "text": "表3软件研制依据文档表",
+      "sha256": "af0831c9a935590d6c406a1b9c5b093c6c6afe07e10984d2fd906f979ef0bde6"
+    },
+    {
+      "section": "3",
+      "text": "本任务来源于2025年6月份公开投标中标取得。研制依据为《XXXX保障数据应用系",
+      "sha256": "4a6c50ee6cf3810bc27b872dd259114d303f50b43e632647d4339b403041187d"
+    },
+    {
+      "section": "4",
+      "text": "本项目重点针对XXXXXXXXXX，实施筹划决策、组织指挥、精准调控提供方法手段",
+      "sha256": "da6696b1737b02f228d50511210dc763367c33360e049add9f93c544d7ab233a"
+    },
+    {
+      "section": "4",
+      "text": "系统的主要目标有：",
+      "sha256": "110bf209bdc8ff144bb912f0cb519055daa49a80774513d1194954c9d121a3a3"
+    },
+    {
+      "section": "4",
+      "text": "实现动态资源管控：XXXX；",
+      "sha256": "72e26aef7e890a9ac1d3e0ae4c8ba65c81a36b40f0f21d6ae8d2cff3c23010dd"
+    },
+    {
+      "section": "4",
+      "text": "促进精准调控：基于算法生成优化的保障方案，实现精准化的保障指挥；",
+      "sha256": "c310450590cbb32eedb9500c36c1026288fe4877261ded456371390ebb03cb4c"
+    },
+    {
+      "section": "4",
+      "text": "提升保障效率：通过保障模型与决策算法，动态分析需求和资源匹配关系，辅助和调运决策",
+      "sha256": "e80bc54610a4c8f378c8c37f74f3ed3a6b34791543a707f494a3ab0e0f6ee3de"
+    },
+    {
+      "section": "4",
+      "text": "优化资源配置：提前预测未来保障需求，辅助管理者提前规划和准备资源。",
+      "sha256": "a7b919d7460581b93817b6562aecc973354b9f5137e5002dc7b7f83b81eb736e"
+    },
+    {
+      "section": "4",
+      "text": "XXXX保障数据应用系统采用B/S架构，主要功能包括系统管理、保障模型管理、保障",
+      "sha256": "74c93041567323437e9ff240f51e9dccad116ebb1edf0be72d6c7079e3eb7e8e"
+    },
+    {
+      "section": "4",
+      "text": "组成图图片",
+      "sha256": "2ac9d2f86696881624db05358a942b5839d1ddbcc5d0bb958532e24765bb1f66"
+    },
+    {
+      "section": "4",
+      "text": "系统组成图",
+      "sha256": "2990fb34f495a8e52821292b4d6c28952148a0e4bda8c369e27081098af02b05"
+    },
+    {
+      "section": "4",
+      "text": "上图为系统组成图的样例图需要梳理业务自己画出或从需求、标书中获取并修改，图的题注",
+      "sha256": "5e80384da7c6a3b38b0e926b1371bb115c20b08752fba6422be28e77b174bee5"
+    },
+    {
+      "section": "5.1",
+      "text": "软件研制工作自2025年7月2日正式启动，至2025年8月29日结束，历时2个月",
+      "sha256": "5eb7a660c98aef5ecd8abbbd97769f90276fd6569906cedb47873b27db5f4c8a"
+    },
+    {
+      "section": "5.1",
+      "text": "根据软件工程理论，将XXXX项目的软件研制过程分为：项目启动、需求调研和分析、系",
+      "sha256": "b17374db6287191e1fe6244be40567cb25bc99390d8523fb2e3560eda891cdd6"
+    },
+    {
+      "section": "5.1",
+      "text": "表4软件研发过程表",
+      "sha256": "fcc4a808ccc254baa0e3c374dc17fede3db9520e196ffc4536d11f0837ebd498"
+    },
+    {
+      "section": "5.1.1",
+      "text": "2025年6月25日-2025年7月16日，诺维北斗驻场与XXXX进行需求调研和",
+      "sha256": "282dafd266a97d706752e506fa975fdbd3d5f512064b5228e0d982e0bb1932d9"
+    },
+    {
+      "section": "5.1.1",
+      "text": "2025年7月17日，XX所在北京组织召开了“XXXX保障数据应用系统”《软件开",
+      "sha256": "461429d521993f950acf7745fa29304e270331371c4d48004633b1590704256d"
+    },
+    {
+      "section": "5.1.1",
+      "text": "表5需求规格说明评审意见闭环表",
+      "sha256": "7c9e1d40629ac7e6bc91bd4022124e114130796f7e0581e7c28e275d961d6706"
+    },
+    {
+      "section": "5.1.2",
+      "text": "2025年7月17日至2025年7月25日，诺维北斗驻场XX所，依据合同要求和软",
+      "sha256": "6888153dbbda04192406949d1ebcb1786cc03e0eaa346f66abddae35965b5271"
+    },
+    {
+      "section": "5.1.2",
+      "text": "2025年7月25日，XX所在北京组织召开了“XXXX保障数据应用系统软件开发”",
+      "sha256": "5846042f4b4a163c04217d331e83572c0090d118b51cc2657f24952375d1b350"
+    },
+    {
+      "section": "5.1.2",
+      "text": "评审意见整改闭环情况如下所示：",
+      "sha256": "407cea6af2ac9cc5af2896f20f27181fd3e09e31d1adb513f435e902581faed1"
+    },
+    {
+      "section": "5.1.2",
+      "text": "表6系统设计评审意见闭环表",
+      "sha256": "fd2d366bdc43d7de8b63ecf5c019a5a8f5c758a0a5410927eee848a5e4b073c4"
+    },
+    {
+      "section": "5.1.3",
+      "text": "2025年7月20日至2025年8月2日在XX所进行了驻场开发，完成系统的研制。",
+      "sha256": "8036fb719200cf919a01ccc734357d373227c52549263c020ec717991441c928"
+    },
+    {
+      "section": "5.1.3",
+      "text": "2025年通过V0.0.1版本通过研发内部自测试，提交测试组。",
+      "sha256": "094db0a62d67fab1df4348bf184a32c965c821ec967be73422bb7ff16477d211"
+    },
+    {
+      "section": "5.1.3",
+      "text": "系统自测试情况如下所示：",
+      "sha256": "5ecdc424b5016fc68b7221fc651da00115e8fec1589998cbbcd7a79f38058a77"
+    },
+    {
+      "section": "5.1.3",
+      "text": "表7系统自测试情况说明表",
+      "sha256": "cc7ce058276060078f8db721f83816f1035900f9f39b89124d0ddec2e6f70213"
+    },
+    {
+      "section": "5.1.4",
+      "text": "2025年8月2日由诺维北斗测试组编写的软件测试说明在诺维北斗组织了内部评审。评",
+      "sha256": "b65ddf21a34df92458cae53c211930037b2090de2475f0fb84ec69d99402cb19"
+    },
+    {
+      "section": "5.1.4",
+      "text": "2025年8月2日，由陕西诺维北斗信息科技股份有限公司质量部牵头，组织召开了“X",
+      "sha256": "4dcf0b69464224c9f119bd6000c99d9be16983ff10c19eeb52f23aeaec85ee66"
+    },
+    {
+      "section": "5.1.4",
+      "text": "2025年8月2日至2025年8月16日，诺维北斗驻场XX所进行了系统测试，共测",
+      "sha256": "3f10039deb73c12e21edba7bba7145af0b95e6b4c2550d8542d0ab366a1993a7"
+    },
+    {
+      "section": "5.1.4",
+      "text": "表8首轮测试用例执行情况统计表",
+      "sha256": "887cd8cc5c473d47fe59bcb0e4bdd99580ccae6a69f8c599af3315e037177693"
+    },
+    {
+      "section": "5.1.5",
+      "text": "2025年8月16日由诺维北斗完成软件初样的研制。",
+      "sha256": "e92ddee032ddae51939ac1a2068f718a4282ae568416ed1b063f63db4f8f55f5"
+    },
+    {
+      "section": "5.1.5",
+      "text": "2025年8月21日，XX所在北京组织召开了“XXXX系统软件开发”节点评审会，",
+      "sha256": "0019d33a1fdc37f6fc4a0e5caf8ad14b388bddd95b4ce389d623806c440b6f4e"
+    },
+    {
+      "section": "5.1.5",
+      "text": "评审意见闭环表如下：",
+      "sha256": "32ef793ba86255d9bdb55591498ca540afd4f1bcc560d8b3da39866f1bb992c2"
+    },
+    {
+      "section": "5.1.6",
+      "text": "2025年8月17日诺维北斗在XX所提供的服务器上进行了系统部署。",
+      "sha256": "66349f0b1d8f6992325eb7547cc328e30440c39e37bb59a8f0f0718b09771f70"
+    },
+    {
+      "section": "5.1.6",
+      "text": "2025年8月22日诺维北斗前往系统所外协单位（28所）进行系统的部署和集成。",
+      "sha256": "d14eebcd3ec1e301e57b7536094a910b2d98ddc6053e736c451cd95f360a6fdc"
+    },
+    {
+      "section": "5.1.7",
+      "text": "2025年7月26日至2025年8月7，根据双方签订的《XXXX保障数据应用系统",
+      "sha256": "c9de26b3a327177ce1371a282464058634908393c15ccf3248c157de7abc33b1"
+    },
+    {
+      "section": "5.1.7",
+      "text": "表8第三方测评机构调研情况说明表",
+      "sha256": "3ee4c36d435295d4f7c77809cfb4d9d4226b0bab16b7592be6dce31022dd4b37"
+    },
+    {
+      "section": "5.1.7",
+      "text": "经考察调研与现场评估，最终确定北京谱尼测试科技有限公司为本项目第三方测评机构。",
+      "sha256": "68498c3aefe485652931c979ea6a6bb44c25b04182007ca969643b55967e2c99"
+    },
+    {
+      "section": "5.1.7",
+      "text": "2025年8月18日至2025年8月25日在XX所进行了第三方测评并通过了测评。",
+      "sha256": "8926372f4ca16d9495d74071dfeca97043fe11a62d86162b71ff2c2c1be90aff"
+    },
+    {
+      "section": "5.1.8",
+      "text": "本系统于2025年8月18日开始了第三方测评，于2025年8月25日完成测评，由",
+      "sha256": "7eaf76c06e6243460b8433e44b3eef697205a9630219409a61738baa153505da"
+    },
+    {
+      "section": "5.1.9",
+      "text": "本系统计划9月份参加系统所组织的各级集成计划，完成系统的集成工作。",
+      "sha256": "b46a0f2c0041caa2f38c2fde12050c155c39e61f38a1381beebec57bbde60047"
+    },
+    {
+      "section": "5.2",
+      "text": "依据系统要求分析的结果，软件需求分析团队对软件的功能、性能、数据和接口等需求进行",
+      "sha256": "549c72b2bb7a2bcac43d7618acf43a5c9096a510233d4ecba044c3a0b1f262c2"
+    },
+    {
+      "section": "5.2.1",
+      "text": "XX保障数据资源管理是系统的核心基础模块，主要实现对XX保障数据资源的后台管理与",
+      "sha256": "8b0161ff4a4fb27d0d83d4a53430606d043404661df142dd2949569231c34294"
+    },
+    {
+      "section": "5.2.1",
+      "text": "包含以下功能需求：",
+      "sha256": "46546a64ff2a7ad81d5ab0e08b03c7d864278069dbee5848887bcfa7b7187bae"
+    },
+    {
+      "section": "5.2.1",
+      "text": "表9数据资源功能需求一览表",
+      "sha256": "621c4180c746279013f0c5089e5ac6e071179944f09babf3ad3e17b1c760bfca"
+    },
+    {
+      "section": "5.2.2",
+      "text": "XX辅助决策功能主要针对XXXXX。",
+      "sha256": "fa18274c5fdefe973b80bdaf288b39e80fba98786f31a2da591d64e05d5ab8e0"
+    },
+    {
+      "section": "5.2.2",
+      "text": "包含以下功能需求：",
+      "sha256": "46546a64ff2a7ad81d5ab0e08b03c7d864278069dbee5848887bcfa7b7187bae"
+    },
+    {
+      "section": "5.2.2",
+      "text": "表10XX辅助决策功能需求一览表",
+      "sha256": "68b2449a6884ad33648c1011f5e8760a8b755bbefd33dd01be539ec9a088f6fb"
+    },
+    {
+      "section": "5.2.3",
+      "text": "XX保障数据应用模型管理功能构建了XXX。",
+      "sha256": "24a91d20b0ed1afccc388e1680995c3c7fd65350b284b67929955e5f08e99ea0"
+    },
+    {
+      "section": "5.2.3",
+      "text": "包含以下功能需求：",
+      "sha256": "46546a64ff2a7ad81d5ab0e08b03c7d864278069dbee5848887bcfa7b7187bae"
+    },
+    {
+      "section": "5.2.3",
+      "text": "表11保障数据应用模型功能需求一览表",
+      "sha256": "a91e79932f8df6fc48c23745c92ba93e6c38fb56f7c98d7bab0c063587806347"
+    },
+    {
+      "section": "5.2.4",
+      "text": "XX保障资源分析评估功能多维度分析XXXX。",
+      "sha256": "99240c487d032dd22a6196aac720e5a744dd2c80f0c11a8777d6ec4992f950a0"
+    },
+    {
+      "section": "5.2.4",
+      "text": "包含以下功能需求：",
+      "sha256": "46546a64ff2a7ad81d5ab0e08b03c7d864278069dbee5848887bcfa7b7187bae"
+    },
+    {
+      "section": "5.2.4",
+      "text": "表12XX保障资源分析评估功能需求一览表",
+      "sha256": "05a273a33f9a4f587e2efb7adf172de6d63fc10b6527d24730d872fbdf9e3dcb"
+    },
+    {
+      "section": "5.3",
+      "text": "在软件设计阶段，根据软件需求规格说明书，进行了软件的概要设计和详细设计。概要设计",
+      "sha256": "26cfa42ca610997b6259b7a207d39f58b19b631e3c4103d190e453d5fd524b3d"
+    },
+    {
+      "section": "5.3",
+      "text": "设计内容如下：",
+      "sha256": "50adb76bc238874dff6cc1dbf6a2e6c15393261a7885072e45ffe11e61c93ebb"
+    },
+    {
+      "section": "5.3",
+      "text": "XXXX保障数据应用系统软件开发项目采用层次化、标准化和模块化的设计理念，实现合",
+      "sha256": "368d572d80410db83a1243f3027c753a789dabb52b0b64390a113f8094c46439"
+    },
+    {
+      "section": "5.3",
+      "text": "系统根据XXXXX要求，设计遵循全军网络信息体系“四化五层”顶层设计。",
+      "sha256": "5b1f4662bfb788fb2ea5f8db7e0b908296609dddeb485112b106d9bffd0062a9"
+    },
+    {
+      "section": "5.3",
+      "text": "“四化”即数字化、网络化、服务化和智能化，反映系统体系的核心理念和演进路线；“五",
+      "sha256": "977d76b1999258b326b5e4375a867235bf39154087081776bee8582d119788d7"
+    },
+    {
+      "section": "5.3",
+      "text": "同时，新时代质量管理体系、新时代质量管理体系能力分级要求、涉及国家秘密的信息系统",
+      "sha256": "b9b12a236006cceb050bd3b203c81c42797fd314510b2b0243cda255b92b6b80"
+    },
+    {
+      "section": "5.3",
+      "text": "系统的总体架构从上到下分为：能力生成层、业务支撑层、网络互联层、资源要素层和基础",
+      "sha256": "bcc2ee7832e0c6754614e61fe7a24232a1d1cd54dca37c6e7cfb8f41335fc9d9"
+    },
+    {
+      "section": "5.3",
+      "text": "总体架构图图片",
+      "sha256": "14921f214c4465c5667c7c745633adee0698950ebcbd3b2fa553d6afcff81abc"
+    },
+    {
+      "section": "5.3",
+      "text": "图1系统总体架构图",
+      "sha256": "34aaa1d51c4c6d5d0d04df94b60af76bfc19aa07748a36cba7c4134bc7d628bc"
+    },
+    {
+      "section": "5.4",
+      "text": "软件实现阶段，开发人员根据软件设计文档，采用Java、JavaScript进行编",
+      "sha256": "73ce62685992014f09b8c1923367cb127937d331b3f9f124fc90f84da8056962"
+    },
+    {
+      "section": "5.4",
+      "text": "在系统开发和单元测试过程中，严格遵守GJB2786A-2009《军用软件开发通用",
+      "sha256": "b9167e17d048d3c9e8770f0992f8e8debaf51f401e50b9f5fa84a2542c26b539"
+    },
+    {
+      "section": "5.4.1",
+      "text": "在XXXX保障数据应用系统的软件实现过程中，严格按照GJB2786A-2009《",
+      "sha256": "d03fb9e71110aa7f561945322ff46c53c30785fdf9c59f64cbddf6af4b1a81ee"
+    },
+    {
+      "section": "5.4.1.1",
+      "text": "第一阶段：7月20日至7月25日",
+      "sha256": "b446c12cead8288c8df94012f36c2b6ee8d4ef213cd441fc34d00bbe1d63f2fd"
+    },
+    {
+      "section": "5.4.1.1",
+      "text": "本阶段主要研制内容包含：XXXX、系统管理模块五部分。",
+      "sha256": "d06b7634ca69aa47105a084969837c107fa00e7f04c24831abef7814564a07b3"
+    },
+    {
+      "section": "5.4.1.1",
+      "text": "第一阶段项目组检查时间：2025年7月25日",
+      "sha256": "a176542255bad2acd8a2bc5353054eb4707e1bafe4d128054c56245736bf9c39"
+    },
+    {
+      "section": "5.4.1.1",
+      "text": "本项目完成的进度和内容如下表所示。",
+      "sha256": "82a324ef493a6ec0eb46861343a4edc646e4f7018b9c69978d61f19a2c7202dc"
+    },
+    {
+      "section": "5.4.1.1",
+      "text": "表13第一阶段研制计划情况表",
+      "sha256": "fb953d9c646c258afa4895aa24d4e07bed4afacf093bf5ec6874e91095626c1f"
+    },
+    {
+      "section": "5.4.1.2",
+      "text": "第二阶段：7月25日至8月2日",
+      "sha256": "a3771895781611dcf2b3f45e907d96b3d906e49880eddc9b703820017a350609"
+    },
+    {
+      "section": "5.4.1.2",
+      "text": "本阶段主要研制内容包含：XXXX模型管理模块四部分。",
+      "sha256": "4b05e4ed2365cf96291d89c53823d6ba97c473f1739782257225f9804d6312e2"
+    },
+    {
+      "section": "5.4.1.2",
+      "text": "第二阶段项目组检查时间：2025年8月2日",
+      "sha256": "fe94b6dbae6948bc013138e7cbdaf9f2b721bd71831c5da0f7e1d14d32dd0e76"
+    },
+    {
+      "section": "5.4.1.2",
+      "text": "本项目研制的具体内容及进度如下表所示。",
+      "sha256": "e0fad432e54b374e9786c574146f50ec87656f4e2e4bbd85e0e826f9d0039cb9"
+    },
+    {
+      "section": "5.4.1.2",
+      "text": "表14第二阶段研制计划情况表",
+      "sha256": "deb606b0896c73292a3857e05e36fd90cf730c90bce3e593f68b3a176f7ccaba"
+    },
+    {
+      "section": "5.4.2",
+      "text": "在XXXX保障数据应用系统的单元测试过程中，依据GJB2786A-2009《军用",
+      "sha256": "5dd21bc28fbb017890ddbf01b4e1d460e12b046ffd4837b9eb3f292c371dbc6d"
+    },
+    {
+      "section": "5.4.2.1",
+      "text": "软件单元测试的准则如下：",
+      "sha256": "80692757f927a167ccfc98683c2452d7ca903e2b5989ae967b1c31565b987bf1"
+    },
+    {
+      "section": "5.4.2.1",
+      "text": "对软件设计文档规定的软件单元的功能、性能、接口等应逐项进行测试；",
+      "sha256": "2044c17755cdcda3a8990f31a9d13f2db619e4d0763e3aea273fadacdfd38df2"
+    },
+    {
+      "section": "5.4.2.1",
+      "text": "每个软件特性应至少被一个正常测试用例和一个被认可的异常测试用例覆盖；",
+      "sha256": "50111e54f12d8b645e01fe2f3acdfde3e7a7bcf0c56489f18896d368bda69130"
+    },
+    {
+      "section": "5.4.2.1",
+      "text": "测试用例的输入应至少包括有效等价类值、无效等价类值和边界数据值；",
+      "sha256": "79952aec5d6ccf0c0786f550b215ad1a3aa54d8c4b6f71c9e1b8be7864c018ad"
+    },
+    {
+      "section": "5.4.2.1",
+      "text": "在对软件单元进行动态测试之前，一般应对软件单元的源代码进行静态测试；",
+      "sha256": "6f3f3f3ba5d43d55bfd8edca5339a3e51c9e4bd0a65d8f324c3c4b027467fdf8"
+    },
+    {
+      "section": "5.4.2.1",
+      "text": "语句覆盖率达到100%；",
+      "sha256": "c43e432c75c94bf0f42122312b6c251084057dfd98d521604dae5326e9352228"
+    },
+    {
+      "section": "5.4.2.1",
+      "text": "分支覆盖率要达到100%；",
+      "sha256": "153e566638b78c59db1c38875ed19fda69e8a6e60238f38ae9330900b7f88852"
+    },
+    {
+      "section": "5.4.2.1",
+      "text": "对输出数据及其格式进行测试。",
+      "sha256": "95ece86f7180d1da19edb6e33366a854e2fb5d1d92065682be7cc0a7f6f31e62"
+    },
+    {
+      "section": "5.4.2.2",
+      "text": "单元测试包括静态测试和动态测试。",
+      "sha256": "d67aec53d3441c3fee629fc3f60b9872c5a105183cf9844cf32d036a9ceb7dad"
+    },
+    {
+      "section": "5.4.2.2",
+      "text": "当静态测试时，所测试的内容与选择的测试方法有关。采用代码审查方法，通常要对寄存器",
+      "sha256": "bf0784a5b1a02623ed33ae8e7c2c9e10788399b3fe7354c2673087fe2f4b5bbe"
+    },
+    {
+      "section": "5.4.2.2",
+      "text": "当动态测试时，通常对软件单元的功能、性能、接口、局部数据结构、独立路径、错误处理",
+      "sha256": "884e7aa09c735861c0dbdb97ed2e0fe7c7de8a68b8b8109fbfd0094bcc618d0c"
+    },
+    {
+      "section": "5.4.2.3",
+      "text": "系统单元测试计划表如下表所示。",
+      "sha256": "ae8f310adde0ffe5ca3a2d487c6926b786a8712bfdb5cacc3801997e447f3d97"
+    },
+    {
+      "section": "5.4.2.3",
+      "text": "表15系统单元测试计划表",
+      "sha256": "f3608fdb164da1622c5d52715828b0e2c0921f83f81aa19ba3ac6f517d943042"
+    },
+    {
+      "section": "5.5",
+      "text": "软件集成采用了自顶向下集成，将各个软件模块逐步集成到一起，形成完整的软件系统。在",
+      "sha256": "585f2ab2f94e1b91f4c9d7b8add192381ecf2e117881616aebfe9fd687b6d6f8"
+    },
+    {
+      "section": "5.5",
+      "text": "XXXX保障数据应用系统的功能模块包括：XXXXX模型管理。在完成本系统的单元测",
+      "sha256": "b9533d8fd7cf913fea1123d44a89bcd2c6a2a0e72c8d3c4e7921367d000b6d64"
+    },
+    {
+      "section": "5.5.1",
+      "text": "XXXX保障数据应用系统在单元集成与测试中需遵循以下准则：",
+      "sha256": "5fda1eb7dbbaaa4dfa6e3e039b4f64e98df15cbe451864fd253b8663c53e0c0a"
+    },
+    {
+      "section": "5.5.1",
+      "text": "1)对系统需求的可追踪；",
+      "sha256": "f2779f1eafe3108ff22abaf9414ccbcdb3752668a78da74b40d4082af75b7bb4"
+    },
+    {
+      "section": "5.5.1",
+      "text": "2)系统需求的外部一致性；",
+      "sha256": "fadcdb6ea03e6fe2c21de64a1d17816f3bee4918a758967dad4ade344d2f3602"
+    },
+    {
+      "section": "5.5.1",
+      "text": "3)内部一致性；",
+      "sha256": "9331257e6a2b7c7ed81eec7505435bb725bb183750c07f41d002dd591be241de"
+    },
+    {
+      "section": "5.5.1",
+      "text": "4)软件需求的测试覆盖率；",
+      "sha256": "80b6bf1d49803f9eb8655a20beea9a4cfbdfab0ce2e09a47dfb2938c67bbe55b"
+    },
+    {
+      "section": "5.5.1",
+      "text": "5)所用测试标准和方法的适合性；",
+      "sha256": "f42403ff6c2fabb59dd41adec6cc7a895795cedaf0580758402cd2361e4bf0fd"
+    },
+    {
+      "section": "5.5.1",
+      "text": "6)对于预期结果的符合性；",
+      "sha256": "34c93f72af4e42e9baf3081987e829df27510284ccaef647ea8d93d6bba2b7cb"
+    },
+    {
+      "section": "5.5.1",
+      "text": "7)软件合格性测试的可行性；",
+      "sha256": "b7ba50157718605783286ba8831d93089baa3c908b122f4c3beafb389a84be9a"
+    },
+    {
+      "section": "5.5.1",
+      "text": "8)运行和维护的可行性。",
+      "sha256": "b7677e4f118a0cc5a4fb4c8472f39f8a9616885fc4c0c3eeb3252b8ba818dec8"
+    },
+    {
+      "section": "5.5.2",
+      "text": "1)验证模块间交互",
+      "sha256": "aadda4fc94874fce2a1201b92e0eba048bd5008ba3bd9ae15df14493c2954849"
+    },
+    {
+      "section": "5.5.2",
+      "text": "确保多个模块、服务或系统组件在集成后接口兼容、数据传递正确，检测功能冲突、逻辑错",
+      "sha256": "bf89a0b8b392aadbd1faa673803d2d8c78f3a91b459edc8d2d086968369c24b6"
+    },
+    {
+      "section": "5.5.2",
+      "text": "2)发现系统级问题",
+      "sha256": "bb3301c49717e5440eafa0b7077f1fcbf97813f6f16e0edecb17c175654f0522"
+    },
+    {
+      "section": "5.5.2",
+      "text": "检查事务一致性、网络通信、并发性等性能指标，确保系统满足性能要求并具备稳定性。",
+      "sha256": "8db6b3c8f8eede7a67b13e9808c294c3cbe19889fb34f18d3d36439579f1d271"
+    },
+    {
+      "section": "5.5.2",
+      "text": "3)确保系统符合质量标准",
+      "sha256": "e6cd95cc564dd4cbd5d41bb52f82cdd8399b70a1b7437742b06982208426229c"
+    },
+    {
+      "section": "5.5.2",
+      "text": "验证系统是否达到预期的功能、性能和可靠性要求。",
+      "sha256": "90fe16560af891a931575b795ea65b34539817e32e7bc8a36b923764da8c268d"
+    },
+    {
+      "section": "5.5.3",
+      "text": "系统单元与集成测试计划表如下表所示。",
+      "sha256": "7cdcb0e0ce79269b7496f170829b94c83de2c65b462fe226c1cea0f07e5d5d57"
+    },
+    {
+      "section": "5.5.3",
+      "text": "表16系统单元与集成测试计划表",
+      "sha256": "a848a79b7dd193f40ae4a77e0488827cc9a427b57b4056085da0ccd960745830"
+    },
+    {
+      "section": "5.6",
+      "text": "CSCI（计算机软件配置项）合格性测试依据软件需求规格说明书，对完成集成的软件执",
+      "sha256": "d230d98a783cbfd1da4bca4750c69a4a9ae02f3ca0526f733da4be09ba5d8000"
+    },
+    {
+      "section": "5.6",
+      "text": "在XXXX保障数据应用系统中存在字典配置等多种配置信息，需对系统进行CSCI合格",
+      "sha256": "503ce777adffd14e264e7693b7f08f63616c96e82be34d576cce1b8f7f5df811"
+    },
+    {
+      "section": "5.6.1",
+      "text": "在XXXX保障数据应用系统的CSCI合格性测试过程中需遵循以下准则：",
+      "sha256": "16a56a496683ddc877fe9b7cb9b9fb05fabd04568b55f0a78be7cef22f83dd14"
+    },
+    {
+      "section": "5.6.1",
+      "text": "全面覆盖原则：覆盖软件全生命周期，确保各阶段配置均符合法规和标准。",
+      "sha256": "eda408873e3c10ffa914e65dfd7a78d334ee3bc1548bede8f39a3371151c09f0"
+    },
+    {
+      "section": "5.6.1",
+      "text": "独立验证原则：每个CSCI功能应单独测试，验证其功能、接口及合规性，避免模块之间",
+      "sha256": "15df5ee5d3616d0c72d427343607458ba9df07e88345015dbacda049e0a42c50"
+    },
+    {
+      "section": "5.6.1",
+      "text": "动态调整原则：随着法律法规和软件变更，及时调整测试策略，确保持续的合规性。",
+      "sha256": "20485f67a0224aa79d11953319a1e0efee613a78e3050812bd8d3978694d2f5d"
+    },
+    {
+      "section": "5.6.2",
+      "text": "验证功能与设计约束：通过对软件产品的测试，确保软件配置项正确实现需规中的功能、性",
+      "sha256": "8f7d269ce4bce255e284ed32d35f095073e3fcc88f3fbd79b4278c1a1471e5f3"
+    },
+    {
+      "section": "5.6.2",
+      "text": "识别缺陷与错误：发现配置项中存在的错误、异常和缺陷，为后续测试提供可靠基础。",
+      "sha256": "0bb668530212bcde1161b1e171292fda9ddf55ea2bbf859682ea8e1c2e50e56d"
+    },
+    {
+      "section": "5.6.3",
+      "text": "系统CSCI合格性测试计划表如下表所示。",
+      "sha256": "271b1e55a81361ce253e8818a5288124b61004e081d649ff85a4698801893411"
+    },
+    {
+      "section": "5.6.3",
+      "text": "表17系统CSCI合格性测试计划表",
+      "sha256": "7d3d59dac57d3983e6a7c0ed663af4ea89bd1a8d6a4903722781d158b13b9ddd"
+    },
+    {
+      "section": "5.7",
+      "text": "CSCI/HWCI（计算机软件配置项/硬件配置项）集成和测试依据系统软硬件集成方",
+      "sha256": "56df43a3405b4a9b7ec5dc0849f55cfbe5237c89f0afac50c662b38be74d534d"
+    },
+    {
+      "section": "5.7",
+      "text": "XXXX保障数据应用系统需要兼容各类硬件产品，需对系统进行CSCI/HWCI集成",
+      "sha256": "054cfbbc09a5f20292de9925bc6492fc7d2de4a7e3153d5cdc90d03128af2ca1"
+    },
+    {
+      "section": "5.7.1",
+      "text": "在XXXX保障数据应用系统的CSCI/HWCI集成和测试过程中需遵循以下准则：",
+      "sha256": "4e23093d82a7a7706f54d8491c8620a1be5f67b7d7fedd801f2c5975770ff087"
+    },
+    {
+      "section": "5.7.1",
+      "text": "公共接口全面测试：系统中所有的公共接口必须全部测试，确保数据传输和交互的正确性。",
+      "sha256": "f53b5368941f4d3d537cefe0afbd9b22a0993ace29d6c8f318bae05f0e0093fc"
+    },
+    {
+      "section": "5.7.1",
+      "text": "关键模块充分验证：对系统中的核心模块进行深度测试，确保其功能的稳定性和可靠性。",
+      "sha256": "6c18346610bfe070ceb4ed513e2268cc3cf1dab0a0160dd88b2205af1ace4404"
+    },
+    {
+      "section": "5.7.1",
+      "text": "分层集成策略：采用自定向上的测试和集成策略。",
+      "sha256": "570a8c15954a118cd04aee31018ad6e40997f1bc04845335a53c1fc3c224f70d"
+    },
+    {
+      "section": "5.7.2",
+      "text": "验证接口与交互功能：确保不同硬件与软件之间的接口符合设计要求，测试数据传输、命令",
+      "sha256": "3a61d0de6879250873558aefeec259c5d7115ab583d0ed23a6156d5225f38f88"
+    },
+    {
+      "section": "5.7.2",
+      "text": "检测系统整体性能：评估集成后的系统在响应时间、吞吐量、并发性等性能是否满足预期，",
+      "sha256": "e106b23d4d05abb3266354f3f3032d41bece73aed60b871a4ce52aea16816357"
+    },
+    {
+      "section": "5.7.2",
+      "text": "确保符合使用要求：验证集成系统是否满足预定的使用场景和功能要求，确保硬件与软件组",
+      "sha256": "bb7bf219817be73079916cb2e138117251a4fd59b7d1771b977a4c9ceb899769"
+    },
+    {
+      "section": "5.7.3",
+      "text": "系统CSCI/HWCI集成和测试计划表如下表所示。",
+      "sha256": "22536213cbfe6b96789b466ecfa185de86fa5108b683603e5452b49edfeff231"
+    },
+    {
+      "section": "5.7.3",
+      "text": "表18系统CSCI/HWCI集成和测试计划表",
+      "sha256": "72b89c8b39878bb3a9b79b9f54b7cfd8689717cd88daf5f66243afd9d81c0814"
+    },
+    {
+      "section": "5.8",
+      "text": "在软件研制过程中，还进行了第三方测评工作。第三方测评机构依据相关标准和规范，对软",
+      "sha256": "4e47ad3dbc0a27fc58ab6bcb0b9b56a65cd9643ba3de24c301fb9e6b0f9cf091"
+    },
+    {
+      "section": "5.8",
+      "text": "XXXX保障数据应用系统在经过我公司的各种测试后，经过具有资质的第三方测评公司对",
+      "sha256": "1bfedc0570756bb889275135724f56388daa6a077eee376d9e529eb6e3573a59"
+    },
+    {
+      "section": "6.1",
+      "text": "在软件研制过程中，建立了完善的质量控制体系，开展了一系列质量控制活动。制定了质量",
+      "sha256": "82b5c3c6bd1749da3dc10af18bc0f0de03f94f1fc2034f40b7d9828069061e0b"
+    },
+    {
+      "section": "6.1",
+      "text": "在软件研制过程中质量控制及解决情况如下表所示：",
+      "sha256": "743c3cf444d97ce012732a51e421b9b6fa0750aa3b4e1e39f981f2fdb6c8bb83"
+    },
+    {
+      "section": "6.1",
+      "text": "表19质量控制解决情况表",
+      "sha256": "739fd6f63b20b1b685b6deecc68999676089cf9f09215923bf147db36d07af60"
+    },
+    {
+      "section": "6.2",
+      "text": "在软件研制过程中，遇到了一些重大技术问题，如数据处理性能瓶颈、系统稳定性问题等。",
+      "sha256": "53ecd7d1951a5fa29dd1aa183f735ddf1cd35f145c3187569c33c25f1dcb7cc6"
+    },
+    {
+      "section": "7.1",
+      "text": "成立了专门的软件质量保证小组，负责对软件研制过程进行全程质量监督和管理。质量保证",
+      "sha256": "c169a4e1749d779f801938bfff568c5a80aa74649ddc535627b363cb221d8e87"
+    },
+    {
+      "section": "7.1",
+      "text": "质量保证小组组织架构如下所示：",
+      "sha256": "0fb1272ffed7ccea6678bdbd3750f714811aa36020aac206e59ac5069c888b95"
+    },
+    {
+      "section": "7.1",
+      "text": "表20项目组成员",
+      "sha256": "2ffc833e2503eff134d1b6f08acb80dd82970783ae286ec5c3d5ff9e6f5f7f9f"
+    },
+    {
+      "section": "7.2",
+      "text": "建立了完善的质量保证制度，包括质量计划编制制度、评审制度、测试制度、配置管理制度",
+      "sha256": "ea6ed3b7580f22b4d9f20308fd1c88611d529c539a12c40e59b113cf2915aa7c"
+    },
+    {
+      "section": "7.3",
+      "text": "在软件研制的各个阶段，质量保证小组开展了一系列质量保证活动。在需求分析阶段，参与",
+      "sha256": "542062bc0d847f809e54e505a64c9737c9ab0db084c4cf3980da97a692e2e5c9"
+    },
+    {
+      "section": "7.3",
+      "text": "共形成评审记录5份，如下所示：",
+      "sha256": "2a839f342ef1aaa2dec8c44498400683cbd8c80a93ab4f58d25cde4645729eb7"
+    },
+    {
+      "section": "7.3",
+      "text": "表21评审记录表",
+      "sha256": "3d7213dfd8e17489092231b7a6086d55f8cf6aaee191dae2b418b10a8f06936f"
+    },
+    {
+      "section": "7.3",
+      "text": "所有发现的质量问题均通过《问题报告单》进行跟踪，共计发现15个问题，均已闭环处理",
+      "sha256": "71f72b13723e80099cd49cfc4e19341212674a37a90da9ade68a311d576ea871"
+    },
+    {
+      "section": "7.3",
+      "text": "软件研制过程质量受控，产品质量满足预定要求。",
+      "sha256": "99dc69119f8a8ca99efada283b02eb2ada804f41bc881eec0a924d4c7cb37f9f"
+    },
+    {
+      "section": "8.1",
+      "text": "在软件研制过程中，共发现6个技术问题，主要涉及功能实现、性能优化、接口兼容性等方",
+      "sha256": "04dfe282a199eb05ae98824248fff4773642cf1c1d7dacf13400d809aca8c3d9"
+    },
+    {
+      "section": "8.1",
+      "text": "技术问题清单及解决情况如下：",
+      "sha256": "4d42cbb3438cfba04e0819cd6c98248c1a04b754ed0cecf3a9cd52bd9442a852"
+    },
+    {
+      "section": "8.1",
+      "text": "表22技术问题解决记录表",
+      "sha256": "36977519bb5516174724d29ad8689449b4ddcbe9c57cf7caa9f0371bac6e3347"
+    },
+    {
+      "section": "8.2",
+      "text": "针对每个技术问题，均成立了专门的问题解决小组，制定了详细的解决方案，并跟踪解决方",
+      "sha256": "851d5872f8951416e0a6a4ddb64cfd9ea503cc958aed21996aab8027758d9d9a"
+    },
+    {
+      "section": "9.1",
+      "text": "根据项目合同和相关标准要求，制定了详细的软件配置管理计划，明确了软件配置管理的目",
+      "sha256": "3f957aa06be934551b43e603736b884503959485e0f35a5109882e959b3caade"
+    },
+    {
+      "section": "9.2",
+      "text": "在软件研制过程中，严格按照软件配置管理计划的要求，实施了软件配置管理活动。建立了",
+      "sha256": "a7691c9360d1b62e23061814afd7ac704083bcfabbae6d55be9c8214e6f8dd5e"
+    },
+    {
+      "section": "9.3",
+      "text": "在软件研制过程中，软件配置项的版本经历了多次变更。从最初的需求规格说明书版本V0",
+      "sha256": "8c641c8883eefbbd621e57f0b596c675caa50b48ba10888eb7102f33d93aa37a"
+    },
+    {
+      "section": "10.1",
+      "text": "在软件设计和开发过程中，充分考虑了软件的安全性需求。采用了身份认证、访问控制、数",
+      "sha256": "bf483513c1e15e4e937e685aa1b6ddfa669ad13e3bedc19b77e8e6903dc7b6a6"
+    },
+    {
+      "section": "10.2",
+      "text": "为确保软件的保密性，制定了严格的保密制度和流程。对涉及保密信息的人员进行了严格的",
+      "sha256": "b188b968631b367abb317a4087f182cd8be846c9c6801cca62656053dcfc3ac2"
+    },
+    {
+      "section": "10.3",
+      "text": "经过安全性测试和保密性评估，软件系统满足相关安全性和保密性要求。在安全性方面，通",
+      "sha256": "4a280f4c7b641f9f1b1a21a9ec7858048b9add1391f8eebbcab5e1181cfcaf52"
+    },
+    {
+      "section": "11.1",
+      "text": "根据软件研制任务书和需求规格说明书，软件的任务指标主要包括功能指标、性能指标、可",
+      "sha256": "2044bbb347006a6184cebae34f4c8641c21c32318c7500c5f63544c5bb9be8a8"
+    },
+    {
+      "section": "11.2",
+      "text": "通过软件测试、第三方测评以及用户试用等方式，对软件的各项任务指标进行了验证和评估",
+      "sha256": "57e32bd198cce73b050e4890f689b5d20a0590766d225ef6924388a18677ecad"
+    },
+    {
+      "section": "11.2",
+      "text": "该软件通过第三方测评，并由第三方测评公司出具相应的测评报告。",
+      "sha256": "4d6739347604d6b5ffd99661573b05c9b6443c878124b0d50ca085306dd518f9"
+    },
+    {
+      "section": "11.2",
+      "text": "合同指标满足情况如下表所示：",
+      "sha256": "07cb9f482d81a70fe884df45a4d28aa13f8da9151515e660ec27f360519319fc"
+    },
+    {
+      "section": "11.2",
+      "text": "表23合同指标满足情况说明表",
+      "sha256": "27227bfe0680f906ce8fa8cf3690e57e6c12a901a82751212d4bc6c951d5a43a"
+    },
+    {
+      "section": "12.1",
+      "text": "表24软件交付成果表",
+      "sha256": "bb93a3ec71c561d98366ca555f899a0ee9074ed39880a378c4a5917f3e3b8d53"
+    },
+    {
+      "section": "12.2",
+      "text": "表25文档交付成果表",
+      "sha256": "7ae36cb59e09ca7d6d76754c612c8fb00ddc756fea1ab96cd35ab9903ec66076"
+    },
+    {
+      "section": "12.3",
+      "text": "表26模型交付成果表",
+      "sha256": "0a50c3875dea94e78447b6dae287fd0d247d0912c6f7eb8e0d5954c3775e81de"
+    },
+    {
+      "section": "13.1",
+      "text": "在“XXXX应用系统”的研制过程中，严格遵循GJB438C标准和软件工程化要求，",
+      "sha256": "14aed145c105f6991b256a8e063c2c7c94eeb59ab9966891dea8e440d31be2f1"
+    },
+    {
+      "section": "13.2",
+      "text": "经过严格的测试和验证，软件的功能和性能指标均满足软件任务的要求。软件能够实现xx",
+      "sha256": "ec68a8a76ad34f2bf852bee6399270c5118482aa08925d8a5b8f85677eda704e"
+    },
+    {
+      "section": "13.2",
+      "text": "表27功性能满足情况说明表",
+      "sha256": "7847c5acf1554283144fba2b598b96a02649351e9d53151c3ce58a357f03c86d"
+    },
+    {
+      "section": "13.3",
+      "text": "综上所述，“XXXX应用系统”已完成研制工作，软件质量符合相关标准和要求，能够满",
+      "sha256": "5a34b5e9d959863452e1256169f4e84c8d922454a6c6609831ad1ba881e6399b"
+    },
+    {
+      "section": "14",
+      "text": "无",
+      "sha256": "484d55613910eb8c0917fe308b499d474115ced993cd002a17d7cc75254330a4"
+    }
+  ]
+}
