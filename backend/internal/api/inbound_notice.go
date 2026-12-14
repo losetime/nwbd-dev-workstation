@@ -1,21 +1,23 @@
-﻿package api
+package api
 
 import (
 	"crypto/subtle"
+	"errors"
 	"net/http"
 	"strings"
 
+	"nwbd-dev-workstation/internal/productionresult"
 	"nwbd-dev-workstation/internal/store"
 )
 
 type inboundBaseRequest struct {
-	AppID     string `json:"appId"`
-	AppSecret string `json:"appSecret"`
-	EventID   string `json:"eventId"`
+	AppID       string `json:"appId"`
+	AppSecret   string `json:"appSecret"`
+	EventID     string `json:"eventId"`
 	ProjectCode string `json:"projectCode"`
-	Title     string `json:"title"`
-	Content   string `json:"content"`
-	OccurredAt string `json:"occurredAt"`
+	Title       string `json:"title"`
+	Content     string `json:"content"`
+	OccurredAt  string `json:"occurredAt"`
 }
 
 type procurementPriceCompareRequest struct {
@@ -177,6 +179,54 @@ func (a *API) receiveQualityReviewRejected(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+// sendPriceCompareResult 把比价结论回传生产部（我方 -> 生产部，出站）。
+// 返回 true 表示已写出错误响应，调用方应直接 return、本地状态保持「待处理」；
+// 返回 false 表示回传成功（含 duplicate=true），可以继续落库。
+// 顺序是「先外发、成功才落库」：对方对同一 eventId 幂等，若外发成功但落库失败，
+// 用户重点一次即可自愈（对方返回 duplicate=true 仍算成功）。
+func (a *API) sendPriceCompareResult(
+	w http.ResponseWriter, r *http.Request, notice *store.InboundNotice, decision, note string,
+) bool {
+	if !a.production.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "PRODUCTION_RESULT_NOT_CONFIGURED",
+			"比价结果回传未配置（缺少生产部地址或凭据），本地结论未记录，请联系管理员", nil)
+		return true
+	}
+	result, err := a.production.SendResult(r.Context(), notice.ExternalEventID, decision, note)
+	if err != nil {
+		status, code, message := productionResultHTTPError(err)
+		writeError(w, status, code, message, nil)
+		return true
+	}
+	a.log.Info("比价结果已回传生产部",
+		"notice", notice.ID, "event_id", notice.ExternalEventID,
+		"decision", decision, "status", result.Status, "duplicate", result.Duplicate)
+	return false
+}
+
+// productionResultHTTPError 把出站错误映射成对用户可读的提示。
+func productionResultHTTPError(err error) (int, string, string) {
+	var pe *productionresult.Error
+	if errors.As(err, &pe) {
+		switch pe.Code {
+		case 401:
+			return http.StatusBadGateway, "PRODUCTION_RESULT_UNAUTHORIZED",
+				"回传生产部失败：凭据无效，请检查服务端配置"
+		case 1312:
+			return http.StatusServiceUnavailable, "PRODUCTION_RESULT_NOT_CONFIGURED",
+				"回传生产部失败：对方该环境尚未配置回传入站凭据，请联系生产部"
+		case 1313:
+			return http.StatusConflict, "PRODUCTION_RESULT_EVENT_NOT_FOUND",
+				"回传生产部失败：" + pe.Message + "（该比价可能已进入新一轮，请以最新通知为准）"
+		default:
+			return http.StatusBadGateway, "PRODUCTION_RESULT_REJECTED",
+				"回传生产部失败：" + pe.Message
+		}
+	}
+	return http.StatusBadGateway, "PRODUCTION_RESULT_UNAVAILABLE",
+		"回传生产部失败（网络异常，本地结论未记录，可直接重试）"
+}
+
 func (a *API) confirmInboundNotice(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.requireUser(w, r)
 	if !ok {
@@ -196,6 +246,12 @@ func (a *API) confirmInboundNotice(w http.ResponseWriter, r *http.Request) {
 		writeOK(w, map[string]any{"ok": true, "status": notice.Status})
 		return
 	}
+	// 比价类：先回传生产部，回传成功才落库（对方对同一 eventId 幂等，失败可重点）
+	if notice.Kind == "price_compare" {
+		if a.sendPriceCompareResult(w, r, notice, productionresult.DecisionAgree, "") {
+			return
+		}
+	}
 	decided, err := a.store.DecideInboundNotice(r.Context(), id, user.ID, "已确认", "")
 	if err != nil {
 		a.fail(w, "确认失败", err)
@@ -213,7 +269,7 @@ func (a *API) confirmInboundNotice(w http.ResponseWriter, r *http.Request) {
 	}
 	if notice.Kind == "price_compare" && notice.TaskID != "" {
 		_ = a.store.AddTaskEvent(r.Context(), notice.TaskID, "inbound_notice",
-			"采购比价通知已确认通过", user.ID, user.Name, "info", 0)
+			"采购比价通知已确认通过，已回传生产部：已同意", user.ID, user.Name, "info", 0)
 	}
 	writeOK(w, map[string]any{"ok": true, "status": decided.Status, "decided_at": decided.DecidedAt})
 }
@@ -254,6 +310,10 @@ func (a *API) rejectInboundNotice(w http.ResponseWriter, r *http.Request) {
 		writeOK(w, map[string]any{"ok": true, "status": notice.Status})
 		return
 	}
+	// 比价类：先回传生产部（有意见、请重新询价），回传成功才落库
+	if a.sendPriceCompareResult(w, r, notice, productionresult.DecisionOpinion, reason) {
+		return
+	}
 	decided, err := a.store.DecideInboundNotice(r.Context(), id, user.ID, "已拒绝", reason)
 	if err != nil {
 		a.fail(w, "拒绝失败", err)
@@ -270,7 +330,7 @@ func (a *API) rejectInboundNotice(w http.ResponseWriter, r *http.Request) {
 	}
 	if notice.TaskID != "" {
 		_ = a.store.AddTaskEvent(r.Context(), notice.TaskID, "inbound_notice",
-			"采购比价通知已拒绝，原因："+reason, user.ID, user.Name, "warning", 0)
+			"采购比价通知已拒绝，原因："+reason+"，已回传生产部：已反馈意见", user.ID, user.Name, "warning", 0)
 	}
 	writeOK(w, map[string]any{"ok": true, "status": decided.Status, "decided_at": decided.DecidedAt})
 }

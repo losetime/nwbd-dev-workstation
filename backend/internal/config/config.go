@@ -88,6 +88,12 @@ type Config struct {
 	QualityInboundAppID        string
 	QualityInboundAppSecret    string
 
+	// ProductionResult* 是比价结果回传生产部的地址与凭据（我方 -> 生产部，出站）。
+	// 与上面三组对端凭据完全独立、互不覆盖；留空表示不启用回传。
+	ProductionResultBaseURL   string
+	ProductionResultAppID     string
+	ProductionResultAppSecret string
+
 	// Nextcloud：项目文件的唯一存储（原 nwbd-file-manage 已合并进来）
 	NextcloudBase     string
 	NextcloudUser     string
@@ -216,6 +222,10 @@ func Load() (Config, error) {
 		ProcurementNotifyAppSecret: env("NWBD_WS_PROCUREMENT_NOTIFY_APP_SECRET", ""),
 		QualityInboundAppID:        env("NWBD_WS_QUALITY_INBOUND_APP_ID", ""),
 		QualityInboundAppSecret:    env("NWBD_WS_QUALITY_INBOUND_APP_SECRET", ""),
+
+		ProductionResultBaseURL:   strings.TrimRight(env("NWBD_WS_PRODUCTION_RESULT_BASE_URL", ""), "/"),
+		ProductionResultAppID:     env("NWBD_WS_PRODUCTION_RESULT_APP_ID", ""),
+		ProductionResultAppSecret: env("NWBD_WS_PRODUCTION_RESULT_APP_SECRET", ""),
 
 		NextcloudBase:        strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
 		NextcloudUser:        env("NWBD_WS_NEXTCLOUD_USER", ""),

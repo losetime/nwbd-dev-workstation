@@ -17,23 +17,26 @@ import (
 	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/org"
 	"nwbd-dev-workstation/internal/preview"
+	"nwbd-dev-workstation/internal/productionresult"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
 )
 
 // API 汇集各依赖。
 type API struct {
-	cfg       config.Config
-	store     *store.Store
-	auth      *auth.Service
-	org       *org.Service
-	dav       *nextcloud.Client
-	skills    *skills.Client
-	approval  *dingtalk.ApprovalClient
-	ding      *dingtalk.Client
-	preview   *preview.Signer
-	log       *slog.Logger
-	startedAt time.Time
+	cfg      config.Config
+	store    *store.Store
+	auth     *auth.Service
+	org      *org.Service
+	dav      *nextcloud.Client
+	skills   *skills.Client
+	approval *dingtalk.ApprovalClient
+	ding     *dingtalk.Client
+	preview  *preview.Signer
+	// production 比价结果回传生产部（出站），见 docs/生产部-比价结果回传对接.md
+	production *productionresult.Client
+	log        *slog.Logger
+	startedAt  time.Time
 }
 
 // New 构造 API。
@@ -53,6 +56,11 @@ func New(
 		dav: davClient, skills: skillsClient, ding: dingClient,
 		approval: approvalClient, log: log, startedAt: time.Now(),
 		preview: preview.NewSigner(cfg.PreviewSecret, time.Duration(cfg.PreviewTTLSeconds)*time.Second),
+		production: productionresult.New(productionresult.Config{
+			BaseURL:   cfg.ProductionResultBaseURL,
+			AppID:     cfg.ProductionResultAppID,
+			AppSecret: cfg.ProductionResultAppSecret,
+		}),
 	}
 }
 
