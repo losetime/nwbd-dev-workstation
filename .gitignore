@@ -9,3 +9,6 @@ dist/
 
 tools/nwai/dist/
 .nwai/
+
+__pycache__/
+*.pyc
