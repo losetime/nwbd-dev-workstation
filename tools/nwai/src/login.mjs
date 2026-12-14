@@ -53,34 +53,52 @@ h1{font-size:18px;margin:0 0 8px;color:#c0392b}p{font-size:13px;color:#666;margi
 <body><div class="card"><h1>授权失败</h1><p>${message}</p></div></body></html>`;
 
 /**
- * 浏览器自动回调登录：起一个只监听 127.0.0.1 的临时服务，打开平台授权页，
- * 用户点「允许」后浏览器回跳，拿到授权码并换设备 token。
+ * 启动浏览器授权（两阶段）：起一个只监听 127.0.0.1 的临时服务并立即返回授权地址，
+ * 不阻塞等待用户在浏览器点「允许」。调用方通过 done 等待授权结果，或稍后用
+ * 会话状态轮询（MCP 的 auth_start / auth_status 就是这种用法）。
+ *
+ * @returns {Promise<{url: string, done: Promise<any>, cancel: () => void}>}
  */
-export function browserLogin(platform, { device, timeoutMs = 5 * 60 * 1000, onUrl } = {}) {
-  return new Promise((resolve, reject) => {
-    const { verifier, challenge } = createPkce();
-    const state = randomState();
-    let settled = false;
-    let timer = null;
+export async function startBrowserLogin(
+  platform,
+  { device, timeoutMs = 5 * 60 * 1000, onUrl, open = true } = {},
+) {
+  const { verifier, challenge } = createPkce();
+  const state = randomState();
+  let settled = false;
+  let timer = null;
+  let server = null;
 
-    const finish = (err, value) => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      server.close(() => {});
-      if (err) reject(err);
-      else resolve(value);
-    };
+  let resolveDone;
+  let rejectDone;
+  const done = new Promise((resolve, reject) => {
+    resolveDone = resolve;
+    rejectDone = reject;
+  });
+  // 调用方可能只关心 done 成功、由 cancel/超时主动收尾，避免未处理的 rejection。
+  done.catch(() => {});
 
-    const server = http.createServer(async (req, res) => {
-      const url = new URL(req.url, "http://127.0.0.1");
-      if (url.pathname !== "/callback") {
+  const finish = (err, value) => {
+    if (settled) return;
+    settled = true;
+    if (timer) clearTimeout(timer);
+    if (server) server.close(() => {});
+    if (err) rejectDone(err);
+    else resolveDone(value);
+  };
+
+  const cancel = () => finish(new Error("授权已取消，请重新发起 auth_start"));
+
+  const url = await new Promise((resolveReady, rejectReady) => {
+    server = http.createServer(async (req, res) => {
+      const reqUrl = new URL(req.url, "http://127.0.0.1");
+      if (reqUrl.pathname !== "/callback") {
         res.writeHead(404).end();
         return;
       }
-      const error = url.searchParams.get("error");
-      const code = url.searchParams.get("code");
-      const gotState = url.searchParams.get("state");
+      const error = reqUrl.searchParams.get("error");
+      const code = reqUrl.searchParams.get("code");
+      const gotState = reqUrl.searchParams.get("state");
       if (gotState !== state) {
         res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" }).end(ERROR_PAGE("状态校验失败，请重新登录"));
         finish(new Error("state 校验失败"));
@@ -105,7 +123,11 @@ export function browserLogin(platform, { device, timeoutMs = 5 * 60 * 1000, onUr
       }
     });
 
-    server.on("error", (err) => finish(new Error(`无法启动本地回调服务：${err.message}`)));
+    server.on("error", (err) => {
+      const wrapped = new Error(`无法启动本地回调服务：${err.message}`);
+      finish(wrapped);
+      rejectReady(wrapped);
+    });
 
     server.listen(0, "127.0.0.1", () => {
       const port = server.address().port;
@@ -116,10 +138,25 @@ export function browserLogin(platform, { device, timeoutMs = 5 * 60 * 1000, onUr
         redirect_uri: redirect,
         device: device || "",
       });
-      const url = `${platform}/nwai/authorize?${params.toString()}`;
-      if (onUrl) onUrl(url);
-      openBrowser(url);
-      timer = setTimeout(() => finish(new Error("等待浏览器授权超时，请重新执行 nwai login")), timeoutMs);
+      const authUrl = `${platform}/nwai/authorize?${params.toString()}`;
+      if (onUrl) onUrl(authUrl);
+      if (open) openBrowser(authUrl);
+      timer = setTimeout(
+        () => finish(new Error("等待浏览器授权超时，请重新发起 auth_start")),
+        timeoutMs,
+      );
+      resolveReady(authUrl);
     });
   });
+
+  return { url, done, cancel };
+}
+
+/**
+ * 浏览器自动回调登录：一次性等待授权完成。
+ * 内部复用 startBrowserLogin，保留给现有 CLI 与旧调用方。
+ */
+export async function browserLogin(platform, options = {}) {
+  const session = await startBrowserLogin(platform, options);
+  return session.done;
 }
