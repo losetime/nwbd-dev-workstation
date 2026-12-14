@@ -22,6 +22,8 @@ const props = defineProps<{
     fileUrl?: string;
     /** 在线预览地址（kkFileView）；有值时优先用它，失败再回退本地渲染。 */
     previewEndpoint?: string;
+    /** 直接给定的 kkFileView 预览地址（外部文件直链场景），优先于 previewEndpoint。 */
+    previewUrl?: string;
 }>();
 
 const emit = defineEmits<{ close: [] }>();
@@ -71,7 +73,12 @@ async function load(): Promise<void> {
     try {
         if (!props.open) return;
 
-        // 优先走 kkFileView：后端返回短时签名直链拼好的预览地址。
+        // 优先走 kkFileView：直接给定的预览地址（外部文件直链），或后端签名直链。
+        if (props.previewUrl) {
+            frameUrl.value = props.previewUrl;
+            kind.value = "kkfileview";
+            return;
+        }
         if (props.previewEndpoint) {
             try {
                 const res = await fetch(props.previewEndpoint, { credentials: "same-origin" });
@@ -143,7 +150,7 @@ watch(
 );
 
 watch(
-    () => [props.artifactId, props.fileUrl, props.name, props.previewEndpoint],
+    () => [props.artifactId, props.fileUrl, props.name, props.previewEndpoint, props.previewUrl],
     () => {
         if (props.open) void load();
     },

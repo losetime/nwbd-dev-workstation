@@ -179,25 +179,25 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 
 	inboundNotices, err := a.store.ListPendingInboundNotices(ctx, user.ID)
 	if err != nil {
-		a.fail(w, "??????????", err)
+		a.fail(w, "读取外部入站事项失败", err)
 		return
 	}
 	for _, n := range inboundNotices {
 		kind := n.Kind
-		label := "????"
+		label := "入站通知"
 		targetType, targetID, detail := "project", n.ProjectID, n.Content
 		switch n.Kind {
 		case "price_compare":
-			label = "????"
+			label = "采购比价"
 			targetType, targetID = "task", n.TaskID
 			if detail == "" {
-				detail = "?????????????????"
+				detail = "询价单比价结果已出，请查看比价文件"
 			}
 		case "quality_review_reject":
-			label = "????"
+			label = "审查不通过"
 			targetType, targetID = "project", n.ProjectID
 			if detail == "" {
-				detail = "???????????????"
+				detail = "质量审查未通过，请查看通知详情"
 			}
 		}
 		view := pendingView(kind, label, n.Title, detail,

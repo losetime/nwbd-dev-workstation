@@ -16,6 +16,7 @@ import {
     type TodoCounts,
 } from "@/@api/todos";
 import { dismissTaskRestart, restartTask } from "@/@api/tasks";
+import FilePreview from "@/components/file/FilePreview.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
 import { fmtDate, relativeTime } from "@/utils/project";
@@ -36,6 +37,11 @@ const restarting = ref("");
 const dismissingTodo = ref("");
 const confirmingNotice = ref("");
 const rejectTarget = ref<PendingItem | null>(null);
+/** 比价文件预览（与产出预览同款弹窗） */
+const comparePreviewOpen = ref(false);
+const comparePreviewName = ref("");
+const comparePreviewUrl = ref("");
+const comparePreviewFileUrl = ref("");
 const rejectReason = ref("");
 const monitorOpen = ref(false);
 let monitorTimer: number | undefined;
@@ -199,6 +205,20 @@ async function confirmNotice(item: PendingItem): Promise<void> {
     } finally {
         confirmingNotice.value = "";
     }
+}
+
+/** 打开比价文件预览：优先 kkFileView 弹窗（与其他预览一致）；未配预览服务时回退直链。 */
+function openCompareFile(item: PendingItem): void {
+    if (!item.file_url) return;
+    if (!item.preview_url) {
+        window.open(item.file_url, "_blank", "noopener");
+        return;
+    }
+    const name = decodeURIComponent(item.file_url.split("/").pop() || "比价文件");
+    comparePreviewName.value = name;
+    comparePreviewUrl.value = item.preview_url;
+    comparePreviewFileUrl.value = item.file_url;
+    comparePreviewOpen.value = true;
 }
 
 function openReject(item: PendingItem): void {
@@ -433,14 +453,12 @@ onMounted(() => {
                                 </button>
                             </template>
                             <template v-else-if="item.kind === 'price_compare'">
-                                <a
+                                <button
                                     v-if="item.file_url"
                                     class="!px-1 !py-0.5 text-[10.5px] text-accent hover:underline"
-                                    :href="item.preview_url || item.file_url"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    @click.stop
-                                >查看比价文件</a>
+                                    type="button"
+                                    @click.stop="openCompareFile(item)"
+                                >查看比价文件</button>
                                 <a
                                     v-if="item.file_url && item.preview_url"
                                     class="!px-1 !py-0.5 text-[10.5px] text-ink-faint hover:underline"
@@ -566,5 +584,13 @@ onMounted(() => {
                 >提交拒绝</button>
             </template>
         </Modal>
+
+        <FilePreview
+            :open="comparePreviewOpen"
+            :name="comparePreviewName"
+            :file-url="comparePreviewFileUrl"
+            :preview-url="comparePreviewUrl"
+            @close="comparePreviewOpen = false"
+        />
     </section>
 </template>
