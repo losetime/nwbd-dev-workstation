@@ -76,6 +76,27 @@ func ApplyTask(
 	}
 	task.ApprovalStatus = status
 
+	// 采购清单：审批通过后才完成任务；拒绝/撤销保持进行中，不推进阶段。
+	if task.TaskTypeCode == store.TaskTypeProcurementListCode {
+		switch status {
+		case "已通过":
+			if task.Status != "已完成" {
+				_ = st.SetTaskArchive(ctx, task.ID, "已归档", "")
+				if err := st.CompleteTask(ctx, task.ID, "已完成", "采购审批已通过", "系统"); err != nil {
+					log.Warn("采购审批通过后完成任务失败", "task", task.ID, "error", err)
+				} else {
+					_ = st.AddTaskEvent(ctx, task.ID, "done", "采购审批已通过，任务完成", "", "system", "success", task.AttemptCount)
+					emit(ctx, st, log, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
+						"stage": task.Stage, "task_type_code": task.TaskTypeCode,
+						"summary": "采购审批已通过",
+					})
+				}
+			}
+		case "已拒绝", "已撤销":
+			_ = st.SetTaskArchive(ctx, task.ID, "待审批", "采购审批"+status+"，任务未完成")
+		}
+	}
+
 	// 3. 项目策划：审批通过后统一收尾（不依赖状态是否变化）
 	if _, err := FinalizePlanTask(ctx, st, log, task, force); err != nil {
 		return changed, err
@@ -88,10 +109,10 @@ func ApplyTask(
 			ids = append(ids, managers...)
 		}
 		notify(ctx, st, log, ids, "procurement_approval",
-			"采购审批"+status, "采购审批"+status+"，采购生产阶段已推进，请线下跟进。",
+			"采购审批"+status, "采购审批"+status+"，任务保持进行中，请线下处理后重新发起。",
 			"/tasks/"+task.ID, "procurement_approval:"+task.ApprovalInstanceID)
 		_ = st.AddTaskEvent(ctx, task.ID, "approval",
-			"采购审批"+status+"，采购生产阶段已推进，请线下跟进", "", "system", "warn", task.AttemptCount)
+			"采购审批"+status+"，任务保持进行中", "", "system", "warn", task.AttemptCount)
 	}
 	return changed, nil
 }

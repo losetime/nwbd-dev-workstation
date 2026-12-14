@@ -34,8 +34,8 @@ func (a *API) procurementApprovalNotReadyReason(ctx context.Context, projectID s
 	if strings.TrimSpace(task.ApprovalInstanceID) != "" {
 		return "采购审批已经发起过了", nil
 	}
-	if task.Status != "已完成" {
-		return "采购清单任务还没有完成，暂时不能发起审批", nil
+	if task.Status != "已完成" && task.ArchiveStatus != "待审批" {
+		return "采购清单任务还没有归档完成，暂时不能发起审批", nil
 	}
 	arts, err := a.store.ListArtifacts(ctx, taskID)
 	if err != nil {
@@ -108,12 +108,12 @@ func (a *API) getProcurementPreview(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
-		out["ready"] = task.Status == "已完成" && out["has_artifact"] == true &&
+		out["ready"] = (task.Status == "已完成" || task.ArchiveStatus == "待审批") && out["has_artifact"] == true &&
 			strings.TrimSpace(task.ApprovalInstanceID) == "" && strings.TrimSpace(task.ApprovalStatus) == ""
 		if !out["ready"].(bool) {
 			switch {
-			case task.Status != "已完成":
-				out["reason"] = "采购清单任务还没有完成"
+			case task.Status != "已完成" && task.ArchiveStatus != "待审批":
+				out["reason"] = "采购清单任务还没有归档完成"
 			case out["has_artifact"] != true:
 				out["reason"] = "采购清单任务还没有产出"
 			case strings.TrimSpace(task.ApprovalInstanceID) != "":

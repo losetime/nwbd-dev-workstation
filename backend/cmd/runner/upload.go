@@ -185,6 +185,16 @@ func uploadConfirmedArtifact(
 			})
 		}
 	} else {
+		if up.TaskTypeCode == store.TaskTypeProcurementListCode {
+			if task, err := st.GetBoardTask(ctx, up.TaskID); err == nil && task != nil && strings.TrimSpace(task.ApprovalInstanceID) == "" {
+				_ = st.SetTaskArchive(ctx, up.TaskID, "待审批", "采购清单已归档，等待发起采购审批")
+				_ = st.AddTaskEvent(ctx, up.TaskID, "artifact", "产出已归档，等待发起采购审批", "", "system", "info", up.Attempt)
+				emit(ctx, st, log, "system", "", "task.procurement_ready", "task", up.TaskID, up.ProjectID, map[string]any{
+					"attempt": up.Attempt, "name": up.Name,
+				})
+				return
+			}
+		}
 		if pendingApproval, err := st.GetBoardTask(ctx, up.TaskID); err == nil && pendingApproval != nil &&
 			strings.TrimSpace(pendingApproval.ApprovalInstanceID) != "" && pendingApproval.ApprovalStatus != "已通过" {
 			_ = st.SetTaskArchive(ctx, up.TaskID, "待审批", "审批通过后完成任务")

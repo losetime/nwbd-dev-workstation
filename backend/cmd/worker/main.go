@@ -131,6 +131,8 @@ func processBatch(
 			return handleTaskCompleted(ctx, st, log, client, approval, cfg, e)
 		case "task.plan_approved":
 			return handleTaskCompleted(ctx, st, log, client, approval, cfg, e)
+		case "task.procurement_ready":
+			return handleProcurementReady(ctx, st, log, approval, cfg, e)
 		case "project.personnel_updated":
 			return issueReadyTasks(ctx, st, log, e.ProjectID)
 		case "decision.approved":
@@ -1172,6 +1174,30 @@ func executePlanApprovalStart(
 
 // ---------- 采购生产：钉钉采购审批 ----------
 
+// handleProcurementReady 处理采购清单产出已归档、但任务尚未完成的场景：
+// 先生成采购审批提议，审批通过后才完成任务。
+func handleProcurementReady(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	approval *dingtalk.ApprovalClient, cfg config.Config, e store.Event,
+) error {
+	task, err := st.GetBoardTask(ctx, e.AggregateID)
+	if err != nil || task == nil || task.TaskTypeCode != store.TaskTypeProcurementListCode {
+		return err
+	}
+	if strings.TrimSpace(task.ApprovalInstanceID) != "" {
+		return nil
+	}
+	if task.ArchiveStatus != "待审批" {
+		return nil
+	}
+	project, err := st.GetProject(ctx, task.ProjectID)
+	if err != nil || project == nil {
+		return err
+	}
+	_, err = handleProcurementListCompleted(ctx, st, log, approval, cfg, project, task.ID)
+	return err
+}
+
 // handleProcurementListCompleted 处理「项目硬件采购清单」任务完成：
 //   - 还没发起采购审批：生成 L2 提议，本次不评估门禁；
 //   - 已经发起过：返回 false，继续按正常任务完成流程评估门禁。
@@ -1184,7 +1210,7 @@ func handleProcurementListCompleted(
 	if err != nil {
 		return false, err
 	}
-	if task == nil || task.Status != "已完成" {
+	if task == nil || (task.Status != "已完成" && task.ArchiveStatus != "待审批") {
 		return false, nil
 	}
 	if strings.TrimSpace(task.ApprovalInstanceID) != "" {
@@ -1279,8 +1305,8 @@ func executeProcurementApprovalStart(
 	if strings.TrimSpace(task.ApprovalInstanceID) != "" {
 		return st.MarkDecisionExecuted(ctx, d.ID)
 	}
-	if task.Status != "已完成" {
-		return decisionError{"采购清单任务还未完成，暂时不能发起审批"}
+	if task.Status != "已完成" && task.ArchiveStatus != "待审批" {
+		return decisionError{"采购清单任务还未归档完成，暂时不能发起审批"}
 	}
 	project, err := st.GetProject(ctx, task.ProjectID)
 	if err != nil || project == nil {
@@ -1331,11 +1357,6 @@ func executeProcurementApprovalStart(
 	if err := st.MarkDecisionExecuted(ctx, d.ID); err != nil {
 		return err
 	}
-	// 发起成功即推进：再发一次完成事件，此时任务已带审批实例，门禁正常评估。
-	emit(ctx, st, log, "system", user.ID, "task.completed", "task", task.ID, task.ProjectID, map[string]any{
-		"stage": task.Stage, "task_type_code": store.TaskTypeProcurementListCode,
-		"summary": "已发起采购审批：" + instanceID, "approval_instance": instanceID,
-	})
 	emit(ctx, st, log, "system", user.ID, "task.approval_started", "task", task.ID, task.ProjectID, map[string]any{
 		"approval_instance": instanceID, "originator": user.Name, "decision_id": d.ID,
 	})
