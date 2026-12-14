@@ -691,6 +691,19 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 			content += "\n\n## 技能自检（qa.md）\n" + qa
 		}
 		hits, _ = st.SearchKnowledge(ctx, task.ProjectID, task.Name+" "+task.Stage, 5)
+	} else if strings.HasSuffix(strings.ToLower(art.Name), ".xlsx") {
+		text, err := xlsxToText(art.Content)
+		if err != nil {
+			evidence, _ := json.Marshal(map[string]any{"checks": []string{"Excel 无法解析：" + err.Error()}})
+			applyReviewOutcome(ctx, st, cfg, log, deps, reviewer, task, runID, "返工",
+				"Excel 文件无法解析出表格内容，请重新生成。", evidence, model.Usage{})
+			return
+		}
+		content = text
+		if qa := qaFromMeta(art.Meta); qa != "" {
+			content += "\n\n## 技能自检（qa.md）\n" + qa
+		}
+		hits, _ = st.SearchKnowledge(ctx, task.ProjectID, task.Name+" "+task.Stage, 5)
 	} else {
 		content = string(art.Content)
 		hits, _ = st.SearchKnowledge(ctx, task.ProjectID, task.Name+" "+task.Stage, 5)
