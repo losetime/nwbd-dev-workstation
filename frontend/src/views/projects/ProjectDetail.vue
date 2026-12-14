@@ -901,6 +901,11 @@ function tasksForStage(stage: string): Task[] {
     return sortTasksByExecOrder(list);
 }
 
+/** 里程碑与任务：只展示有任务的阶段，与执行配置口径保持一致（无任务的阶段不展示）。 */
+const visibleMilestones = computed(() =>
+    (detail.value?.milestones ?? []).filter((m) => tasksForStage(m.stage).length > 0),
+);
+
 const orphanTasks = computed(() => {
     const stages = new Set((detail.value?.milestones ?? []).map((m) => m.stage));
     const list = (detail.value?.tasks ?? []).filter((t) => !t.stage || !stages.has(t.stage));
@@ -1083,14 +1088,14 @@ onMounted(load);
                 <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
                     <h3 class="font-display text-[15px] text-ink">① 里程碑与任务</h3>
                     <span class="text-[11px] text-ink-faint">
-                        {{ detail.milestones.length }} 个里程碑 · {{ taskSummary.total }} 个任务
+                        {{ visibleMilestones.length }} 个里程碑 · {{ taskSummary.total }} 个任务
                     </span>
                 </header>
 
-                <div v-if="!detail.milestones.length && !detail.tasks.length" class="px-4 py-5 text-[12px] text-ink-faint">暂无里程碑与任务</div>
+                <div v-if="!visibleMilestones.length && !detail.tasks.length" class="px-4 py-5 text-[12px] text-ink-faint">暂无里程碑与任务</div>
 
                 <div v-else class="divide-y divide-line">
-                    <div v-for="m in detail.milestones" :key="m.id" class="px-4 py-2.5">
+                    <div v-for="m in visibleMilestones" :key="m.id" class="px-4 py-2.5">
                         <div
                             class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]"
                             :class="canManage ? 'cursor-pointer' : ''"
