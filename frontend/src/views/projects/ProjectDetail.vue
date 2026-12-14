@@ -900,10 +900,24 @@ function tasksForStage(stage: string): Task[] {
     return sortTasksByExecOrder(list);
 }
 
-/** 里程碑与任务：只展示有任务的阶段，与执行配置口径保持一致（无任务的阶段不展示）。 */
-const visibleMilestones = computed(() =>
-    (detail.value?.milestones ?? []).filter((m) => tasksForStage(m.stage).length > 0),
-);
+/** 有未跳过任务模板的阶段集合——与执行配置同源（执行配置默认视图看到哪些阶段，里程碑就显示哪些）。 */
+const stageHasVisibleTasks = computed(() => {
+    const stages = new Set<string>();
+    for (const item of execItems.value) {
+        if (item.stage_key && !item.skip) stages.add(item.stage_key);
+    }
+    return stages;
+});
+
+/** 里程碑与任务：只展示有未跳过任务的阶段——没配任务或全部跳过的阶段不显示；有任务但还没下发的照常显示。 */
+const visibleMilestones = computed(() => {
+    const milestones = detail.value?.milestones ?? [];
+    // 执行配置没加载到时退回「已下发任务」口径，避免整段空白。
+    if (!execItems.value.length) {
+        return milestones.filter((m) => tasksForStage(m.stage).length > 0);
+    }
+    return milestones.filter((m) => stageHasVisibleTasks.value.has(m.stage));
+});
 
 const orphanTasks = computed(() => {
     const stages = new Set((detail.value?.milestones ?? []).map((m) => m.stage));
