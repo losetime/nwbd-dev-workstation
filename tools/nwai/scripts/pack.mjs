@@ -24,6 +24,7 @@ for (const required of [
   path.join("bin", "nwbd-mcp.mjs"),
   path.join("src", "mcp", "server.mjs"),
   path.join("src", "mcp", "tools.mjs"),
+  path.join("src", "mcp", "workspace.mjs"),
 ]) {
   if (!fs.existsSync(path.join(STAGE, required))) {
     throw new Error(`安装包缺少文件：${required}`);
