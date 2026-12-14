@@ -1,4 +1,4 @@
-# nwai 本地执行端 · Windows 安装脚本
+﻿# nwai 本地执行端 · Windows 安装脚本
 #
 # 用法：
 #   irm https://devpm.workbench.nwbd.net/install/install-nwai.ps1 | iex
