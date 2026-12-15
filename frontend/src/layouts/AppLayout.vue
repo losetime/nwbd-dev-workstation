@@ -338,7 +338,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                             </span>
                         </button>
 
-                        <Modal :open="notifyOpen" title="通知" width="480px" @close="notifyOpen = false">
+                        <Modal :open="notifyOpen" title="通知" width="640px" @close="notifyOpen = false">
                             <div class="mb-1 flex justify-end">
                                 <button
                                     class="text-[11px] text-ink-faint transition hover:text-ink"
@@ -349,29 +349,32 @@ async function onSwitchRole(event: Event): Promise<void> {
                                 </button>
                             </div>
                             <ul class="max-h-[60vh] divide-y divide-line overflow-auto">
-                                <li v-for="item in notifications" :key="item.id">
-                                    <button
-                                        class="block w-full rounded-md px-3 py-2.5 text-left transition hover:bg-paper"
-                                        type="button"
-                                        @click="openNotification(item)"
-                                    >
-                                        <div class="flex items-center gap-2">
-                                            <span class="shrink-0 rounded border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint">
-                                                {{ KIND_LABEL[item.kind] || "通知" }}
-                                            </span>
-                                            <span
-                                                class="min-w-0 flex-1 truncate text-[12px]"
-                                                :class="item.read_at ? 'text-ink-soft' : 'font-medium text-ink'"
-                                            >
-                                                {{ item.title }}
-                                            </span>
-                                            <span v-if="!item.read_at" class="h-1.5 w-1.5 shrink-0 rounded-full bg-danger"></span>
-                                        </div>
-                                        <p v-if="item.body" class="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-ink-faint">
-                                            {{ item.body }}
+                                <li v-for="item in notifications" :key="item.id" class="rounded-md px-3 py-2.5 transition hover:bg-paper">
+                                    <div class="flex items-start gap-2">
+                                        <span class="mt-0.5 shrink-0 rounded border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint">
+                                            {{ KIND_LABEL[item.kind] || "通知" }}
+                                        </span>
+                                        <p
+                                            class="min-w-0 flex-1 text-[12px] leading-5 break-words"
+                                            :class="item.read_at ? 'text-ink-soft' : 'font-medium text-ink'"
+                                        >
+                                            {{ item.title }}
                                         </p>
-                                        <p class="mt-1 text-[9.5px] text-ink-faint">{{ fmtNotifyTime(item.created_at) }}</p>
-                                    </button>
+                                        <span v-if="!item.read_at" class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-danger"></span>
+                                    </div>
+                                    <p v-if="item.body" class="mt-1 line-clamp-2 text-[10.5px] leading-relaxed text-ink-faint">
+                                        {{ item.body }}
+                                    </p>
+                                    <div class="mt-1.5 flex items-center justify-between gap-2">
+                                        <span class="text-[9.5px] text-ink-faint">{{ fmtNotifyTime(item.created_at) }}</span>
+                                        <button
+                                            class="btn-quiet !px-2 !py-0.5 text-[11px]"
+                                            type="button"
+                                            @click="openNotification(item)"
+                                        >
+                                            查看
+                                        </button>
+                                    </div>
                                 </li>
                                 <li v-if="!notifications.length" class="px-4 py-8 text-center text-[11.5px] text-ink-faint">
                                     没有新通知。
