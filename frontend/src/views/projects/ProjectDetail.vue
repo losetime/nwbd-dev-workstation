@@ -900,6 +900,12 @@ function tasksForStage(stage: string): Task[] {
     return sortTasksByExecOrder(list);
 }
 
+/** 该阶段已规划但还没下发的任务：执行配置里有、任务尚未生成，按配置顺序排列。 */
+function plannedTasksForStage(stage: string): ProjectExecutionItem[] {
+    const issued = new Set(tasksForStage(stage).map((t) => t.task_type_code));
+    return execItems.value.filter((i) => i.stage_key === stage && !i.skip && !issued.has(i.code));
+}
+
 /** 有未跳过任务模板的阶段集合——与执行配置同源（执行配置默认视图看到哪些阶段，里程碑就显示哪些）。 */
 const stageHasVisibleTasks = computed(() => {
     const stages = new Set<string>();
@@ -1129,7 +1135,7 @@ onMounted(load);
                                 :class="gateTone(gateFor(m.stage)?.status)"
                                 :title="gateSummary(gateFor(m.stage))"
                             >门禁 {{ gateFor(m.stage)?.status || "—" }}</span>
-                            <span class="text-[10.5px] text-ink-faint">{{ milestoneDoneCount(m.stage) }}/{{ tasksForStage(m.stage).length }} 完成</span>
+                            <span class="text-[10.5px] text-ink-faint">{{ milestoneDoneCount(m.stage) }}/{{ tasksForStage(m.stage).length + plannedTasksForStage(m.stage).length }} 完成</span>
                             <span class="ml-auto text-[10.5px] text-ink-faint">
                                 计划 {{ fmtDate(m.plan_due) || "—" }}
                                 <span class="mx-1 text-line">/</span>
@@ -1139,7 +1145,7 @@ onMounted(load);
                             </span>
                         </div>
 
-                        <div v-if="m.status !== '未开始' || tasksForStage(m.stage).length" class="mt-2 overflow-x-auto">
+                        <div v-if="m.status !== '未开始' || tasksForStage(m.stage).length || plannedTasksForStage(m.stage).length" class="mt-2 overflow-x-auto">
                             <table class="w-full table-fixed text-[12px]">
                                 <colgroup>
                                     <col style="width: 38%" />
@@ -1177,6 +1183,19 @@ onMounted(load);
                                         <td class="px-3 py-1.5 text-ink-soft">{{ t.estimate_hours }} / {{ t.actual_hours }} h</td>
                                         <td class="px-3 py-1.5">
                                             <span class="inline-block rounded border px-1.5 py-0.5 text-[10px] leading-none" :class="taskStatusTone(t.status)" :title="t.void_reason || ''">{{ t.status }}</span>
+                                        </td>
+                                    </tr>
+                                    <tr
+                                        v-for="p in plannedTasksForStage(m.stage)"
+                                        :key="p.code"
+                                        :title="`${p.name}：按执行配置规划，阶段推进后自动生成`"
+                                    >
+                                        <td class="truncate px-3 py-1.5 text-ink-faint">{{ p.name }}</td>
+                                        <td class="truncate px-3 py-1.5 text-ink-faint">{{ p.auto_owner_name || p.default_project_role || "—" }}</td>
+                                        <td class="px-3 py-1.5 text-ink-faint">—</td>
+                                        <td class="px-3 py-1.5 text-ink-faint">—</td>
+                                        <td class="px-3 py-1.5">
+                                            <span class="inline-block rounded border border-line bg-paper px-1.5 py-0.5 text-[10px] leading-none text-ink-faint">未下发</span>
                                         </td>
                                     </tr>
                                 </tbody>
