@@ -582,9 +582,12 @@ func (s *server) clearInstance(w http.ResponseWriter, r *http.Request) {
 	}
 	projectCode := ""
 	for _, f := range inst.Form {
-		if f.Name == "项目编号" {
+		// 种子实例的字段是「项目代号」，审批流表单可能是「项目编号」，两个都认。
+		if f.Name == "项目代号" || f.Name == "项目编号" {
 			projectCode = strings.TrimSpace(f.Value)
-			break
+			if projectCode != "" {
+				break
+			}
 		}
 	}
 	delete(s.instances, req.InstanceID)

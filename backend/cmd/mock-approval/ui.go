@@ -232,7 +232,7 @@ function renderDetail(){
   if(!isContract)html+=stepHTML(inst);
   html+='<div class="actions">'+actionsHTML(inst)+'</div>';
   html+='<div class="section"><div class="shead">表单</div>'+formHTML(inst)+'</div>';
-  html+='<div class="section"><div class="shead">危险操作</div><div style="padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn danger" data-clear-one="'+esc(inst.id)+'">清空此项目</button><span style="color:var(--muted);font-size:11px">清空该实例及其表单「项目编号」对应的项目数据与 Nextcloud 目录，不影响其他项目</span></div></div>';
+  html+='<div class="section"><div class="shead">危险操作</div><div style="padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn danger" data-clear-one="'+esc(inst.id)+'">清空此项目</button><span style="color:var(--muted);font-size:11px">清空该实例及其关联项目的数据与 Nextcloud 目录（按表单项目代号或实例号定位），不影响其他项目</span></div></div>';
   html+='<div class="section"><div class="shead">时间线</div>'+timelineHTML(inst)+'</div>';
   $("detail").innerHTML=html;
 }
