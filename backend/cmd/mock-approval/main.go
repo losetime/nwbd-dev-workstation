@@ -591,12 +591,12 @@ func (s *server) clearInstance(w http.ResponseWriter, r *http.Request) {
 	s.persistLocked()
 	s.mu.Unlock()
 
-	if projectCode == "" {
-		writeJSON(w, map[string]any{"ok": false, "message": "实例表单缺少「项目编号」，仅清空了实例"})
-		return
-	}
-	ok, message := postDev("DEV_CLEAR_PROJECT_URL", map[string]string{"project_code": projectCode})
-	writeJSON(w, map[string]any{"ok": ok, "project_code": projectCode, "message": message})
+	// 无论表单有没有项目编号都尝试平台清理：优先按编号，平台侧会按实例号回查。
+	ok, message := postDev("DEV_CLEAR_PROJECT_URL", map[string]string{
+		"project_code": projectCode, "instance_id": req.InstanceID,
+	})
+	log.Printf("clear-instance %s project_code=%q platform_ok=%v %s", req.InstanceID, projectCode, ok, message)
+	writeJSON(w, map[string]any{"ok": ok, "project_code": projectCode, "instance_id": req.InstanceID, "message": message})
 }
 
 // draftFile 返回一份可下载的合同初稿，替代原来的文件管理页面链接。

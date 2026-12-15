@@ -147,16 +147,27 @@ func (a *API) devClearProjects(w http.ResponseWriter, r *http.Request) {
 func (a *API) devClearProject(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		ProjectCode string `json:"project_code"`
+		InstanceID  string `json:"instance_id"`
 	}
-	if err := decodeJSON(r, &payload); err != nil || strings.TrimSpace(payload.ProjectCode) == "" {
-		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "project_code 不能为空", nil)
+	if err := decodeJSON(r, &payload); err != nil ||
+		(strings.TrimSpace(payload.ProjectCode) == "" && strings.TrimSpace(payload.InstanceID) == "") {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "project_code 或 instance_id 至少一个", nil)
 		return
 	}
 	code := strings.TrimSpace(payload.ProjectCode)
+	instanceID := strings.TrimSpace(payload.InstanceID)
 	project, err := a.store.ProjectByCode(r.Context(), code)
 	if err != nil {
 		a.fail(w, "查询项目失败", err)
 		return
+	}
+	if project == nil && instanceID != "" {
+		// 实例表单没有项目编号时按审批实例号回查（种子/审批流创建的项目都登记了合同实例号）。
+		project, err = a.store.ProjectByContractInstance(r.Context(), instanceID)
+		if err != nil {
+			a.fail(w, "查询项目失败", err)
+			return
+		}
 	}
 	if project == nil {
 		writeError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", "项目不存在或已删除："+code, nil)
