@@ -84,3 +84,26 @@ inputs:
 		t.Fatalf("match should default empty, got %q", m.Inputs[1].Match)
 	}
 }
+
+func TestParseManifestSkipSections(t *testing.T) {
+	text := `---
+name: demo
+description: 演示
+inputs:
+  - key: factory_test
+    title: 出厂测试
+    required: true
+    accept: [docx]
+    source: upstream
+    from: [TT23]
+    skip_sections: ["5.1.5"]
+---
+`
+	m, err := ParseManifest(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Inputs) != 1 || len(m.Inputs[0].SkipSections) != 1 || m.Inputs[0].SkipSections[0] != "5.1.5" {
+		t.Fatalf("skip_sections not parsed: %+v", m.Inputs)
+	}
+}

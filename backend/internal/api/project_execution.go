@@ -53,7 +53,7 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 	}
 	rules, err := a.store.ListProjectTaskRules(r.Context(), projectID)
 	if err != nil {
-		a.fail(w, "读取执行配置失败", err)
+		a.fail(w, "读取项目配置失败", err)
 		return
 	}
 	ruleMap := map[string]store.ProjectTaskRule{}
@@ -192,7 +192,15 @@ func (a *API) getProjectExecutionConfig(w http.ResponseWriter, r *http.Request) 
 		})
 	}
 
-	writeOK(w, map[string]any{"items": items, "members": memberItems})
+	started, err := a.store.IsProjectStarted(r.Context(), projectID)
+	if err != nil {
+		a.fail(w, "读取项目启动状态失败", err)
+		return
+	}
+	writeOK(w, map[string]any{
+		"items": items, "members": memberItems,
+		"started": started, "skip_locked": started,
+	})
 }
 
 // firstMemberByRole 按岗位找加入最早的参与中成员；同一时间按姓名排序。
@@ -239,7 +247,7 @@ func (a *API) saveProjectExecutionConfig(w http.ResponseWriter, r *http.Request)
 	if !isBoss(user) {
 		manager, err := a.store.IsProjectManager(r.Context(), projectID, user.ID)
 		if err != nil || !manager {
-			writeError(w, http.StatusForbidden, "FORBIDDEN", "只有项目经理可以修改执行配置", nil)
+			writeError(w, http.StatusForbidden, "FORBIDDEN", "只有项目经理可以修改项目配置", nil)
 			return
 		}
 	}
@@ -282,6 +290,28 @@ func (a *API) saveProjectExecutionConfig(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	locked, err := a.store.IsProjectStarted(r.Context(), projectID)
+	if err != nil {
+		a.fail(w, "读取项目启动状态失败", err)
+		return
+	}
+	present := map[string]bool{}
+	if locked {
+		// 项目启动后只锁定「跳过」，执行方式与负责人仍可调整。
+		for _, item := range payload.Items {
+			code := strings.TrimSpace(item.Code)
+			if code == "" || !projectTypes[code] {
+				continue
+			}
+			stageKey := strings.TrimSpace(item.StageKey)
+			if item.Skip != a.store.TaskRuleSkipped(r.Context(), projectID, stageKey, code) {
+				writeError(w, http.StatusConflict, "SKIP_LOCKED", "项目已启动，任务跳过配置已锁定，不能修改跳过", nil)
+				return
+			}
+			present[stageKey+"|"+code] = true
+		}
+	}
+
 	rules := make([]store.ProjectTaskRule, 0, len(payload.Items))
 	for _, item := range payload.Items {
 		code := strings.TrimSpace(item.Code)
@@ -302,8 +332,21 @@ func (a *API) saveProjectExecutionConfig(w http.ResponseWriter, r *http.Request)
 			TaskTypeCode: code, Mode: mode, OwnerID: ownerID, Skip: item.Skip,
 		})
 	}
+	if locked {
+		// 未出现在本次提交里的已有规则原样保留，避免删除规则导致跳过口径变化。
+		existing, err := a.store.ListProjectTaskRules(r.Context(), projectID)
+		if err != nil {
+			a.fail(w, "读取项目配置失败", err)
+			return
+		}
+		for _, rule := range existing {
+			if !present[rule.StageKey+"|"+rule.TaskTypeCode] {
+				rules = append(rules, rule)
+			}
+		}
+	}
 	if err := a.store.SetProjectTaskRules(r.Context(), projectID, user.ID, rules); err != nil {
-		a.fail(w, "保存执行配置失败", err)
+		a.fail(w, "保存项目配置失败", err)
 		return
 	}
 	a.writeAudit(r, "project.execution_config", "project", projectID,

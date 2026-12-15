@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -24,6 +25,23 @@ func parseDate(raw string) (*time.Time, error) {
 		return nil, err
 	}
 	return &t, nil
+}
+
+// taskTemplateStage 返回任务类型在当前项目流程模板中的所属阶段；模板里没有该类型时返回空串。
+func (a *API) taskTemplateStage(ctx context.Context, projectID, taskTypeCode string) (string, error) {
+	project, err := a.store.GetProject(ctx, projectID)
+	if err != nil || project == nil {
+		return "", err
+	}
+	book, err := a.store.PlaybookForProjectType(ctx, project.Type)
+	if err != nil || book == nil {
+		return "", err
+	}
+	tpl, err := a.store.TaskTemplateByType(ctx, book.ID, taskTypeCode)
+	if err != nil || tpl == nil {
+		return "", err
+	}
+	return strings.TrimSpace(tpl.StageKey), nil
 }
 
 // PATCH /api/projects/{id} 编辑项目信息（仅部门经理）。
@@ -117,6 +135,12 @@ func (a *API) updateProjectStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before, _ := a.store.GetProject(r.Context(), id)
+	if before != nil && before.Status == "未开始" && payload.Status != "未开始" && payload.Status != "已取消" {
+		if err := a.store.LockProjectExecutionConfig(r.Context(), id, user.ID); err != nil {
+			a.fail(w, "确认项目配置失败", err)
+			return
+		}
+	}
 	if err := a.store.UpdateProjectStatus(r.Context(), id, payload.Status); err != nil {
 		a.fail(w, "更新项目状态失败", err)
 		return
@@ -468,9 +492,26 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 负责人和执行方式：表单优先，留空时取项目执行配置；执行配置也没人时按任务类型岗位找。
+	// 流程模板中的任务类型阶段固定：空则自动取模板阶段，不一致直接拒绝。
+	stage := strings.TrimSpace(payload.Stage)
+	templateStage, err := a.taskTemplateStage(r.Context(), projectID, taskType.Code)
+	if err != nil {
+		a.fail(w, "读取任务模板阶段失败", err)
+		return
+	}
+	if templateStage != "" {
+		if stage == "" {
+			stage = templateStage
+		} else if stage != templateStage {
+			writeError(w, http.StatusUnprocessableEntity, "STAGE_MISMATCH",
+				"任务类型「"+taskType.Name+"」属于阶段「"+templateStage+"」，与所选阶段「"+stage+"」不一致", nil)
+			return
+		}
+	}
+
+	// 负责人和执行方式：表单优先，留空时取项目配置；项目配置也没人时按任务类型岗位找。
 	execMode := payload.ExecutionMode
-	ruleMode, ruleOwner := a.store.ResolveTaskRule(r.Context(), projectID, payload.Stage, taskType.Code)
+	ruleMode, ruleOwner := a.store.ResolveTaskRule(r.Context(), projectID, stage, taskType.Code)
 	if execMode == "" {
 		execMode = ruleMode
 	}
@@ -492,7 +533,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		ownerID = member.UserID
 	}
 	if ownerID == "" {
-		writeError(w, http.StatusUnprocessableEntity, "INVALID_OWNER", "负责人必填（项目执行配置未指定默认负责人）", nil)
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_OWNER", "负责人必填（项目配置未指定默认负责人）", nil)
 		return
 	}
 	owner, err := a.store.GetPerson(r.Context(), ownerID)
@@ -570,13 +611,13 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		Name: payload.Name, Description: payload.Description,
 		Priority: payload.Priority, Tags: payload.Tags,
 		Skills: merged,
-		Stage:  payload.Stage, OwnerID: ownerID, JobType: owner.JobType,
+		Stage:  stage, OwnerID: ownerID, JobType: owner.JobType,
 		PlanStart: start, PlanDue: due, EstimateHours: hours, CreatedBy: user.ID,
 		TaskType: taskType.Name, TaskTypeCode: taskType.Code, ArchiveFolder: taskType.ArchiveFolder,
 		ArchiveTarget:       taskType.ArchiveTarget,
 		RecommendedPlatform: taskType.RecommendedPlatform, RecommendedModel: taskType.RecommendedModel,
 		ApprovalInstanceID: instanceID, ApprovalStatus: approvalStatus,
-		ExecutionMode: execMode,
+		ExecutionMode: execMode, Source: "manual",
 	})
 	if err != nil {
 		// 钉钉单已发起但本地落库失败：撤销审批，避免孤儿单

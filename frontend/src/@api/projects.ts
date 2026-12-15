@@ -40,7 +40,7 @@ export interface Project {
     repo_url: string;
     /** 默认分支 */
     default_branch: string;
-    /** 阶段步骤条：真实里程碑顺序，只含可执行任务的阶段（与执行配置同口径） */
+    /** 阶段步骤条：真实里程碑顺序，只含可执行任务的阶段（与项目配置同口径） */
     stages?: { name: string; status: string; blocking: boolean }[];
 }
 
@@ -175,6 +175,11 @@ export function getProject(id: string): Promise<ProjectDetail> {
 /** 项目策划书下载地址（平台自建项目也能下）。 */
 export function projectPlanURL(id: string): string {
     return `/api/projects/${id}/plan/file`;
+}
+
+/** 项目合同初稿下载地址。 */
+export function projectContractURL(id: string): string {
+    return `/api/projects/${id}/contract/file`;
 }
 
 export interface PreviewLink {
@@ -447,7 +452,7 @@ export function saveProjectPersonnel(
     });
 }
 
-/** 项目执行配置：按里程碑的任务类型 → 执行方式与默认负责人。 */
+/** 项目配置：按里程碑的任务类型 → 执行方式与默认负责人。 */
 export interface ProjectExecutionItem {
     code: string;
     name: string;
@@ -477,7 +482,12 @@ export interface ProjectExecutionMember {
 
 export function getExecutionConfig(
     id: string,
-): Promise<{ items: ProjectExecutionItem[]; members: ProjectExecutionMember[] }> {
+): Promise<{
+    items: ProjectExecutionItem[];
+    members: ProjectExecutionMember[];
+    started: boolean;
+    skip_locked: boolean;
+}> {
     return request(`/api/projects/${id}/execution-config`);
 }
 

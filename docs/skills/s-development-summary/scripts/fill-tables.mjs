@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { unpackDocx, packDocx } from './zip-util.mjs';
+import { inSkippedSection, inputSkipped, STAGE_SKIPPED_TEXT } from './skip-util.mjs';
 
 // 用法：node fill-tables.mjs <template.docx> <tables.json> <mock.json> <out.docx> [removed.json] [provenance.json]
 // removed.json：apply-switches 实际删除的节号清单（可选），其内蓝图条目跳过不参与顺序对齐，
@@ -263,6 +264,21 @@ function instanceRoot(bp, instanceIndex) {
 
 function expandTable(tblRaw, bp, instanceIndex) {
   const isInstance = bp.kind === 'INSTANCE';
+  const skippedStage = inSkippedSection(data, bp.section) || (bp.skipInput && inputSkipped(data, bp.skipInput));
+  if (skippedStage && bp.kind !== 'LAYOUT') {
+    if (bp.kind === 'FIXED') {
+      const raw = tblRaw.replace(/\{\{(?:@\w+ )?[^}]+\}\}/g, () => escapeXml(STAGE_SKIPPED_TEXT));
+      return { raw, log: { id: bp.id, kind: bp.kind, dataRows: 0, skipped: true } };
+    }
+    const rows = rowRawsOf(tblRaw);
+    const headerN = bp.header?.rows || 0;
+    const modelRow = rows[rows.length - 1];
+    const headerRows = rows.slice(0, headerN);
+    const fixedRows = rows.slice(headerN, rows.length - 1);
+    const newRows = [placeholderRow(modelRow, bp, STAGE_SKIPPED_TEXT)];
+    const out = rebuildTable(tblRaw, [...headerRows, ...fixedRows, ...newRows]);
+    return { raw: out, log: { id: bp.id, kind: bp.kind, dataRows: 0, skipped: true } };
+  }
   if (bp.kind === 'FIXED') {
     return { raw: applyBindings(tblRaw, bp), log: { id: bp.id, kind: bp.kind, dataRows: 0 } };
   }

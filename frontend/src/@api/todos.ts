@@ -17,6 +17,8 @@ export type PendingKind =
 
 export interface PendingItem {
     kind: PendingKind;
+    /** 待确认提议的动作类型（如 project.start）。 */
+    action?: string;
     label: string;
     title: string;
     detail: string;

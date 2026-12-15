@@ -90,6 +90,13 @@ func (a *API) decideProjectDecision(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if payload.Status == "已批准" && decision.Action == "project.start" {
+		// 部门经理确认启动即视为确认项目配置：固化当前生效规则，启动后锁定任务跳过。
+		if err := a.store.LockProjectExecutionConfig(r.Context(), projectID, user.ID); err != nil {
+			a.fail(w, "确认项目配置失败", err)
+			return
+		}
+	}
 	changed, err := a.store.SetDecisionStatus(r.Context(), decision.ID, payload.Status, user.ID)
 	if err != nil {
 		a.fail(w, "更新提议失败", err)
@@ -158,7 +165,7 @@ func (a *API) crossStageIssueNotReadyReason(ctx context.Context, projectID strin
 		return "任务类型不在当前项目流程里", nil
 	}
 	if a.store.TaskRuleSkipped(ctx, projectID, tpl.StageKey, code) {
-		return "该任务所在阶段已被执行配置跳过", nil
+		return "该任务所在阶段已被项目配置跳过", nil
 	}
 	milestones, err := a.store.ListMilestones(ctx, projectID)
 	if err != nil {

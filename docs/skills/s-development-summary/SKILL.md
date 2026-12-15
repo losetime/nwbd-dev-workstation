@@ -23,6 +23,7 @@ inputs:
     accept: [docx]
     source: upstream
     from: [TT08]
+    skip_sections: ["5.2"]
     description: 需求条目编号体系、功能性能指标与总条数。
   - key: requirements_review
     title: 需求评审意见归零
@@ -30,6 +31,7 @@ inputs:
     accept: [docx]
     source: upstream
     from: [TT10]
+    skip_sections: ["5.1.1"]
     description: 需求评审意见、关闭情况。
   - key: architecture
     title: 总体技术方案
@@ -37,6 +39,7 @@ inputs:
     accept: [docx]
     source: upstream
     from: [TT11]
+    skip_sections: ["5.1.2"]
     description: 系统组成、技术路线、接口与部署边界。
   - key: concept_design
     title: 软件设计（含数据库设计）
@@ -51,6 +54,7 @@ inputs:
     accept: [docx]
     source: upstream
     from: [TT15]
+    skip_sections: ["5.3"]
     description: 模块、接口、数据设计、过程设计与权限表。
   - key: design_review
     title: 软件设计说明评审意见归零
@@ -58,6 +62,7 @@ inputs:
     accept: [docx]
     source: upstream
     from: [TT17]
+    skip_sections: ["5.1.2"]
     description: 设计评审意见、关闭情况。
   - key: test_cases
     title: 软件测试用例文档
@@ -65,6 +70,7 @@ inputs:
     accept: [docx]
     source: upstream
     from: [TT20]
+    skip_sections: ["5.1.4", "5.6"]
     description: 测试用例、执行记录、缺陷统计。
   - key: factory_test
     title: 出厂测试记录/报告
@@ -72,6 +78,7 @@ inputs:
     accept: [docx, pdf]
     source: upstream
     from: [TT23]
+    skip_sections: ["5.1.5"]
     description: 出厂测试结论、测试记录。
   - key: self_test
     title: 自测试记录/报告
@@ -79,6 +86,7 @@ inputs:
     accept: [docx, pdf]
     source: upstream
     from: [TT19]
+    skip_sections: ["5.4.2", "5.5"]
     description: 单元/集成自测记录。
   - key: test_review
     title: 测试大纲评审意见归零
@@ -86,6 +94,7 @@ inputs:
     accept: [docx]
     source: upstream
     from: [TT22]
+    skip_sections: ["5.1.4"]
     description: 测试大纲评审意见、关闭情况。
   - key: review_records
     title: 其他阶段评审记录
@@ -142,8 +151,14 @@ inputs:
 
 - 本技能固定用于 TT31 研制总结报告文档，标准为 GJB 438B。
 - 平台输入已声明在 frontmatter：`contract`、`project_plan`、`requirements`、`design`、`test_cases`、`factory_test` 等；Agent 先检查 `/workspace/inputs/`，按输入项标题和文件名对应读取。
-- 平台自动输入：合同、项目策划；上游输入：TT08/TT10/TT11/TT14/TT15/TT17/TT19/TT20/TT22/TT23；其余为上传或可选。
-- 平台模式下不因缺资料停止：核心数据缺失时写 `【待填】` 并登记《待补数据清单》，不得编造；平台若已请求补充输入，则按平台提示上传后再执行。
+- 平台自动输入：合同、项目策划；上游输入在 frontmatter 中按 `from` 声明；其余为上传或可选。
+- **动态读取平台输入状态**：平台会把输入状态写到 `/workspace/INPUT_PLAN.json`（同时摘要出现在 `PROMPT.md`）。Agent 必须读取它，不能假定哪些任务会被跳过，也不得在技能里写死跳过任务编号。
+- 平台判定某个上游输入 `status=skipped` 时：
+  1. 把该项登记进 `project-extract.json` 的 `skipped_inputs[]`：`key`、`title`、`from_task_type`、`note`，并从 frontmatter 对应输入的 `skip_sections` 取章节号写入 `sections`（逗号分隔）。只有当同一章节没有其他 `status=provided` 的输入命中时，才把该章节写入 `sections`；否则对应来源仍按正常数据处理。没有 `skip_sections` 的输入只登记到附录。
+  2. 对 `skipped_inputs[].sections` 列出的章节，保留章节结构，不关闭 `switches`、不删除章节；被跳过章节的文字由 `fill-text.mjs` 统一写入 `本阶段任务已跳过，未开展，无相关记录。`，表格由 `fill-tables.mjs` 写入 `阶段跳过`。不要为这些章节编造日期、数量、测试结论或签字；`project-extract.json` 中可以给这些章节留空或省略字段。
+  3. 本技能没有写死 TT 编号与跳过逻辑；平台跳过哪个输入，就按输入状态和 `skip_sections` 动态处理。
+  4. `fill-all.mjs` 的 S6 `fill-appendix.mjs` 会根据 `skipped_inputs[]` 自动追加“附录A 阶段执行情况”，无需手工另写附录。
+- 平台模式下不因缺资料停止：核心数据缺失时写 `【待填】` 并登记《待补数据清单》，不得编造；`skipped` 输入按上述“阶段跳过”处理，不视为缺资料。平台若已请求补充输入，则按平台提示上传后再执行。
 - 不反问、不等待人工确认；不编造人员、日期、验证结论和签字。
 - 产出只写 `/workspace/output/`：
   - `01-<项目>-软件研制总结报告-Vx.y.docx`
@@ -251,7 +266,7 @@ node scripts/extract-report.mjs --data=path/to/project-extract.json --provenance
 node scripts/fill-all.mjs <template.docx> <project-extract.json> <provenance.json> <out.docx>
 ```
 
-链路 5 步：
+链路 6 步：
 
 | 步骤 | 脚本 | 输入 → 输出 | 说明 |
 |---|---|---|---|
@@ -260,6 +275,7 @@ node scripts/fill-all.mjs <template.docx> <project-extract.json> <provenance.jso
 | S3 | fill-tables | S2 产物 + `.removed.json` → 表格填充后的 docx | 28 张表按行蓝图填充，删节内蓝图跳过 |
 | S4 | fill-text | S3 产物 + `.removed.json` → 正文填充后的 docx | 194 条 token 替换，删节内 token 跳过 |
 | S5 | fill-images | S4 产物 → 终版 docx | 嵌入 system_composition / system_architecture 等图 |
+| S6 | fill-appendix | S5 产物 → 终版 docx | 有 `skipped_inputs[]` 时追加“附录A 阶段执行情况” |
 
 ### 第三步：一键校验（必须通过）
 
@@ -276,7 +292,7 @@ node scripts/run-all-checks.mjs --variant
 |---|---|---|---|
 | 模板级 | check-template | V1–V9 | 骨架完整性、Token 闭合、大纲级别显式 |
 | 数据契约级 | check-extract | D1–D10 | 类型合规、必填项、provenance 覆盖率 |
-| 产物级 | check-fill | F1–F10 | 占位符残留、表格对齐、删留一致、图片槽、标题大纲、标识回读 |
+| 产物级 | check-fill | F1–F11 | 占位符残留、表格对齐、删留一致、图片槽、标题大纲、标识回读、阶段跳过附录 |
 
 **退出码**：全部通过=0，任一失败=1。不通过则按报告定位返工。
 

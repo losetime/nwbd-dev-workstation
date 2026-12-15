@@ -29,7 +29,8 @@ const steps = [
   // S3 依赖 S2 的删除节清单（<S2产物>.removed.json）跳过被删节蓝图，避免顺序对齐错位
   { id: 'S3', name: 'fill-tables', script: 'fill-tables.mjs', args: (i, o) => [i, tables, DATA, o, outs[1] + '.removed.json', PROV] },
   { id: 'S4', name: 'fill-text', script: 'fill-text.mjs', args: (i, o) => [i, DATA, PROV, o, outs[1] + '.removed.json'] },
-  { id: 'S5', name: 'fill-images', script: 'fill-images.mjs', args: (i, o) => [i, DATA, o] }
+  { id: 'S5', name: 'fill-images', script: 'fill-images.mjs', args: (i, o) => [i, DATA, o] },
+  { id: 'S6', name: 'fill-appendix', script: 'fill-appendix.mjs', args: (i, o) => [i, DATA, o] }
 ];
 const outs = steps.map((s) => join(work, `${s.id}_${s.name}.docx`));
 outs[steps.length - 1] = resolve(OUT);

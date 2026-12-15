@@ -11,6 +11,7 @@ import {
     getProject,
     getProjectFileDir,
     listPersonnelCandidates,
+    projectContractURL,
     projectPlanURL,
     projectPlanPreviewURL,
     rebuildProjectDir,
@@ -42,6 +43,7 @@ import { listContractApprovals, type ContractApproval } from "@/@api/approvals";
 import { listProjectChanges, type ChangeRecord } from "@/@api/changes";
 import ChangeCreateModal from "@/components/change/ChangeCreateModal.vue";
 import ChangeDetailModal from "@/components/change/ChangeDetailModal.vue";
+import ProjectStartConfirmModal from "@/components/project/ProjectStartConfirmModal.vue";
 import RiskFormFields from "@/components/risk/RiskFormFields.vue";
 import { emptyRiskForm, type RiskFormModel } from "@/components/risk/types";
 import TaskFormFields from "@/components/task/TaskFormFields.vue";
@@ -101,6 +103,7 @@ async function load(): Promise<void> {
         if (execCfg) {
             execItems.value = execCfg.items;
             execMembers.value = execCfg.members;
+            skipLocked.value = execCfg.skip_locked;
         }
     } catch (err) {
         error.value = err instanceof Error ? err.message : "加载失败";
@@ -170,6 +173,7 @@ const execItems = ref<ProjectExecutionItem[]>([]);
 const execMembers = ref<ProjectExecutionMember[]>([]);
 const execLoading = ref(false);
 const execSaving = ref(false);
+const skipLocked = ref(false);
 const showSkipped = ref(false);
 const skippedCount = computed(() => execItems.value.filter((item) => item.skip).length);
 
@@ -196,8 +200,9 @@ async function openExecConfig(): Promise<void> {
         const data = await getExecutionConfig(projectId.value);
         execItems.value = data.items;
         execMembers.value = data.members;
+        skipLocked.value = data.skip_locked;
     } catch (err) {
-        modalError.value = err instanceof Error ? err.message : "读取执行配置失败";
+        modalError.value = err instanceof Error ? err.message : "读取项目配置失败";
     } finally {
         execLoading.value = false;
     }
@@ -217,7 +222,7 @@ async function saveExecConfig(): Promise<void> {
                 skip: item.skip,
             })),
         );
-        toast.success("执行配置已保存，只影响新建任务");
+        toast.success(skipLocked.value ? "项目配置已保存（任务跳过已锁定）" : "项目配置已保存，只影响新建任务");
         closeModal();
     } catch (err) {
         modalError.value = err instanceof Error ? err.message : "保存失败";
@@ -284,8 +289,8 @@ async function resubmitProjectStart(): Promise<void> {
     }
 }
 
-async function decideStage(d: DecisionItem, status: "已批准" | "已拒绝"): Promise<void> {
-    if (deciding.value) return;
+async function decideStage(d: DecisionItem, status: "已批准" | "已拒绝"): Promise<boolean> {
+    if (deciding.value) return false;
     deciding.value = d.id;
     try {
         await decideProjectDecision(projectId.value, d.id, status);
@@ -294,10 +299,36 @@ async function decideStage(d: DecisionItem, status: "已批准" | "已拒绝"): 
         if (status === "已批准") {
             setTimeout(() => void load(), 3000);
         }
+        return true;
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "操作失败");
+        return false;
     } finally {
         deciding.value = "";
+    }
+}
+
+const startConfirmDecision = ref<DecisionItem | null>(null);
+const startConfirmBusy = ref(false);
+
+/** 点击待确认提议的「确认」：项目启动先弹二次确认框。 */
+function openDecisionConfirm(d: DecisionItem): void {
+    if (d.action === "project.start") {
+        startConfirmDecision.value = d;
+        return;
+    }
+    void decideStage(d, "已批准");
+}
+
+async function confirmProjectStart(): Promise<void> {
+    const d = startConfirmDecision.value;
+    if (!d || startConfirmBusy.value) return;
+    startConfirmBusy.value = true;
+    try {
+        const ok = await decideStage(d, "已批准");
+        if (ok) startConfirmDecision.value = null;
+    } finally {
+        startConfirmBusy.value = false;
     }
 }
 
@@ -469,6 +500,14 @@ const contractOptions = ref<ContractApproval[]>([]);
 const contractLoading = ref(false);
 const activeMembers = computed(() => (detail.value?.members ?? []).filter((m) => m.status === "参与中"));
 const stageOptions = computed(() => (detail.value?.milestones ?? []).map((m) => m.stage));
+/** 任务类型 → 流程模板阶段（来自项目配置），用于下发任务时自动带出所属阶段。 */
+const taskTypeStageMap = computed(() => {
+    const map: Record<string, string> = {};
+    for (const item of execItems.value) {
+        if (item.code && item.stage_key) map[item.code] = item.stage_key;
+    }
+    return map;
+});
 
 function openTask(): void {
     taskForm.value = emptyTaskForm(stageOptions.value[0] || "");
@@ -1017,6 +1056,7 @@ onMounted(load);
                 </div>
 
                 <div v-if="canManage || isBoss" class="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+                    <button v-if="canManage" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openInfo">编辑信息</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openStatus">
                         状态：{{ project.status }}
@@ -1031,9 +1071,7 @@ onMounted(load);
                         {{ startingProject ? "提交中…" : "重新启动" }}
                     </button>
                     <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPlan">填写节点计划</button>
-                    <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openExecConfig">执行配置</button>
-                    
-            <button v-if="canManage" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
+                    <button v-if="canManage" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openExecConfig">项目配置</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openPersonnel">项目人员</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openRisk">标记风险</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px] !text-danger" type="button" @click="deleteOpen = true">
@@ -1091,7 +1129,7 @@ onMounted(load);
                                     class="btn-solid !py-1.5 text-[12px]"
                                     type="button"
                                     :disabled="deciding === d.id"
-                                    @click="decideStage(d, '已批准')"
+                                    @click="openDecisionConfirm(d)"
                                 >
                                     确认
                                 </button>
@@ -1188,7 +1226,7 @@ onMounted(load);
                                     <tr
                                         v-for="p in plannedTasksForStage(m.stage)"
                                         :key="p.code"
-                                        :title="`${p.name}：按执行配置规划，阶段推进后自动生成`"
+                                        :title="`${p.name}：按项目配置规划，阶段推进后自动生成`"
                                     >
                                         <td class="truncate px-3 py-1.5 text-ink-faint">{{ p.name }}</td>
                                         <td class="truncate px-3 py-1.5 text-ink-faint">{{ p.auto_owner_name || p.default_project_role || "—" }}</td>
@@ -1601,10 +1639,27 @@ onMounted(load);
             </template>
         </Modal>
 
-        <Modal :open="modal === 'exec'" title="执行配置" width="840px" @close="closeModal">
+        <Modal :open="modal === 'exec'" title="项目配置" width="840px" @close="closeModal">
             <p class="text-[11px] leading-relaxed text-ink-faint">
                 负责人留空时按任务类型的默认岗位，自动取该岗位加入最早的成员；手动选人则优先用手动设置。
                 前置任务完成后，当前阶段直接下发，后续阶段会先生成待确认提议。只影响新建任务。
+            </p>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-paper/60 px-3 py-2">
+                <span class="text-[11.5px] text-ink-soft">项目配置依据的合同文件</span>
+                <a
+                    class="btn-quiet !py-1 text-[11.5px] no-underline"
+                    :href="projectContractURL(projectId)"
+                    target="_blank"
+                    rel="noreferrer"
+                >
+                    下载合同
+                </a>
+            </div>
+            <p
+                v-if="skipLocked"
+                class="mt-3 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-800"
+            >
+                项目已启动，任务跳过配置已锁定，后续不再允许修改；执行方式与负责人仍可调整。
             </p>
             <div class="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
                 <span class="text-[11px] text-ink-faint">已跳过 {{ skippedCount }} 个任务</span>
@@ -1653,8 +1708,8 @@ onMounted(load);
                                     </span>
                                 </p>
                             </div>
-                            <label class="flex shrink-0 items-center gap-1 text-[11.5px] text-ink-soft">
-                                <input v-model="item.skip" type="checkbox" />
+                            <label class="flex shrink-0 items-center gap-1 text-[11.5px] text-ink-soft" :class="{ 'opacity-60': skipLocked }">
+                                <input v-model="item.skip" type="checkbox" :disabled="skipLocked" />
                                 跳过
                             </label>
                             <select v-model="item.mode" class="field !w-auto !py-1 !text-[12px]" :disabled="item.skip">
@@ -1733,6 +1788,7 @@ onMounted(load);
                 :members="activeMembers"
                 :skills="skillOptions"
                 :task-types="visibleTaskTypes"
+                :task-type-stages="taskTypeStageMap"
                 :contracts="contractOptions"
                 :contract-linked="!!project?.contract_instance_id"
                 :contract-code="project?.code || ''"
@@ -1885,6 +1941,15 @@ onMounted(load);
             tone="danger"
             @confirm="confirmDeleteProject"
             @cancel="deleteOpen = false"
+        />
+
+        <ProjectStartConfirmModal
+            :open="!!startConfirmDecision"
+            :project-id="projectId"
+            :project-name="project?.name || ''"
+            :busy="startConfirmBusy"
+            @close="startConfirmDecision = null"
+            @confirm="confirmProjectStart"
         />
 
         <FilePreview

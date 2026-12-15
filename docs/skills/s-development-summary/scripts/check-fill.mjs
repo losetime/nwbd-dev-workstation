@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { unpackDocx } from './zip-util.mjs';
+import { inSkippedSection, inputSkipped, skippedInputList, STAGE_SKIPPED_TEXT } from './skip-util.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [DOCX, DATA, PROV] = process.argv.slice(2);
@@ -214,8 +215,9 @@ for (const bp of entries) {
 }
 const mapping = [];
 for (const item of expandSeq) {
-  const ctxRows = item.bp.kind === 'FIXED' ? [] : rowsOf(item.bp, item.instanceIndex);
-  const dropped = item.bp.kind !== 'FIXED' && ctxRows.length === 0 && item.bp.empty === 'drop';
+  const tableSkipped = inSkippedSection(data, item.bp.section) || (item.bp.skipInput && inputSkipped(data, item.bp.skipInput));
+  const ctxRows = tableSkipped || item.bp.kind === 'FIXED' ? [] : rowsOf(item.bp, item.instanceIndex);
+  const dropped = !tableSkipped && item.bp.kind !== 'FIXED' && ctxRows.length === 0 && item.bp.empty === 'drop';
   if (!dropped) mapping.push({ ...item, ctxRows });
 }
 
@@ -272,12 +274,15 @@ for (const item of expandSeq) {
     // 删节感知：pending 字段的 token 位于被删节时占位符已随节删除，不计入期望
     if (inRemoved(k.replace('[]', ''))) continue;
     const sec = pathSec(k);
-    if (sec && inRemoved(sec)) continue;
+    if (sec && (inRemoved(sec) || inSkippedSection(data, sec))) continue;
+    if (inSkippedSection(data, k.replace('[]', ''))) continue;
     expected.push(`【待补：${k.split('.').pop().replace('[]', '')}】`);
   }
   for (const m of mapping) {
     const bp = m.bp;
     if (bp.kind === 'FIXED' || bp.empty !== 'keep_header_pending') continue;
+    if (inSkippedSection(data, bp.section)) continue;
+    if (bp.skipInput && inputSkipped(data, bp.skipInput)) continue;
     if (m.ctxRows.length === 0) expected.push('【待补：暂无记录】');
   }
   const actual = (fullText.match(/【待补：[^】]+】/g) || []).filter((s) => s.startsWith('【待补：') && !s.startsWith('【待补图：'));
@@ -322,7 +327,9 @@ for (const item of expandSeq) {
   const bp = entries.find((e) => e.id === 'table.system_test_stats');
   const t = tables.find((x) => x.captionBefore.includes(bp?.locator?.caption || '首轮测试用例执行情况统计表'));
   const problems = [];
-  if (!t) {
+  if (inSkippedSection(data, '5.1.4')) {
+    add('F6', '数值回读', true, '5.1.4 阶段已跳过，不校验测试统计数值');
+  } else if (!t) {
     problems.push('未找到首轮测试用例执行情况统计表');
   } else {
     const cellNum = (cellRef) => {
@@ -346,8 +353,10 @@ for (const item of expandSeq) {
     if (missing.length === 0 && vals.executed_cases + vals.not_executed_cases !== vals.total_cases)
       problems.push(`executed ${vals.executed_cases}+not_executed ${vals.not_executed_cases}≠total ${vals.total_cases}`);
   }
-  add('F6', '数值回读', problems.length === 0,
-    problems.length === 0 ? '12 个统计数值回读勾稽成立' : problems.join('；'));
+  if (!inSkippedSection(data, '5.1.4')) {
+    add('F6', '数值回读', problems.length === 0,
+      problems.length === 0 ? '12 个统计数值回读勾稽成立' : problems.join('；'));
+  }
 }
 
 // ---------- F7 实例节数 ----------
@@ -443,6 +452,22 @@ for (const item of expandSeq) {
   }
   add('F10', '标题大纲级别', headingCount > 0 && bad === 0,
     bad === 0 ? `${headingCount} 个标题 outlineLvl 全部显式且正确` : `${bad}/${headingCount} 个标题 outlineLvl 缺失或与级别不符`);
+}
+
+// ---------- F11 阶段跳过附录 ----------
+{
+  const skipped = skippedInputList(data).filter((item) => item && String(item.key || '').trim());
+  if (skipped.length) {
+    const problems = [];
+    if (!fullText.includes('附录A 阶段执行情况')) problems.push('缺少“附录A 阶段执行情况”');
+    for (const item of skipped) {
+      const title = String(item.title || item.key || '').trim();
+      if (title && !fullText.includes(title)) problems.push(`附录缺少跳过项：${title}`);
+    }
+    if (!fullText.includes(STAGE_SKIPPED_TEXT)) problems.push('正文未写入阶段跳过说明');
+    add('F11', '阶段跳过附录', problems.length === 0,
+      problems.length === 0 ? `附录已汇总 ${skipped.length} 项跳过输入，正文已标注阶段跳过` : problems.join('；'));
+  }
 }
 
 reportAndExit();

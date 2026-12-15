@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -221,6 +222,11 @@ func (a *API) getMyTask(w http.ResponseWriter, r *http.Request) {
 			canReview = manager
 		}
 	}
+	canDelete := task.Source == "manual"
+	if canDelete && !isBoss(user) {
+		manager, merr := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID)
+		canDelete = merr == nil && manager
+	}
 	templateName, templatePath := "", ""
 	if tt, terr := a.store.GetTaskType(r.Context(), task.TaskTypeCode); terr == nil && tt != nil {
 		templatePath = strings.TrimSpace(tt.TemplatePath)
@@ -241,6 +247,7 @@ func (a *API) getMyTask(w http.ResponseWriter, r *http.Request) {
 		"subtasks":      subtasks,
 		"review":        reviewView(review),
 		"can_edit":      a.canEditTask(r.Context(), user, task),
+		"can_delete":    canDelete,
 		"can_operate":   task.OwnerID == user.ID,
 		"can_review":    canReview,
 		"is_owner":      task.OwnerID == user.ID,
@@ -334,6 +341,55 @@ func (a *API) updateMyTaskStatus(w http.ResponseWriter, r *http.Request) {
 		"name": task.Name, "stage": task.Stage, "owner_id": task.OwnerID,
 		"task_type": task.TaskType, "task_type_code": task.TaskTypeCode,
 		"from": task.Status, "to": payload.Status,
+	})
+	writeOK(w, map[string]any{"ok": true})
+}
+
+// DELETE /api/my/tasks/{id} 删除人工下发的任务（仅项目经理 / 部门经理）。
+func (a *API) deleteMyTask(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.requirePerm(w, r, "mytask")
+	if !ok {
+		return
+	}
+	task, err := a.store.GetBoardTask(r.Context(), r.PathValue("id"))
+	if err != nil {
+		a.fail(w, "读取任务失败", err)
+		return
+	}
+	if task == nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "任务不存在", nil)
+		return
+	}
+	if !isBoss(user) {
+		manager, err := a.store.IsProjectManager(r.Context(), task.ProjectID, user.ID)
+		if err != nil {
+			a.fail(w, "校验项目权限失败", err)
+			return
+		}
+		if !manager {
+			writeError(w, http.StatusForbidden, "FORBIDDEN", "只有项目经理或部门经理可以删除任务", nil)
+			return
+		}
+	}
+	if task.Source != "manual" {
+		writeError(w, http.StatusConflict, "NOT_MANUAL_TASK", "只能删除人工下发的任务", nil)
+		return
+	}
+	deleted, err := a.store.DeleteManualTask(r.Context(), task.ID)
+	if err != nil {
+		if errors.Is(err, store.ErrTaskRunning) {
+			writeError(w, http.StatusConflict, "TASK_RUNNING", "任务正在执行中，暂时不能删除", nil)
+			return
+		}
+		a.fail(w, "删除任务失败", err)
+		return
+	}
+	if !deleted {
+		writeError(w, http.StatusConflict, "DELETE_REJECTED", "任务不是人工下发任务或已被删除", nil)
+		return
+	}
+	a.writeAudit(r, "task.delete", "task", task.ID, map[string]any{
+		"name": task.Name, "project_id": task.ProjectID, "actor": user.Name,
 	})
 	writeOK(w, map[string]any{"ok": true})
 }

@@ -1212,8 +1212,8 @@ func notifyArchiveResult(ctx context.Context, st *store.Store, log *slog.Logger,
 
 func applyPlan(ctx context.Context, st *store.Store, projectID string, doc *plandoc.Document) error {
 	apply := store.PlanApplyFromDoc(*doc)
-	if len(apply.Milestones) == 0 && apply.Budget == nil && apply.PlanStart == nil {
-		return fmt.Errorf("策划书没有可回填的计划或预算")
+	if len(apply.Milestones) == 0 && apply.Budget == nil && apply.PlanStart == nil && len(apply.Risks) == 0 {
+		return fmt.Errorf("策划书没有可回填的计划、预算或风险")
 	}
 	if _, err := st.ApplyProjectPlan(ctx, projectID, apply); err != nil {
 		return fmt.Errorf("回填项目失败：%w", err)

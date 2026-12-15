@@ -91,11 +91,12 @@ export interface TaskInputRequirement {
     required: boolean;
     accept?: string[];
     source: "platform" | "upstream" | "upload" | "optional" | string;
-    /** provided = 已提供，pending = 待上传，optional = 可选，waiting = 等待上游。 */
-    status: "provided" | "pending" | "optional" | "waiting" | string;
+    /** provided = 已提供，pending = 待上传，optional = 可选，waiting = 等待上游，skipped = 上游任务已跳过。 */
+    status: "provided" | "pending" | "optional" | "waiting" | "skipped" | string;
     file_name?: string;
     from_task?: string;
     from_task_type?: string;
+    skipped_task_types?: string[];
     note?: string;
 }
 
@@ -147,6 +148,8 @@ export interface TaskDetail {
     subtasks: Subtask[];
     review: TaskReview | null;
     can_edit: boolean;
+    /** 是否可删除人工下发的任务（项目经理 / 部门经理）。 */
+    can_delete: boolean;
     can_operate: boolean;
     can_review: boolean;
     is_owner: boolean;
@@ -351,6 +354,11 @@ export async function listMyTasks(filters: { status?: string; keyword?: string; 
 /** 任务详情（含时间线）。 */
 export function getMyTask(id: string): Promise<TaskDetail> {
     return request<TaskDetail>(`/api/my/tasks/${id}`);
+}
+
+/** 删除人工下发的任务（仅项目经理 / 部门经理）。 */
+export function deleteMyTask(id: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/my/tasks/${id}`, { method: "DELETE" });
 }
 
 /** 任务辅助任务（智能核对）最新一条。 */

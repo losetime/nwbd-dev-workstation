@@ -17,6 +17,7 @@ import {
 } from "@/@api/todos";
 import { dismissTaskRestart, restartTask } from "@/@api/tasks";
 import FilePreview from "@/components/file/FilePreview.vue";
+import ProjectStartConfirmModal from "@/components/project/ProjectStartConfirmModal.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
 import { fmtDate, relativeTime } from "@/utils/project";
@@ -37,6 +38,7 @@ const restarting = ref("");
 const dismissingTodo = ref("");
 const confirmingNotice = ref("");
 const rejectTarget = ref<PendingItem | null>(null);
+const startConfirmItem = ref<PendingItem | null>(null);
 /** 比价文件预览（与产出预览同款弹窗） */
 const comparePreviewOpen = ref(false);
 const comparePreviewName = ref("");
@@ -142,6 +144,22 @@ async function decide(item: PendingItem, status: "已批准" | "已拒绝"): Pro
     } finally {
         deciding.value = "";
     }
+}
+
+/** 点击待确认提议的「确认」：项目启动先弹二次确认框。 */
+function openDecisionConfirm(item: PendingItem): void {
+    if (item.action === "project.start") {
+        startConfirmItem.value = item;
+        return;
+    }
+    void decide(item, "已批准");
+}
+
+function confirmProjectStart(): void {
+    const item = startConfirmItem.value;
+    if (!item) return;
+    startConfirmItem.value = null;
+    void decide(item, "已批准");
 }
 
 /** 04 退回后负责人确认重启任务。 */
@@ -401,7 +419,7 @@ onMounted(() => {
                                     class="btn-solid !px-2 !py-0.5 text-[10.5px]"
                                     type="button"
                                     :disabled="deciding === item.target_id"
-                                    @click.stop="decide(item, '已批准')"
+                                    @click.stop="openDecisionConfirm(item)"
                                 >
                                     确认
                                 </button>
@@ -584,6 +602,15 @@ onMounted(() => {
                 >提交拒绝</button>
             </template>
         </Modal>
+
+        <ProjectStartConfirmModal
+            :open="!!startConfirmItem"
+            :project-id="startConfirmItem?.project_id || ''"
+            :project-name="startConfirmItem?.project_name || ''"
+            :busy="!!startConfirmItem && deciding === startConfirmItem.target_id"
+            @close="startConfirmItem = null"
+            @confirm="confirmProjectStart"
+        />
 
         <FilePreview
             :open="comparePreviewOpen"

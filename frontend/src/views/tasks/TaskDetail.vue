@@ -10,6 +10,7 @@ import {
     confirmTaskReview,
     createSubtask,
     createTaskPackage,
+    deleteMyTask,
     deleteSubtask,
     deleteTaskPackage,
     dismissTaskRestart,
@@ -88,8 +89,11 @@ const canReview = ref(false);
 const reviewComments = ref("");
 const reviewSaving = ref(false);
 const canEdit = ref(false);
+const canDelete = ref(false);
 const canOperate = ref(false);
 const isOwner = ref(false);
+const deleteOpen = ref(false);
+const deleting = ref(false);
 const skillInputs = ref<SkillInputList | null>(null);
 const skillModalOpen = ref(false);
 const executorSaving = ref(false);
@@ -315,6 +319,8 @@ function inputRequirementLabel(status: string): string {
             return "待上传";
         case "waiting":
             return "等待上游";
+        case "skipped":
+            return "已跳过";
         default:
             return "可选";
     }
@@ -328,6 +334,8 @@ function inputRequirementTone(status: string): string {
             return "border-amber-500/40 bg-amber-50 text-amber-700";
         case "waiting":
             return "border-danger/30 bg-danger-soft text-danger";
+        case "skipped":
+            return "border-line bg-paper text-ink-soft";
         default:
             return "border-line bg-paper text-ink-soft";
     }
@@ -413,6 +421,7 @@ async function load(silent = false): Promise<void> {
         review.value = data.review;
         canReview.value = data.can_review;
         canEdit.value = data.can_edit;
+        canDelete.value = data.can_delete;
         canOperate.value = data.can_operate;
         isOwner.value = data.is_owner;
         repoUrl.value = data.repo_url || "";
@@ -581,6 +590,23 @@ async function removeSubtask(): Promise<void> {
         subtaskBusy.value = false;
         subtaskDeleteOpen.value = false;
         subtaskDeleteTarget.value = null;
+    }
+}
+
+async function deleteTask(): Promise<void> {
+    const current = task.value;
+    if (!current || deleting.value) return;
+    deleting.value = true;
+    try {
+        await deleteMyTask(current.id);
+        toast.success("任务已删除");
+        deleteOpen.value = false;
+        await router.push(`/projects/${current.project_id}`);
+    } catch (err) {
+        toast.error(err instanceof Error ? err.message : "删除任务失败");
+        deleteOpen.value = false;
+    } finally {
+        deleting.value = false;
     }
 }
 
@@ -1075,6 +1101,7 @@ onUnmounted(() => {
                         {{ archiveSaving ? "归档中…" : task.archive_status === "待审批" ? "立即归档" : "重试归档" }}
                     </button>
                     <button v-if="canEdit" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openEdit">编辑</button>
+                    <button v-if="canDelete" class="btn-quiet !py-1.5 text-[12px] !text-danger" type="button" @click="deleteOpen = true">删除任务</button>
                     <a
                         v-if="templateName"
                         class="btn-quiet !py-1.5 text-[12px]"
@@ -1927,6 +1954,16 @@ onUnmounted(() => {
             tone="danger"
             @confirm="removeSubtask"
             @cancel="subtaskDeleteOpen = false"
+        />
+
+        <ConfirmDialog
+            :open="deleteOpen"
+            title="删除任务"
+            :message="`确认删除任务「${task?.name || ''}」？删除后不可恢复，相关子任务、产出、任务包、时间线和工时记录会一并删除。`"
+            confirm-text="删除"
+            tone="danger"
+            @confirm="deleteTask"
+            @cancel="deleteOpen = false"
         />
 
         <SkillInputModal

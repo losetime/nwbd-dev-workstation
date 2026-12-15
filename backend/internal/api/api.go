@@ -141,6 +141,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}", a.getProject)
 	mux.HandleFunc("GET /api/projects/{id}/file-dir", a.getProjectFileDir)
 	mux.HandleFunc("GET /api/projects/{id}/plan/file", a.downloadProjectPlan)
+	mux.HandleFunc("GET /api/projects/{id}/contract/file", a.downloadProjectContract)
 	mux.HandleFunc("GET /api/projects/{id}/plan/preview-url", a.projectPlanPreviewURL)
 	mux.HandleFunc("DELETE /api/projects/{id}", a.deleteProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", a.updateProject)

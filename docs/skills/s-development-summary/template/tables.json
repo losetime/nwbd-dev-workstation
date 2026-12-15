@@ -794,7 +794,8 @@
         "table.selftest_stats.function",
         "table.selftest_stats.case_count",
         "table.selftest_stats.pass_count"
-      ]
+      ],
+      "skipInput": "self_test"
     },
     {
       "id": "table.system_test_stats",

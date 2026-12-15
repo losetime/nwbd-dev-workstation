@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { unpackDocx, packDocx } from './zip-util.mjs';
+import { inSkippedSection, STAGE_SKIPPED_TEXT } from './skip-util.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [SRC, DATA, PROV, OUT, REMOVED] = process.argv.slice(2);
@@ -115,7 +116,9 @@ for (const tok of tokenList) {
 
   let value = valueOf(id, dataPath);
   const isPending = provenance[dataPath]?.status === 'pending';
-  if ((value === undefined || value === null || value === '') && isPending) {
+  if (inSkippedSection(data, tok.section)) {
+    value = STAGE_SKIPPED_TEXT;
+  } else if ((value === undefined || value === null || value === '') && isPending) {
     value = `【待补：${semanticName(id, dataPath)}】`;
     placeholders.push(id);
   } else if (value === undefined || value === null || value === '') {

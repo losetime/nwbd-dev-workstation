@@ -129,7 +129,7 @@ func (a *API) applyPlanToProject(ctx context.Context, projectID string) (int, er
 		return 0, fmt.Errorf("策划书解析结果不合法: %w", err)
 	}
 	apply := store.PlanApplyFromDoc(doc)
-	if len(apply.Milestones) == 0 && apply.Budget == nil && apply.PlanStart == nil {
+	if len(apply.Milestones) == 0 && apply.Budget == nil && apply.PlanStart == nil && len(apply.Risks) == 0 {
 		return 0, nil
 	}
 	return a.store.ApplyProjectPlan(ctx, projectID, apply)

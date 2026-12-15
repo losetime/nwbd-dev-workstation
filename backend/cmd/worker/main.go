@@ -341,14 +341,6 @@ func missingStageTaskCodes(ctx context.Context, st *store.Store, projectID, stag
 	if err != nil {
 		return nil, err
 	}
-	tasks, err := st.StageTaskStatus(ctx, projectID, stage)
-	if err != nil {
-		return nil, err
-	}
-	existing := make(map[string]bool, len(tasks))
-	for _, task := range tasks {
-		existing[task.TaskTypeCode] = true
-	}
 	missing := make([]string, 0, len(templates))
 	for _, tpl := range templates {
 		if tpl.TaskTypeCode == store.TaskTypeProjectPlanCode {
@@ -357,7 +349,12 @@ func missingStageTaskCodes(ctx context.Context, st *store.Store, projectID, stag
 		if st.TaskRuleSkipped(ctx, projectID, stage, tpl.TaskTypeCode) {
 			continue
 		}
-		if !existing[tpl.TaskTypeCode] {
+		// 按项目全局查重：同类型任务无论挂在哪个阶段、是否人工下发，只要未废弃就不再生成。
+		exists, err := st.TaskTypeExistsInProject(ctx, projectID, tpl.TaskTypeCode)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
 			missing = append(missing, tpl.TaskTypeCode)
 		}
 	}
@@ -379,7 +376,7 @@ func proposeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger, p
 		AgentID: agent.ID, ProjectID: projectID,
 		Action: "stage.tasks_generate", TargetType: "stage", TargetID: stage,
 		Title:   "生成「" + stage + "」阶段其余任务",
-		Reason:  "项目策划书已归档；批准后按项目执行配置生成其余任务（" + strings.Join(missing, "、") + "），负责人和执行方式可在项目详情里调整。",
+		Reason:  "项目策划书已归档；批准后按项目配置生成其余任务（" + strings.Join(missing, "、") + "），负责人和执行方式可在项目详情里调整。",
 		Payload: payload, RiskLevel: "L3",
 		IdempotencyKey: "proposal:stage_tasks:" + projectID + ":" + stage,
 	})
@@ -971,7 +968,7 @@ func notifyProjectSetup(ctx context.Context, st *store.Store, log *slog.Logger, 
 	// 部门经理：负责人员与执行配置，保留原来的操作提醒。
 	for uid := range bossIDs {
 		if _, err := st.CreateNotification(ctx, uid, "project_setup", title,
-			"请检查项目执行配置，并添加项目人员。", link, "project_setup:"+project.ID); err != nil {
+			"请检查项目配置，并添加项目人员。", link, "project_setup:"+project.ID); err != nil {
 			log.Warn("项目创建提醒写入失败", "project", project.ID, "user", uid, "error", err)
 		}
 	}

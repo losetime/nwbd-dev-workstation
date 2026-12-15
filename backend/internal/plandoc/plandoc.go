@@ -41,6 +41,7 @@ type Document struct {
 	Staffing     []StaffRow       `json:"staffing"`
 	Schedule     []ScheduleRow    `json:"schedule"`
 	Budget       []BudgetRow      `json:"budget"`
+	Risks        []RiskRow        `json:"risks"`
 	Deliverables []DeliverableRow `json:"deliverables"`
 }
 
@@ -70,6 +71,14 @@ type BudgetRow struct {
 	Item   string `json:"item"`
 	Amount string `json:"amount"`
 	Note   string `json:"note"`
+}
+
+// RiskRow 是项目风险识别表一行。
+type RiskRow struct {
+	Type        string `json:"type"`
+	Description string `json:"description"`
+	Solution    string `json:"solution"`
+	Note        string `json:"note"`
 }
 
 // DeliverableRow 是项目交付清单一行。
@@ -303,6 +312,7 @@ var sectionAliases = map[string]string{
 	"人员分配":     "人员分配",
 	"进度计划":     "进度计划",
 	"经费计划":     "经费计划",
+	"项目风险识别":   "项目风险识别",
 	"项目交付清单":   "项目交付清单",
 }
 
@@ -311,7 +321,7 @@ func interpret(blocks []block) *Document {
 	doc := &Document{
 		Standards: []string{}, Hardware: []EnvRow{}, Software: []EnvRow{}, Network: []EnvRow{},
 		Staffing: []StaffRow{}, Schedule: []ScheduleRow{}, Budget: []BudgetRow{},
-		Deliverables: []DeliverableRow{},
+		Risks: []RiskRow{}, Deliverables: []DeliverableRow{},
 	}
 
 	start := bodyStart(blocks)
@@ -333,6 +343,8 @@ func interpret(blocks []block) *Document {
 				doc.Schedule = append(doc.Schedule, scheduleRows(b.rows)...)
 			case "经费计划":
 				doc.Budget = append(doc.Budget, budgetRows(b.rows)...)
+			case "项目风险识别":
+				doc.Risks = append(doc.Risks, riskRows(b.rows)...)
 			case "项目交付清单":
 				doc.Deliverables = append(doc.Deliverables, deliverableRows(b.rows)...)
 			}
@@ -557,6 +569,28 @@ func budgetRows(rows [][]string) []BudgetRow {
 	for _, row := range body {
 		r := BudgetRow{Item: get(row, item), Amount: get(row, amount), Note: get(row, note)}
 		if r.Item == "" && r.Amount == "" {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func riskRows(rows [][]string) []RiskRow {
+	header, body := tableBody(rows)
+	riskType := col(header, 1, "风险类型")
+	description := col(header, 2, "风险描述")
+	solution := col(header, 3, "解决方案", "应对措施")
+	note := col(header, 4, "备注")
+	out := make([]RiskRow, 0, len(body))
+	for _, row := range body {
+		r := RiskRow{
+			Type:        get(row, riskType),
+			Description: get(row, description),
+			Solution:    get(row, solution),
+			Note:        get(row, note),
+		}
+		if strings.TrimSpace(r.Description) == "" {
 			continue
 		}
 		out = append(out, r)

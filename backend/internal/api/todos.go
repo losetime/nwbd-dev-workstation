@@ -106,8 +106,12 @@ func (a *API) listTodos(w http.ResponseWriter, r *http.Request) {
 			if !canHandle(kind, row.ProjectID, row.OwnerID, row.Level) {
 				continue
 			}
-			pending = append(pending, pendingView(kind, label, row.Title, row.Detail,
-				row.ProjectID, row.ProjectName, row.TargetType, row.TargetID, row.OccurredAt, row.Level))
+			view := pendingView(kind, label, row.Title, row.Detail,
+				row.ProjectID, row.ProjectName, row.TargetType, row.TargetID, row.OccurredAt, row.Level)
+			if row.Action != "" {
+				view["action"] = row.Action
+			}
+			pending = append(pending, view)
 		}
 	}
 	appendRows("gate", "门禁驳回", gates)

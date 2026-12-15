@@ -30,6 +30,8 @@ const props = withDefaults(
         contractCode?: string;
         /** 项目策划是否需要发起钉钉审批（平台自建项目为 false）。 */
         approvalNeeded?: boolean;
+        /** 任务类型 → 流程模板阶段（选择任务类型时自动带出所属阶段）。 */
+        taskTypeStages?: Record<string, string>;
     }>(),
     {
         taskTypes: () => [],
@@ -40,6 +42,7 @@ const props = withDefaults(
         contractLinked: false,
         contractCode: "",
         approvalNeeded: true,
+        taskTypeStages: () => ({}),
     },
 );
 
@@ -59,6 +62,11 @@ const groups = computed(() => {
 
 const selected = computed(() => props.taskTypes.find((t) => t.code === props.model.task_type_code) || null);
 const isProjectPlan = computed(() => selected.value?.name === "项目策划" || props.model.task_type_code === PROJECT_PLAN_CODE);
+/** 当前任务类型在流程模板中固定的所属阶段。 */
+const mappedStage = computed(() => {
+    if (!props.showTaskType || !selected.value) return "";
+    return props.taskTypeStages[selected.value.code] || "";
+});
 
 /** 类型带的技能锁定；编辑时由外部传入的也锁定。 */
 const lockedNames = computed(() => {
@@ -86,10 +94,17 @@ watch(
                     version: s.version,
                     source: "type" as const,
                 }));
+                const stage = props.taskTypeStages[next];
+                if (stage) props.model.stage = stage;
             }
         }
     },
 );
+
+// 任务类型字典/阶段映射晚于选择加载时，补带阶段。
+watch(mappedStage, (stage) => {
+    if (props.showTaskType && stage) props.model.stage = stage;
+});
 </script>
 
 <template>
@@ -158,8 +173,10 @@ watch(
             </select>
         </label>
         <label class="flex flex-col gap-1">
-            <span class="label !mb-0">所属阶段</span>
-            <select v-model="model.stage" class="field">
+            <span class="label !mb-0">
+                所属阶段<template v-if="mappedStage">（由任务类型确定）</template>
+            </span>
+            <select v-model="model.stage" class="field" :disabled="!!mappedStage">
                 <option value="">不指定</option>
                 <option v-for="s in stages" :key="s" :value="s">{{ s }}</option>
             </select>

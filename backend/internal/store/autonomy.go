@@ -475,6 +475,7 @@ type ExceptionRow struct {
 	ProjectID   string
 	ProjectName string
 	Kind        string
+	Action      string
 	Title       string
 	Detail      string
 	Level       string
@@ -672,7 +673,7 @@ func (s *Store) ListPendingDecisions(ctx context.Context, limit int) ([]Exceptio
 		}
 		out = append(out, ExceptionRow{
 			ID: id, ProjectID: projectID, ProjectName: projectName, Kind: "decision",
-			Title: title, Detail: truncateText(reason, 180), Level: level, OccurredAt: at,
+			Action: action, Title: title, Detail: truncateText(reason, 180), Level: level, OccurredAt: at,
 			TargetType: "decision", TargetID: id,
 		})
 	}

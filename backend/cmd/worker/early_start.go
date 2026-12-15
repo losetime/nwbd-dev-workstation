@@ -363,7 +363,7 @@ func executeCrossStageIssueDecision(ctx context.Context, st *store.Store, log *s
 		return nil
 	}
 	if st.TaskRuleSkipped(ctx, project.ID, tpl.StageKey, code) {
-		return decisionError{"该任务所在阶段已被执行配置跳过"}
+		return decisionError{"该任务所在阶段已被项目配置跳过"}
 	}
 	milestones, err := st.ListMilestones(ctx, project.ID)
 	if err != nil {

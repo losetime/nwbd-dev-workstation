@@ -23,11 +23,13 @@ type InputPlanItem struct {
 	Required     bool     `json:"required"`
 	Accept       []string `json:"accept,omitempty"`
 	Source       string   `json:"source"`
-	Status       string   `json:"status"` // provided / pending / optional / waiting
+	Status       string   `json:"status"` // provided / pending / optional / waiting / skipped
 	FileName     string   `json:"file_name,omitempty"`
 	FromTask     string   `json:"from_task,omitempty"`
 	FromTaskType string   `json:"from_task_type,omitempty"`
-	Note         string   `json:"note,omitempty"`
+	// SkippedTaskTypes 是触发 skipped 状态的上游任务类型；平台动态判断，不写死在技能里。
+	SkippedTaskTypes []string `json:"skipped_task_types,omitempty"`
+	Note             string   `json:"note,omitempty"`
 }
 
 // resolveDeclaredInputs 按技能声明的输入契约解析平台已提供、上游带入和待上传项。
@@ -87,6 +89,14 @@ func resolveDeclaredInputs(
 			} else if len(from) == 0 {
 				item.Status = "waiting"
 				item.Note = "任务没有配置前置依赖"
+			} else if skipped, pending := partitionSkippedTaskTypes(ctx, st, task.ProjectID, project, from); len(pending) == 0 && len(skipped) > 0 {
+				item.Status = "skipped"
+				item.FromTaskType = strings.Join(skipped, "、")
+				item.SkippedTaskTypes = skipped
+				item.Note = "上游任务已按项目配置跳过：" + strings.Join(skipped, "、")
+			} else if len(skipped) > 0 {
+				item.Status = "waiting"
+				item.Note = "等待 " + strings.Join(pending, "、") + " 完成（已跳过 " + strings.Join(skipped, "、") + "）"
 			} else {
 				item.Status = "waiting"
 				item.Note = "等待 " + strings.Join(from, "、") + " 完成"
@@ -125,6 +135,78 @@ func resolveDeclaredInputs(
 		}
 	}
 	return plan, autoFiles, pending, waiting
+}
+
+// partitionSkippedTaskTypes 按项目 playbook 与执行规则动态判断上游任务类型是否被跳过。
+// 返回值均为任务类型编码：skipped 是全部 stage 都被跳过的，pending 是仍会生成任务的。
+// 不写死具体任务编号，换项目类型或修改执行配置后自动生效。
+func partitionSkippedTaskTypes(
+	ctx context.Context, st *store.Store, projectID string, project *store.Project, codes []string,
+) (skipped []string, pending []string) {
+	if len(codes) == 0 {
+		return nil, nil
+	}
+	projectType := ""
+	if project != nil {
+		projectType = project.Type
+	}
+	stagesByCode := map[string][]string{}
+	if projectType != "" {
+		book, err := st.PlaybookForProjectType(ctx, projectType)
+		if err == nil && book != nil {
+			templates, err := st.ListAllTaskTemplates(ctx, book.ID)
+			if err == nil {
+				for _, tpl := range templates {
+					stagesByCode[tpl.TaskTypeCode] = append(stagesByCode[tpl.TaskTypeCode], tpl.StageKey)
+				}
+			}
+		}
+	}
+	for _, code := range codes {
+		if strings.TrimSpace(code) == "" {
+			continue
+		}
+		stages := stagesByCode[code]
+		if len(stages) == 0 {
+			// 流程里没有这个任务模板：按项目类型默认规则判断；仍可能生成则视为未跳过。
+			if st.TaskRuleSkipped(ctx, projectID, "", code) {
+				skipped = append(skipped, code)
+			} else {
+				pending = append(pending, code)
+			}
+			continue
+		}
+		allSkipped := true
+		for _, stage := range stages {
+			if !st.TaskRuleSkipped(ctx, projectID, stage, code) {
+				allSkipped = false
+				break
+			}
+		}
+		if allSkipped {
+			skipped = append(skipped, code)
+		} else {
+			pending = append(pending, code)
+		}
+	}
+	return skipped, pending
+}
+
+// sandboxInputPlan 把输入清单转成传给沙箱技能的状态结构。
+func sandboxInputPlan(plan []InputPlanItem) []sandbox.InputStatus {
+	if len(plan) == 0 {
+		return nil
+	}
+	out := make([]sandbox.InputStatus, 0, len(plan))
+	for _, item := range plan {
+		out = append(out, sandbox.InputStatus{
+			Key: item.Key, Title: item.Title, Status: item.Status,
+			Required: item.Required, Source: item.Source,
+			FromTaskType: item.FromTaskType, SkippedTaskTypes: item.SkippedTaskTypes,
+			Note: item.Note,
+		})
+	}
+	return out
 }
 
 // taskDependencyCodes 取任务类型声明的前置任务类型。
@@ -254,6 +336,8 @@ func inputPlanMessage(plan []InputPlanItem) string {
 			fmt.Fprintf(&b, "⬆️ %s：待上传%s\n", item.Title, acceptText(item.Accept))
 		case "optional":
 			fmt.Fprintf(&b, "○ %s：可选%s\n", item.Title, acceptText(item.Accept))
+		case "skipped":
+			fmt.Fprintf(&b, "○ %s：%s\n", item.Title, item.Note)
 		case "waiting":
 			fmt.Fprintf(&b, "⏳ %s：%s\n", item.Title, item.Note)
 		}

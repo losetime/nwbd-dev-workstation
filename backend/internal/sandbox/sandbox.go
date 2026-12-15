@@ -38,6 +38,18 @@ type InputFile struct {
 	Content []byte
 }
 
+// InputStatus 是传给技能的输入状态；skipped 表示上游任务按项目配置被跳过。
+type InputStatus struct {
+	Key              string   `json:"key"`
+	Title            string   `json:"title"`
+	Status           string   `json:"status"`
+	Required         bool     `json:"required"`
+	Source           string   `json:"source"`
+	FromTaskType     string   `json:"from_task_type,omitempty"`
+	SkippedTaskTypes []string `json:"skipped_task_types,omitempty"`
+	Note             string   `json:"note,omitempty"`
+}
+
 // Job 描述一次技能执行。
 type Job struct {
 	TaskID       string
@@ -51,6 +63,9 @@ type Job struct {
 	Inputs       []InputFile
 	// InputsOptional 为 true 时技能可以在没有输入文件的情况下执行。
 	InputsOptional bool
+	InputPlan      []InputStatus
+	// ProjectConfig 是项目配置阶段快照（JSON），写入 /workspace/PROJECT_CONFIG.json。
+	ProjectConfig  []byte
 	Note           string
 	ProjectBrief   string
 	ModelBase      string
@@ -150,6 +165,20 @@ func (r *Runner) Run(ctx context.Context, job Job) (*Result, error) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "NOTES.md"), []byte(job.Note), 0o644); err != nil {
 		return nil, err
+	}
+	if len(job.InputPlan) > 0 {
+		raw, err := json.MarshalIndent(job.InputPlan, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "INPUT_PLAN.json"), raw, 0o644); err != nil {
+			return nil, err
+		}
+	}
+	if len(job.ProjectConfig) > 0 {
+		if err := os.WriteFile(filepath.Join(dir, "PROJECT_CONFIG.json"), job.ProjectConfig, 0o644); err != nil {
+			return nil, err
+		}
 	}
 	prompt := buildPrompt(job)
 	if err := os.WriteFile(filepath.Join(dir, "PROMPT.md"), []byte(prompt), 0o644); err != nil {
@@ -438,10 +467,33 @@ func buildPrompt(job Job) string {
 	b.WriteString("- 技能包（先完整读 SKILL.md）：/workspace/.opencode/skills/" + job.SkillName + "/\n")
 	b.WriteString("- 输入文件：/workspace/inputs/（内容文档、样式模板等都在这里）\n")
 	b.WriteString("- 用户备注：/workspace/NOTES.md\n")
+	if len(job.InputPlan) > 0 {
+		b.WriteString("- 输入状态：/workspace/INPUT_PLAN.json（status=skipped 表示上游任务已按项目配置跳过，不要求补充，按技能规则标注阶段跳过）\n")
+	}
+	if len(job.ProjectConfig) > 0 {
+		b.WriteString("- 项目配置：/workspace/PROJECT_CONFIG.json（项目配置确认的有效阶段清单；涉及阶段/进度计划的文档必须严格按其中 stages 的顺序、数量、名称生成，不得包含未启用阶段）\n")
+	}
 	b.WriteString("- 产出目录：/workspace/output/（所有交付文件必须写在这里）\n\n")
+	if len(job.InputPlan) > 0 {
+		b.WriteString("输入状态清单：\n")
+		for _, item := range job.InputPlan {
+			extra := ""
+			if item.FromTaskType != "" {
+				extra = "，来源 " + item.FromTaskType
+			}
+			if len(item.SkippedTaskTypes) > 0 {
+				extra += "，已跳过 " + strings.Join(item.SkippedTaskTypes, "、")
+			}
+			if item.Note != "" {
+				extra += "，" + item.Note
+			}
+			fmt.Fprintf(&b, "- %s（%s）：%s%s\n", item.Title, item.Key, item.Status, extra)
+		}
+		b.WriteString("\n")
+	}
 	b.WriteString("执行规则（必须遵守）：\n")
 	b.WriteString("1. 用户当前不在线，禁止提问、禁止等待确认；备注没有明确要求确认时，自行决定并继续。\n")
-	b.WriteString("2. 缺少必要输入（例如没有内容文档或没有样式模板）时，不要猜测生成，直接输出一行 NEEDS_INPUT: <缺什么，需要用户补什么>，然后停止。\n")
+	b.WriteString("2. 缺少必要输入（例如没有内容文档或没有样式模板）时，不要猜测生成，直接输出一行 NEEDS_INPUT: <缺什么，需要用户补什么>，然后停止；输入状态为 skipped 的不算缺失，按技能规则标注阶段跳过。\n")
 	b.WriteString("3. 按技能的脚本和流程执行，能跑脚本就不要手写替代实现；技能要求的检查结果写入 /workspace/output/qa.md。\n")
 	b.WriteString("4. 最终产出文件名使用任务名，不要用英文占位名；完成后输出一行 DONE: <文件名>。\n")
 	b.WriteString("5. 出现无法继续的错误时输出一行 FAILED: <原因>。\n")

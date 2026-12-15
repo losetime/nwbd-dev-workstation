@@ -66,9 +66,11 @@ func runSkillTask(
 	if err != nil {
 		log.Warn("读取技能输入失败", "task", task.ID, "error", err)
 	}
+	var inputPlan []sandbox.InputStatus
 	if len(manifest.Inputs) > 0 {
 		// 技能声明了输入契约：平台按契约解析自动输入、上游产出和待上传项。
 		plan, autoFiles, pending, waiting := resolveDeclaredInputs(ctx, st, deps, log, task, manifest, files)
+		inputPlan = sandboxInputPlan(plan)
 		_ = st.SetTaskInputRequirements(ctx, task.ID, marshalInputPlan(plan))
 		files = mergeInputFiles(files, autoFiles)
 		if len(waiting) > 0 {
@@ -155,8 +157,21 @@ func runSkillTask(
 
 	brief, _ := buildProjectContext(ctx, st, task)
 	briefLimit := 4000
+	var projectConfig []byte
 	if task.TaskTypeCode == store.TaskTypeProjectPlanCode {
 		briefLimit = 12000
+		if snap, snapErr := st.ProjectConfigSnapshot(ctx, task.ProjectID); snapErr != nil {
+			log.Warn("读取项目配置阶段失败", "task", task.ID, "error", snapErr)
+		} else if snap != nil {
+			if raw, err := json.MarshalIndent(snap, "", "  "); err == nil {
+				projectConfig = raw
+			}
+			brief += "\n## 项目配置阶段（进度计划必须严格按此顺序、数量、名称生成）\n" +
+				strings.Join(snap.Stages, "、") + "\n"
+			if len(snap.SkippedStages) > 0 {
+				brief += "项目配置跳过阶段（不得写入进度计划）：" + strings.Join(snap.SkippedStages, "、") + "\n"
+			}
+		}
 	}
 	note := request.Note
 	if feedback := strings.TrimSpace(task.ExecutorFeedback); feedback != "" && task.ReviewStatus != "通过" {
@@ -169,7 +184,8 @@ func runSkillTask(
 		TaskID: task.ID, RunID: runID,
 		TaskName: task.Name, Stage: task.Stage,
 		SkillName: pkg.Name, SkillVersion: pkg.Version, SkillSHA: pkg.SHA256, SkillDir: skillDir,
-		Inputs: files, InputsOptional: inputsOptional, Note: note,
+		Inputs: files, InputsOptional: inputsOptional, InputPlan: inputPlan, Note: note,
+		ProjectConfig: projectConfig,
 		ProjectBrief: truncate(brief, briefLimit),
 		ModelBase:    deps.cfg.ModelBaseURL, ModelName: deps.cfg.ModelName, ModelKey: deps.cfg.ModelKey(),
 		Progress: func(text string) {

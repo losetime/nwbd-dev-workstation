@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -146,6 +148,17 @@ func (s *Store) ProjectPlanTask(ctx context.Context, projectID string) (*PlanTas
 	return &t, nil
 }
 
+// PlanRisk 是从项目策划书风险识别表提取的一条风险。
+type PlanRisk struct {
+	Title       string
+	Description string
+	Type        string
+	Level       string
+	Impact      string
+	Action      string
+	SourceKey   string
+}
+
 // ProjectPlanApply 是策划书解析结果要写回项目的内容。
 type ProjectPlanApply struct {
 	Budget      *float64
@@ -154,6 +167,8 @@ type ProjectPlanApply struct {
 	PlanEnd     *time.Time
 	// Milestones: 阶段名 → 计划完成日
 	Milestones map[string]time.Time
+	// Risks 是策划书「项目风险识别」表里识别到的风险。
+	Risks []PlanRisk
 }
 
 // ApplyProjectPlan 把策划书内容写回项目与阶段计划；返回更新的阶段数。
@@ -184,6 +199,45 @@ func (s *Store) ApplyProjectPlan(ctx context.Context, projectID string, in Proje
 			return 0, err
 		}
 		updated += int(tag.RowsAffected())
+	}
+
+	if len(in.Risks) > 0 {
+		var seq int
+		if err := tx.QueryRow(ctx, `
+			SELECT COALESCE(MAX(CAST(substr(code, 6) AS INTEGER)), 0)
+			FROM risk WHERE code ~ '^RISK-[0-9]+$'`).Scan(&seq); err != nil {
+			return 0, err
+		}
+		for _, risk := range in.Risks {
+			title := strings.TrimSpace(risk.Title)
+			if title == "" {
+				continue
+			}
+			level := strings.TrimSpace(risk.Level)
+			if level == "" {
+				level = "中"
+			}
+			key := strings.TrimSpace(risk.SourceKey)
+			if key == "" {
+				key = riskSourceKey(risk)
+			}
+			seq++
+			tag, err := tx.Exec(ctx, `
+				INSERT INTO risk (id, code, project_id, title, description, type, level, impact, action,
+					status, raised_by, identified_on, source, source_key)
+				VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, NULLIF($8, ''), NULLIF($9, ''),
+					'监控中', NULL, CURRENT_DATE, 'plan', $10)
+				ON CONFLICT DO NOTHING`,
+				NewID(), fmt.Sprintf("RISK-%04d", seq), projectID, title,
+				strings.TrimSpace(risk.Description), normalizeRiskType(risk.Type), level,
+				strings.TrimSpace(risk.Impact), strings.TrimSpace(risk.Action), key)
+			if err != nil {
+				return 0, err
+			}
+			if tag.RowsAffected() == 0 {
+				seq--
+			}
+		}
 	}
 
 	if _, err := tx.Exec(ctx, `

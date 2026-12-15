@@ -82,6 +82,11 @@ func TestParseSections(t *testing.T) {
 		{"1-硬件费用", "530000", ""},
 		{"2-直接人工", "120000", ""},
 	}) +
+		p("项目风险识别") + table([][]string{
+		{"序号", "风险类型（资源、进度、经费、客户、技术）", "风险描述", "解决方案", "备注"},
+		{"1", "进度", "合同工期紧张", "提前启动长周期采购", "依据合同工期条款"},
+		{"2", "技术", "国产化适配风险", "提前验证国产环境", ""},
+	}) +
 		p("项目交付清单") + table([][]string{
 		{"序号", "名称", "单位", "数量", "备注（配置）"},
 		{"", "软件系统", "套", "1", ""},
@@ -115,6 +120,10 @@ func TestParseSections(t *testing.T) {
 	if len(doc.Budget) != 2 || doc.Budget[1].Amount != "120000" {
 		t.Fatalf("经费计划 = %+v", doc.Budget)
 	}
+	if len(doc.Risks) != 2 || doc.Risks[0].Type != "进度" || doc.Risks[0].Description != "合同工期紧张" ||
+		doc.Risks[0].Solution != "提前启动长周期采购" || doc.Risks[0].Note != "依据合同工期条款" {
+		t.Fatalf("项目风险识别 = %+v", doc.Risks)
+	}
 	if len(doc.Deliverables) != 1 || doc.Deliverables[0].Unit != "套" {
 		t.Fatalf("交付清单 = %+v", doc.Deliverables)
 	}
@@ -140,8 +149,8 @@ func TestParseLocalDocx(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%s | 阶段 %d 经费 %d 人员 %d 交付 %d 标准 %d",
-		doc, len(doc.Schedule), len(doc.Budget), len(doc.Staffing), len(doc.Deliverables), len(doc.Standards))
+	t.Logf("%s | 阶段 %d 经费 %d 风险 %d 人员 %d 交付 %d 标准 %d",
+		doc, len(doc.Schedule), len(doc.Budget), len(doc.Risks), len(doc.Staffing), len(doc.Deliverables), len(doc.Standards))
 	for _, s := range doc.Schedule {
 		t.Logf("阶段 %s %s ~ %s", s.Stage, s.Start, s.End)
 	}

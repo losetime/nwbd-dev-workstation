@@ -82,6 +82,8 @@ type BoardTask struct {
 	InputRequirements []byte
 	// VoidReason 废弃原因（状态为「已废弃」时展示）
 	VoidReason string
+	// Source 任务来源：manual = 人工下发，auto = 流程自动生成
+	Source string
 }
 
 // TaskLink 是任务上的外部链接。
@@ -114,7 +116,8 @@ const boardTaskColumns = `t.id, t.project_id, p.name, COALESCE(t.stage, ''), t.n
 	COALESCE(t.input_requirements, '[]'::jsonb),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id),
 	(SELECT count(*) FROM task_subtask s WHERE s.task_id = t.id AND s.done),
-	COALESCE(t.void_reason, '')`
+	COALESCE(t.void_reason, ''),
+	COALESCE(t.source, 'auto')`
 
 func scanBoardTask(row pgx.Row) (BoardTask, error) {
 	var t BoardTask
@@ -138,7 +141,7 @@ func scanBoardTask(row pgx.Row) (BoardTask, error) {
 		&t.ChatSessionID,
 		&t.InputRequirements,
 		&t.SubtaskTotal, &t.SubtaskDone,
-		&t.VoidReason)
+		&t.VoidReason, &t.Source)
 	if err != nil {
 		return t, err
 	}
@@ -798,6 +801,30 @@ func (s *Store) IsTaskOwner(ctx context.Context, taskID, userID string) (bool, e
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task WHERE id = $1 AND owner_id = $2)`,
 		taskID, userID).Scan(&ok)
 	return ok, err
+}
+
+// ErrTaskRunning 表示任务有活跃执行，暂时不能删除。
+var ErrTaskRunning = errors.New("任务正在执行")
+
+// DeleteManualTask 删除人工下发的任务及其关联数据（外键级联删除）。
+func (s *Store) DeleteManualTask(ctx context.Context, taskID string) (bool, error) {
+	var active bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM run
+			WHERE task_id = $1 AND finished_at IS NULL AND status IN ('排队', '运行中')
+		)`, taskID).Scan(&active); err != nil {
+		return false, err
+	}
+	if active {
+		return false, ErrTaskRunning
+	}
+	tag, err := s.pool.Exec(ctx, `
+		DELETE FROM task WHERE id = $1 AND COALESCE(source, 'auto') = 'manual'`, taskID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // ProjectIDsOfManager 返回某人担任项目经理的项目（含参与中的项目）。

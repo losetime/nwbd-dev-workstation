@@ -27,6 +27,8 @@ type InputSpec struct {
 	// Match 是 upstream 取件时的产出文件名包含过滤：同一上游任务有多个同扩展名
 	// 产出时（如归零任务同时交付归零报告和修改版文档），用它精确命中要带入的文件。
 	Match string `yaml:"match" json:"match,omitempty"`
+	// SkipSections 是上游输入被平台标记为 skipped 时需要标注“阶段跳过”的正文章节号。
+	SkipSections []string `yaml:"skip_sections" json:"skip_sections,omitempty"`
 }
 
 // Manifest 是 SKILL.md frontmatter 中平台关心的部分。
@@ -141,5 +143,13 @@ func normalizeInputSpec(spec InputSpec) InputSpec {
 	for i := range spec.From {
 		spec.From[i] = strings.ToUpper(strings.TrimSpace(spec.From[i]))
 	}
+	sections := make([]string, 0, len(spec.SkipSections))
+	for _, sec := range spec.SkipSections {
+		sec = strings.TrimSpace(sec)
+		if sec != "" {
+			sections = append(sections, sec)
+		}
+	}
+	spec.SkipSections = sections
 	return spec
 }

@@ -115,7 +115,7 @@
       }
     },
     {
-      "path": "selftest[]", "min": 1, "max": 30, "sources": ["测试记录"],
+      "path": "selftest[]", "min": 1, "max": 30, "sources": ["测试记录"], "skipIfInputSkipped": "self_test",
       "fields": [
         { "name": "name", "type": "string", "required": true },
         { "name": "function", "type": "string", "required": true },
@@ -204,6 +204,17 @@
       "fields": [
         { "name": "name", "type": "string", "required": true },
         { "name": "status", "type": "string", "required": true }
+      ]
+    },
+    {
+      "path": "skipped_inputs[]", "min": 0, "max": 100, "sources": ["平台输入状态"],
+      "semantic": "平台输入状态为 skipped 的上游任务汇总；sections 是该输入对应且需要标注“阶段跳过”的正文章节号（逗号分隔）。技能不得写死任务编号，只根据平台输入状态生成。",
+      "fields": [
+        { "name": "key", "type": "string", "required": true },
+        { "name": "title", "type": "string", "required": true },
+        { "name": "from_task_type", "type": "string", "required": false },
+        { "name": "note", "type": "string", "required": false },
+        { "name": "sections", "type": "string", "required": false }
       ]
     }
   ],

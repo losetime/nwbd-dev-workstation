@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { inSkippedSection, inputSkipped } from './skip-util.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -63,6 +64,7 @@ const TYPE_CHECKERS = {
 function checkField(container, field, basePath) {
   const path = basePath ? `${basePath}.${field.name}` : field.name;
   const value = container?.[field.name];
+  const provenanceOptional = path.startsWith('skipped_inputs[');
 
   // D1 存在性与类型
   if (value === undefined || value === null) {
@@ -93,7 +95,7 @@ function checkField(container, field, basePath) {
     fail('D2', path, '必填数组为空');
   }
   const nonEmpty = !(typeof value === 'string' && value.trim() === '') && !(Array.isArray(value) && value.length === 0);
-  if (nonEmpty) checked.push({ path, type: field.type, value });
+  if (nonEmpty && !provenanceOptional) checked.push({ path, type: field.type, value });
 }
 
 function checkArray(arrDef, key, rows, basePath) {
@@ -149,6 +151,10 @@ for (const s of schema.scalars) {
 // ---- 数组区 ----
 for (const arr of schema.arrays) {
   if (!switchOn(arr.conditionalOn)) { notes.push(`跳过（开关 ${arr.conditionalOn} 关闭）：${arr.path}`); continue; }
+  if (arr.skipIfInputSkipped && inputSkipped(data, arr.skipIfInputSkipped)) {
+    notes.push(`跳过（输入 ${arr.skipIfInputSkipped} 已跳过）：${arr.path}`);
+    continue;
+  }
   const key = arr.path.replace('[]', '');
   const rows = get(data, key);
   if (rows === undefined) {
@@ -170,6 +176,7 @@ for (const obj of schema.objects) {
 // ---- 叙述区 ----
 for (const sec of schema.prose) {
   if (!switchOn(sec.conditionalOn)) { notes.push(`跳过（开关 ${sec.conditionalOn} 关闭）：prose.${sec.section}`); continue; }
+  if (inSkippedSection(data, sec.section)) { notes.push(`跳过（阶段已跳过）：prose.${sec.section}`); continue; }
   const container = data.prose?.[sec.section];
   if (container == null || typeof container !== 'object') { fail('D1', `prose.${sec.section}`, '叙述节缺失'); continue; }
   for (const f of sec.fields) checkField(container, f, `prose.${sec.section}`);

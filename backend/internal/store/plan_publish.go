@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strconv"
 	"strings"
@@ -64,7 +66,51 @@ func PlanApplyFromDoc(doc plandoc.Document) ProjectPlanApply {
 			apply.LaborBudget = planWan(labor)
 		}
 	}
+
+	for _, row := range doc.Risks {
+		desc := strings.TrimSpace(row.Description)
+		if desc == "" {
+			continue
+		}
+		description := desc
+		if note := strings.TrimSpace(row.Note); note != "" {
+			description += "\n备注：" + note
+		}
+		risk := PlanRisk{
+			Title:       desc,
+			Description: description,
+			Type:        normalizeRiskType(row.Type),
+			Level:       "中",
+			Action:      strings.TrimSpace(row.Solution),
+		}
+		risk.SourceKey = riskSourceKey(risk)
+		apply.Risks = append(apply.Risks, risk)
+	}
 	return apply
+}
+
+// normalizeRiskType 把策划书风险类型归一到风险管理枚举，无法识别时归「其他」。
+func normalizeRiskType(raw string) string {
+	s := strings.TrimSpace(raw)
+	for _, t := range []string{"资源", "进度", "经费", "客户", "技术"} {
+		if strings.Contains(s, t) {
+			return t
+		}
+	}
+	return "其他"
+}
+
+// riskSourceKey 生成策划风险的内容指纹，用于重复回填时去重。
+func riskSourceKey(r PlanRisk) string {
+	raw := strings.Join([]string{
+		normalizeRiskType(r.Type),
+		strings.TrimSpace(r.Title),
+		strings.TrimSpace(r.Description),
+		strings.TrimSpace(r.Action),
+		strings.TrimSpace(r.Impact),
+	}, "\x00")
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
 func parsePlanDate(raw string) (time.Time, bool) {
