@@ -177,7 +177,6 @@ const canBindRepo = computed(() => supportsPackages.value && (isOwner.value || c
 const packagePassed = computed(() => packages.value.filter((p) => p.status === "已通过").length);
 const repoUrl = ref("");
 const repoBranch = ref("main");
-const projectCode = ref("");
 const repoForm = ref({ repo_url: "", default_branch: "main" });
 const repoSaving = ref(false);
 const mcpManifest = ref<McpManifest | null>(null);
@@ -433,7 +432,6 @@ async function load(silent = false): Promise<void> {
         isOwner.value = data.is_owner;
         repoUrl.value = data.repo_url || "";
         repoBranch.value = data.default_branch || "main";
-        projectCode.value = data.project_code || "";
         if (supportsPackages.value && !mcpManifest.value && !mcpManifestLoading.value) {
             void loadMcpManifest();
         }
@@ -1261,7 +1259,7 @@ onUnmounted(() => {
 
                         <ol class="mt-3 list-decimal space-y-2 pl-5 text-[11.5px] leading-6 text-ink-soft">
                             <li>
-                                <span class="font-medium text-ink">复制连接清单</span>：把下方清单 JSON 复制给 opencode / Codex 等支持 MCP 的 Agent（也可在「用户信息 → Agent 接入」获取同一份清单）。
+                                <span class="font-medium text-ink">先安装连接</span>：点右上角复制连接清单，把清单发给 opencode / Codex 等本地 Agent，让它帮你安装并配置好研发工作台的连接（也可在「用户信息 → Agent 接入」里获取同一份清单）。
                                 <p v-if="mcpManifestLoading" class="mt-1 text-[11px] text-ink-faint">正在读取 MCP 连接清单…</p>
                                 <p v-else-if="mcpManifestError" class="mt-1 text-[11px] text-danger">
                                     {{ mcpManifestError }}
@@ -1272,36 +1270,27 @@ onUnmounted(() => {
                                     class="mt-1 max-h-52 overflow-auto rounded-md border border-line bg-paper px-3 py-2 font-mono text-[10.5px] leading-relaxed text-ink-soft"
                                 >{{ mcpManifestText }}</pre>
                                 <p v-if="mcpManifestText" class="mt-1 text-[10.5px] text-ink-faint">
-                                    清单只包含平台地址、安装包地址与启动命令，不包含访问令牌。
+                                    清单只包含平台地址和安装信息，不包含访问令牌。
                                 </p>
                             </li>
                             <li>
-                                <span class="font-medium text-ink">安装并注册 MCP</span>：让 Agent 按自身配置格式安装并注册 <code class="font-mono text-[10.5px]">nwbd</code> MCP（stdio）。
+                                <span class="font-medium text-ink">首次授权</span>：第一次使用时按提示在浏览器里点一下确认授权，之后本地 Agent 就能直接连上研发工作台。
                             </li>
                             <li>
-                                <span class="font-medium text-ink">授权登录</span>：Agent 调用 <code class="font-mono text-[10.5px]">auth_start</code>，在浏览器确认授权后再调用 <code class="font-mono text-[10.5px]">auth_status</code> 确认登录。
-                            </li>
-                            <li>
-                                <span class="font-medium text-ink">绑定项目仓库</span>：调用 <code class="font-mono text-[10.5px]">project_repo_bind</code>。
-                                <div class="mt-1 rounded-md border border-line bg-paper px-3 py-2 font-mono text-[10.5px] leading-relaxed text-ink-soft">
-                                    <div>project_code: {{ projectCode || "（当前项目编号）" }}</div>
-                                    <div>repo_url: {{ repoUrl || "（请先在代码仓库中绑定）" }}</div>
-                                    <div>default_branch: {{ repoBranch || "main" }}</div>
+                                <span class="font-medium text-ink">用说话的方式安排任务</span>：不需要记命令，直接跟本地 Agent 说清楚要做什么就行，例如：
+                                <div class="mt-1 space-y-1 rounded-md border border-line bg-paper px-3 py-2 text-[11px] text-ink-soft">
+                                    <p>“帮我看看研发工作台里分配给我的编码任务。”</p>
+                                    <p>“把这条任务的任务包拉下来，按任务包把代码改完。”</p>
+                                    <p>“做完后把改动和修改说明提交回研发工作台。”</p>
                                 </div>
-                                <p v-if="!repoUrl" class="mt-1 text-[10.5px] text-amber-700">
-                                    当前任务尚未绑定代码仓库，请先在上方「代码仓库」绑定后再执行编码。
-                                </p>
                             </li>
                             <li>
-                                <span class="font-medium text-ink">拉取任务包并执行</span>：依次调用
-                                <code class="font-mono text-[10.5px]">task_list</code> →
-                                <code class="font-mono text-[10.5px]">task_packages</code> →
-                                <code class="font-mono text-[10.5px]">task_pull</code>，由宿主 Agent 在本地执行任务（任务 ID：<code class="font-mono text-[10.5px]">{{ task.id }}</code>）。
-                            </li>
-                            <li>
-                                <span class="font-medium text-ink">回传产出</span>：完成后调用 <code class="font-mono text-[10.5px]">task_submit</code> 上传 diff / 变更文件 zip / <code class="font-mono text-[10.5px]">CHANGES.md</code>；MCP 不启动子 Agent，提交后任务转为待复核，不自动完成任务。
+                                <span class="font-medium text-ink">本地执行与回传</span>：本地 Agent 会在电脑上完成编码、改文件和自测，完成后把改动提交回研发工作台；提交后任务会进入待复核，不会自动完成，需要项目经理确认。
                             </li>
                         </ol>
+                        <p v-if="!repoUrl" class="mt-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
+                            当前任务还没有绑定代码仓库，请先在上方「代码仓库」里绑定地址，再让本地 Agent 开始编码。
+                        </p>
                     </section>
 
                     <section v-if="supportsPackages && task.status !== '已废弃'" class="shell-card px-5 py-4">
