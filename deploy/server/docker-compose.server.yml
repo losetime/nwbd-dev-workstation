@@ -133,6 +133,7 @@ services:
       MOCK_ADDR: ":8788"
       DEV_SYNC_URL: http://api-mock:8000/internal/dev/rebuild
       DEV_CLEAR_URL: http://api-mock:8000/internal/dev/clear-projects
+      DEV_CLEAR_PROJECT_URL: http://api-mock:8000/internal/dev/clear-project
     depends_on:
       api-mock:
         condition: service_healthy
