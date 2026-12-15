@@ -127,14 +127,15 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 
 ## 4. 生产部署
 
-生产使用 `deploy/docker-compose.prod.yml`（或 `deploy/server/docker-compose.server.yml`）：
+生产使用 `deploy/server/docker-compose.server.yml`（服务器 `47.95.249.44`，域名 `devpm.workbench.nwbd.net`）：
 
-- 不自带 PostgreSQL，复用宿主机 `nova-postgres` 的 `nwbd_workstation` 库
-- 文件管理走 Nextcloud/线上文件管理公开接口
-- web 只监听 `127.0.0.1:8090`，api 只监听本机 `8092`，由宿主机 Caddy/nginx 对外提供 HTTPS（参考 `deploy/server/`）
-- 钉钉审批事件流只能有一个 `consumer` 实例在运行
+- 不自带 PostgreSQL 和 Nextcloud：数据库复用 `postgres-dev`（5433）上的 `devpm_workbench` 库，文件走 `https://files.workbench.nwbd.net`
+- 后端使用同一个 `nwbd-dev-workstation-api:latest` 镜像运行 `api / consumer / worker / runner / reconcile`，测试环境额外运行 `api-mock + mock-approval`
+- 前端不单独起 web 容器：`frontend/dist` 静态文件放到共享 nginx 的 `/docker_data/nginx/html/nwbd-dev-workstation/`，共享 nginx 对外提供 HTTPS，并把 `/api/` 反代到宿主 `9092`
+- 沙箱使用独立的 `nwbd-sandbox:latest` 镜像，`runner` 挂载宿主机 `docker.sock` 按任务启动一次性容器
+- 钉钉审批事件流只能有一个 `consumer` 实例在运行；测试环境 `/mock/` 由 nginx Basic Auth 保护
 
-构建/发版步骤见 `deploy/server/README.md`；切换域名只改反向代理与 `PUBLIC_BASE_URL` / `LOGIN_REDIRECT`，无需重建镜像。
+旧的生产配置 `deploy/docker-compose.prod.yml` 已删除。完整构建、发版、清空测试库、验证与回滚步骤见 `deploy/server/README.md`。
 
 ## 5. 关键配置
 

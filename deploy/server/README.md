@@ -1,107 +1,187 @@
-# 新服务器部署清单（47.95.249.44 / devpm.workbench.nwbd.net）
+# 新服务器部署与发版清单
 
 ## 0. 目标形态
 
-- 一个镜像：`nwbd-dev-workstation-api:latest`（amd64），跑 5 个容器：
+- 服务器：`47.95.249.44`
+- 域名：`https://devpm.workbench.nwbd.net`
+- 使用配置：`deploy/server/docker-compose.server.yml`
+- 一个后端镜像 `nwbd-dev-workstation-api:latest`（linux/amd64）跑 5 个服务：
   `api` / `consumer` / `worker` / `runner` / `reconcile`
 - 测试环境额外跑 `api-mock` + `mock-approval`：
-  - 主 `api` 仍走真实钉钉审批
+  - 主 `api` 走真实钉钉审批
   - `api-mock` 的审批客户端指向 `mock-approval`，只给 mock 控制台种子/清空数据
   - 控制台入口 `https://devpm.workbench.nwbd.net/mock/`，nginx Basic Auth 保护
-- 前端：静态 dist，放 `/docker_data/nginx/html/nwbd-dev-workstation/`
-- 入口：共享 nginx，域名 `devpm.workbench.nwbd.net`，`/api/` 反代到宿主 `9092`
-  - owner 决定 9092 绑 `0.0.0.0`，由阿里云安全组封禁（不要对公网开放）
-- 数据库：`postgres-dev`（宿主 5433），新库 `devpm_workbench`，新用户 `nwbd_devpm`
+- 前端：静态 `dist`，放 `/docker_data/nginx/html/nwbd-dev-workstation/`，由共享 nginx 对外提供 HTTPS
+- 后端 API：宿主 `9092`（由安全组限制公网访问），共享 nginx 将 `/api/` 反代到 `host.docker.internal:9092`
+- 数据库：宿主 `postgres-dev`（5433）上的 `devpm_workbench` 库，用户 `nwbd_devpm`
+  - 不要使用或修改同一实例上的其他库
 - 文件：Nextcloud `https://files.workbench.nwbd.net`，根目录 `项目`
 - 预览：kkFileView `https://preview.workbench.nwbd.net`
+- 沙箱：`runner` 挂载 `/var/run/docker.sock`，按任务启动一次性 `nwbd-sandbox:latest` 容器
 
-## 1. 本地准备（我们）
+## 1. 发布前本地准备
+
+### 1.1 打包新版 nwai / MCP
+
+线上 `/install/nwai-windows.zip` 由 nginx 从前端静态目录直接提供；MCP 代码更新后必须重新打包并放进前端 `public/install`，否则用户安装到的是旧版 MCP。
 
 ```bash
-# 后端镜像（linux/amd64）
-docker build --platform linux/amd64 -t nwbd-dev-workstation-api:latest backend
-docker save -o nwbd-dev-workstation-api.tar nwbd-dev-workstation-api:latest
-
-# 沙箱镜像（linux/amd64，含 LibreOffice，较大）
-docker build --platform linux/amd64 -t nwbd-sandbox:latest deploy/sandbox
-docker save -o nwbd-sandbox.tar nwbd-sandbox:latest
-
-# 前端
-cd frontend && npm ci && npm run build
-# 产出 frontend/dist → 服务器 /docker_data/nginx/html/nwbd-dev-workstation/
+cd tools/nwai
+npm run pack
+cp dist/nwai-windows.zip ../frontend/public/install/nwai-windows.zip
+cp install/install-nwai.ps1 ../frontend/public/install/install-nwai.ps1
 ```
 
-另外准备：
+### 1.2 构建前端
 
-- `model.env`（只含 `NWBD_WS_MODEL_API_KEY=...`，chmod 600）
-- `.env.server`（参考 `.env.server.example`，密码/密钥由部署人写入）
+```bash
+cd frontend
+npm ci
+npm run type-check
+npm run build
+```
 
-## 2. 服务器步骤（阿福）
+确认产物中带有：
 
-1. 建目录：
-   `/docker_images/nwbd-dev-workstation/deploy/`
-2. `docker load` 两个 tar
-3. 建库建用户（不要动 `infisical_db`）：
+- 新版页面静态资源
+- `dist/install/nwai-windows.zip`（新版 MCP）
+- `dist/install/install-nwai.ps1`
 
-   ```sql
-   CREATE USER nwbd_devpm WITH PASSWORD '<random>';
-   CREATE DATABASE devpm_workbench OWNER nwbd_devpm;
-   ```
+### 1.3 构建后端镜像（linux/amd64）
 
-4. 上传 `docker-compose.server.yml`、`.env.server`、`model.env`
-5. `docker compose -f docker-compose.server.yml up -d`
-   - api 启动时自动跑迁移 0001–0071
-6. 上传前端 dist 到 `/docker_data/nginx/html/nwbd-dev-workstation/`
-7. 写 `/docker_data/nginx/conf.d/nwbd-dev-workstation.conf`（本目录已带）
-8. 证书：
-   - `01-http-acme.conf` 的 server_name 加 `devpm.workbench.nwbd.net`
-   - `issue.sh` 的 `-d` 列表加同一域名
-   - 跑 `issue.sh`，再 `reload.sh`
-9. `docker exec nginx nginx -t` 后 reload
+```bash
+docker build --platform linux/amd64 \
+  -t nwbd-dev-workstation-api:<版本> \
+  -t nwbd-dev-workstation-api:latest \
+  backend
+docker save -o nwbd-dev-workstation-api-<版本>.tar nwbd-dev-workstation-api:latest
+```
 
-## 3. 切换与停旧（需要 owner 点头）
+### 1.4 构建沙箱镜像（linux/amd64）
 
-顺序：
+沙箱镜像包含 LibreOffice、中文字体、Graphviz、Pandoc、Python 文档/表格/PDF 依赖和固定版本 OpenCode。只要 `deploy/sandbox` 有改动，就重新构建：
 
-1. 先停老服务器 `nwbd-fm-consumer`（防止和新 consumer 抢 03 事件、重复建目录/评论）
-2. 新环境验证通过后，再停老服务器 `nwbd-ws-api`、`nwbd-ws-web`
-3. 老 file-manage 的钉钉应用订阅按需取消
+```bash
+docker build --platform linux/amd64 \
+  --build-arg APT_MIRROR=http://mirrors.aliyun.com/debian \
+  --build-arg PIP_INDEX=https://mirrors.aliyun.com/pypi/simple \
+  --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
+  -t nwbd-sandbox:latest deploy/sandbox
+docker save -o nwbd-sandbox-<版本>.tar nwbd-sandbox:latest
+```
+
+当前沙箱已包含：
+
+- LibreOffice：`libreoffice-impress`、`libreoffice-writer`、`libreoffice-core`
+- 图形与文档工具：`graphviz`、`pandoc`、`poppler-utils`
+- Python：`python-pptx`、`python-docx`、`lxml`、`pillow`、`pymupdf`、`markitdown[docx]`、`openpyxl`、`pypdf`
+
+## 2. 服务器环境准备
+
+- 目录：`/docker_images/nwbd-dev-workstation/deploy/`
+- 配置：`.env.server`（不入库）和 `model.env`（只含 `NWBD_WS_MODEL_API_KEY=...`，chmod 600）
+- 确认 `.env.server` 中至少包含：
+  - `NWBD_WS_PUBLIC_BASE_URL=https://devpm.workbench.nwbd.net`
+  - `NWBD_WS_LOGIN_REDIRECT=https://devpm.workbench.nwbd.net/login`
+  - `NWBD_WS_CORS_ORIGINS=https://devpm.workbench.nwbd.net`
+  - 数据库连接指向 `postgres-dev:5433/devpm_workbench`
+  - 钉钉登录/审批、Nextcloud、技能库、模型、预览、回调通知等凭据
+- 确认只有这一套新环境在运行；不要同时启动老服务器或第二个 `consumer`。
+
+## 3. 发版步骤
+
+### 3.1 上传并加载镜像
+
+把 `nwbd-dev-workstation-api-<版本>.tar`、`nwbd-sandbox-<版本>.tar` 上传到 `/docker_images/nwbd-dev-workstation/`，然后：
+
+```bash
+docker load -i /docker_images/nwbd-dev-workstation/nwbd-dev-workstation-api-<版本>.tar
+docker load -i /docker_images/nwbd-dev-workstation/nwbd-sandbox-<版本>.tar
+```
+
+### 3.2 重建测试数据库（推荐）
+
+当前线上都是测试数据，发版时直接重建 `devpm_workbench`，无需保留旧数据，也不需要手工处理历史任务包状态：
+
+1. 先停止新环境应用容器，确保没有数据库连接占用；
+2. 只删除并重建 `devpm_workbench` 数据库，保留 `nwbd_devpm` 用户和密码；
+3. **不要动 `postgres-dev` 实例上的其他数据库**；
+4. 启动新版 `api`，由它自动执行 0001–当前最新（当前为 `0098_task_package_execution_status`）迁移。
+
+### 3.3 启动服务
+
+先启动 API，确认迁移和健康检查成功：
+
+```bash
+cd /docker_images/nwbd-dev-workstation/deploy
+docker compose -f docker-compose.server.yml up -d --force-recreate api
+docker compose -f docker-compose.server.yml ps
+docker compose -f docker-compose.server.yml logs --tail=100 api
+```
+
+再启动/重建其余服务：
+
+```bash
+docker compose -f docker-compose.server.yml up -d --force-recreate \
+  api-mock consumer worker runner reconcile mock-approval
+```
+
+注意：
+
+- `api` 只能有一个
+- `consumer` 只能有一个，避免钉钉审批事件重复消费
+- `runner` 需要有 `docker.sock` 权限，并能在宿主机上看到 `nwbd-sandbox:latest`
+- `api-mock` 与 `mock-approval` 只通过共享 nginx 的 `/mock/` 暴露，不对公网直接发端口
+
+### 3.4 发布前端与 MCP 安装包
+
+把 `frontend/dist/` 下全部内容覆盖到：
+
+```text
+/docker_data/nginx/html/nwbd-dev-workstation/
+```
+
+确认目录下有新版：
+
+```text
+install/nwai-windows.zip
+install/install-nwai.ps1
+```
+
+如果共享 nginx 配置有修改，执行 `docker exec nginx nginx -t && docker exec nginx nginx -s reload`。
 
 ## 4. 验证清单
 
+### 基础
+
 - [ ] `https://devpm.workbench.nwbd.net/api/health` 返回 ok
-- [ ] 首页静态资源正常，刷新子路由不 404
+- [ ] 首页正常，子路由刷新不 404，静态资源为新版本
 - [ ] 钉钉扫码登录成功（回调地址已登记）
-- [ ] 04 审批 Stream：任务状态能实时回写
-- [ ] 合同审批建项目 → 目录 + 14 个子目录 + 评论
-- [ ] 文件预览：`/onlinePreview` 能打开项目里的 docx
-- [ ] `reconcile` 容器启动日志正常，日/月对账无报错
-- [ ] 项目创建通知、启动确认提议、执行配置默认跳过生效
-- [ ] 页头「切换用户」可用（`NWBD_WS_ACT_AS_ENABLED=true`）
-- [ ] `https://devpm.workbench.nwbd.net/mock/` 能打开，种子合同能建项目、清空能删项目
-- [ ] 沙箱任务能跑（runner 有 docker.sock、sandbox 镜像已加载）
+- [ ] 04 项目策划审批 Stream：任务状态能实时回写
+- [ ] 合同审批建项目 → 目录 + 子目录 + 评论正常
+
+### 本次任务包与 MCP 改动
+
+- [ ] 数据库迁移到 0098；`task_package` 有 `status_description`、`status_updated_at`
+- [ ] 任务包状态只有 `待执行 / 执行中 / 已完成`
+- [ ] 任务包下方显示最新状态描述、任务包名称、更新时间，更新时覆盖旧描述
+- [ ] 编码/自测试任务页面不显示待确认产出和右下角文件产出区
+- [ ] `/api/mcp/manifest` 返回 `https://devpm.workbench.nwbd.net/install/nwai-windows.zip`
+- [ ] 新安装的 nwai 包含新版 MCP（支持 `task_package_update` 和单任务包 `task_submit`）
+- [ ] 本地测试任务：更新任务包描述 → 自动变执行中；提交时自动 commit/push，只把当前任务包置为已完成
+
+### 技能沙箱与文件
+
+- [ ] `docker run --rm nwbd-sandbox:latest sh -c 'which soffice dot pandoc; python3 -c "import openpyxl, pypdf, pptx, docx, lxml, fitz; print(\"ok\")"'` 通过
+- [ ] 技能任务能正常启动沙箱并产出；TT34 智能核对、总体技术方案图表、需求分析 Word 产出正常
 - [ ] 产出上传 / 归档到 Nextcloud 正常
+- [ ] 文件预览 `/onlinePreview` 正常
+- [ ] `/mock/` 能打开，种子/清空测试数据正常
+- [ ] `reconcile` 容器日志正常
+- [ ] 项目结束通知、质量部通知、采购比价接口正常
 
-## 5. 已确认 / 待确认
+## 5. 回滚说明
 
-已确认：
-
-- 域名 `devpm.workbench.nwbd.net`，DNS 已解析，证书已签发（含 25 域名）
-- 数据库 `devpm_workbench` / 用户 `nwbd_devpm`，全新空库，不迁老数据
-- 迁移 0001–0071 已跑；本轮 0072 由 api 启动自动执行
-- 镜像 tar 放 `/docker_images/nwbd-dev-workstation/`，前端放 `/docker_data/nginx/html/nwbd-dev-workstation/`
-- 模型走公司百炼 `compatible-mode/v1` + `deepseek-v4.1-flash-1017`
-
-已完成：
-
-- 老服务已停：`nwbd-fm-consumer`、`nwbd-fm-api/web`、`nwbd-ws-api/web`（保留可 `docker start` 恢复）
-- 老系统角色同步已用 `ROLE_SYNC_MINUTES=5256000` 关闭，避免继续消耗钉钉 API
-
-待确认：
-
-- 钉钉应用 `dingt1c8vzpm9tdbvcvr` 回调地址加 `https://devpm.workbench.nwbd.net/login`
-
-## 6. 安全提醒（阿福实测）
-
-服务器安全组目前对公网开放了：`5432`（共享 postgres）、`5433`（postgres-dev）、`9001`（nw-workbench）、`9900`（minio）。建议一并收紧；9092 按 owner 决定绑 `0.0.0.0`，必须用安全组封掉。
-
+- 旧后端镜像和旧前端静态目录发版前可各保留一份；沙箱旧镜像也可保留一份再加载新镜像。
+- 因为测试库会在发版时重建，回滚旧版本时需要同时恢复旧镜像/旧前端，并把 `devpm_workbench` 重建回旧版本启动时能自动迁移的空库，再启动旧 `api`（不要在新库结构上直接跑旧镜像）。
+- 如只是防意外，发版前可先 `docker tag nwbd-dev-workstation-api:latest nwbd-dev-workstation-api:rollback-<日期>`，前端目录备份一份。
