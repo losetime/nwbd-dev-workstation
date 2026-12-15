@@ -31,15 +31,15 @@ type Result struct {
 
 // Notifier 负责一次归档通知的发送。
 type Notifier struct {
-	url             string
-	appID           string
-	secret          string
-	source          string
-	nextcloudBase   string
-	nextcloudRoot   string
-	http            *http.Client
-	store           *store.Store
-	log             *slog.Logger
+	url           string
+	appID         string
+	secret        string
+	source        string
+	nextcloudBase string
+	nextcloudRoot string
+	http          *http.Client
+	store         *store.Store
+	log           *slog.Logger
 }
 
 var active *Notifier
@@ -148,7 +148,7 @@ func (n *Notifier) post(ctx context.Context, body map[string]any) (Result, error
 		if err != nil {
 			return Result{}, err
 		}
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 
 		resp, err := n.http.Do(req)
 		if err != nil {

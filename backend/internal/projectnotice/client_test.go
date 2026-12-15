@@ -18,7 +18,7 @@ func TestSendProjectClosedNotice(t *testing.T) {
 		if r.Method != http.MethodPost {
 			t.Fatalf("method = %s, want POST", r.Method)
 		}
-		if ct := r.Header.Get("Content-Type"); ct != "application/json" {
+		if ct := r.Header.Get("Content-Type"); ct != "application/json; charset=utf-8" {
 			t.Fatalf("content-type = %q", ct)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {

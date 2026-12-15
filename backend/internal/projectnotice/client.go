@@ -98,7 +98,7 @@ func (n *Notifier) send(ctx context.Context, project *store.Project) error {
 		if err != nil {
 			return err
 		}
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 
 		resp, err := n.http.Do(req)
 		if err != nil {
