@@ -117,12 +117,41 @@ var contractNodes = []nodeDef{
 	{"contract_01", "\u5408\u540c\u5ba1\u6279", "originator", "合同"},
 }
 
+var changeNodes = []nodeDef{
+	{"change_01", "\u53d8\u66f4\u5ba1\u6279", "originator", "变更"},
+}
+
+const (
+	defaultContractProcessCode    = "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"
+	defaultProcurementProcessCode = "PROC-RIYJB6OV-4J3MFJJ8O47C42WY07Q82-DMYF8F4J-2"
+	defaultChangeProcessCode      = "PROC-CA89833F-7725-4098-811D-9F52F3FDBA4D"
+	defaultPlanProcessCode        = "PROC-2E309DC0-76E4-47D4-94C4-F0A2780B4100"
+)
+
+func contractProcessCode() string {
+	return env("MOCK_CONTRACT_PROCESS_CODE", defaultContractProcessCode)
+}
+
+func procurementProcessCode() string {
+	return env("MOCK_PROCUREMENT_PROCESS_CODE", defaultProcurementProcessCode)
+}
+
+func changeProcessCode() string {
+	return env("MOCK_CHANGE_PROCESS_CODE", defaultChangeProcessCode)
+}
+
+func planProcessCode() string {
+	return env("MOCK_PLAN_PROCESS_CODE", defaultPlanProcessCode)
+}
+
 func flowNodes(processCode string) []nodeDef {
 	switch strings.TrimSpace(processCode) {
-	case env("MOCK_PROCUREMENT_PROCESS_CODE", "PROC-RIYJB6OV-4J3MFJJ8O47C42WY07Q82-DMYF8F4J-2"):
+	case procurementProcessCode():
 		return procurementNodes
-	case env("MOCK_CONTRACT_PROCESS_CODE", "PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F"):
+	case contractProcessCode():
 		return contractNodes
+	case changeProcessCode():
+		return changeNodes
 	default:
 		return planningNodes
 	}
@@ -315,8 +344,16 @@ func (s *server) handleInstances(w http.ResponseWriter, r *http.Request) {
 		}
 		id := fmt.Sprintf("MOCK-04-%d", time.Now().UnixNano())
 		title := "mock提交的04_项目策划流程"
-		if req.ProcessCode == env("MOCK_PROCUREMENT_PROCESS_CODE", "PROC-RIYJB6OV-4J3MFJJ8O47C42WY07Q82-DMYF8F4J-2") {
+		switch strings.TrimSpace(req.ProcessCode) {
+		case procurementProcessCode():
+			id = fmt.Sprintf("MOCK-PROC-%d", time.Now().UnixNano())
 			title = "mock提交的采购审批"
+		case contractProcessCode():
+			id = fmt.Sprintf("MOCK-CONTRACT-%d", time.Now().UnixNano())
+			title = "mock提交的03_销售合同签订"
+		case changeProcessCode():
+			id = fmt.Sprintf("MOCK-CHG-%d", time.Now().UnixNano())
+			title = "mock提交的变更审批"
 		}
 		inst := &instance{
 			ID: id, Title: title, Status: "RUNNING",
@@ -437,12 +474,396 @@ func (s *server) detail(inst *instance) map[string]any {
 	return out
 }
 
-func (s *server) currentNode(inst *instance) string {
+type mockProjectGroup struct {
+	Key                string
+	ProjectCode        string
+	Name               string
+	ContractInstanceID string
+	Customer           string
+	Amount             string
+	Manager            string
+	HasContract        bool
+	Instances          []*instance
+}
+
+func formValueText(inst *instance, names ...string) string {
+	if inst == nil {
+		return ""
+	}
+	for _, want := range names {
+		for _, f := range inst.Form {
+			if strings.EqualFold(strings.TrimSpace(f.Name), want) {
+				if v := strings.TrimSpace(f.Value); v != "" {
+					return v
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func formValueContaining(inst *instance, token string) (formValue, bool) {
+	if inst == nil {
+		return formValue{}, false
+	}
+	for _, f := range inst.Form {
+		if strings.Contains(f.Name, token) {
+			return f, true
+		}
+	}
+	return formValue{}, false
+}
+
+func personFromForm(f formValue) string {
+	v := strings.TrimSpace(f.Value)
+	if strings.HasPrefix(v, "[") {
+		var ids []string
+		if json.Unmarshal([]byte(v), &ids) == nil && len(ids) > 0 {
+			return ids[0]
+		}
+		var objs []struct {
+			EmplID string `json:"emplId"`
+			UserID string `json:"userId"`
+			Name   string `json:"name"`
+		}
+		if json.Unmarshal([]byte(v), &objs) == nil && len(objs) > 0 {
+			if objs[0].Name != "" {
+				return objs[0].Name
+			}
+			if objs[0].EmplID != "" {
+				return objs[0].EmplID
+			}
+			if objs[0].UserID != "" {
+				return objs[0].UserID
+			}
+		}
+	}
+	if v != "" {
+		return v
+	}
+	ext := strings.TrimSpace(f.ExtValue)
+	if strings.HasPrefix(ext, "[") {
+		var objs []struct {
+			EmplID string `json:"emplId"`
+			Name   string `json:"name"`
+		}
+		if json.Unmarshal([]byte(ext), &objs) == nil && len(objs) > 0 {
+			if objs[0].Name != "" {
+				return objs[0].Name
+			}
+			if objs[0].EmplID != "" {
+				return objs[0].EmplID
+			}
+		}
+	}
+	return ""
+}
+
+func approvalKind(inst *instance) string {
+	pc := strings.TrimSpace(inst.ProcessCode)
+	switch {
+	case pc != "" && pc == contractProcessCode():
+		return "contract"
+	case pc != "" && pc == procurementProcessCode():
+		return "procurement"
+	case pc != "" && pc == changeProcessCode():
+		return "change"
+	case pc != "" && pc == planProcessCode():
+		return "plan"
+	case strings.Contains(inst.Title, "03_") || strings.Contains(inst.Title, "销售合同签订"):
+		return "contract"
+	case strings.Contains(inst.Title, "采购审批"):
+		return "procurement"
+	case strings.Contains(inst.Title, "变更审批"):
+		return "change"
+	case strings.Contains(inst.Title, "04_") || strings.Contains(inst.Title, "项目策划"):
+		return "plan"
+	default:
+		return "other"
+	}
+}
+
+func isContractApproval(inst *instance) bool {
+	return inst != nil && approvalKind(inst) == "contract"
+}
+
+func projectRawCode(inst *instance) string {
+	if inst == nil {
+		return ""
+	}
+	for _, f := range inst.Form {
+		name := strings.TrimSpace(f.Name)
+		if strings.Contains(name, "项目代号") || strings.Contains(name, "项目编号") ||
+			strings.Contains(name, "项目编码") || strings.Contains(name, "合同实例") {
+			if v := strings.TrimSpace(f.Value); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+func projectAliasFor(inst *instance, aliases map[string]string) string {
+	if inst == nil || len(aliases) == 0 {
+		return ""
+	}
+	for _, f := range inst.Form {
+		name := strings.TrimSpace(f.Name)
+		if strings.Contains(name, "项目代号") || strings.Contains(name, "项目编号") ||
+			strings.Contains(name, "项目编码") || strings.Contains(name, "合同实例") {
+			if v := strings.TrimSpace(f.Value); v != "" {
+				if _, ok := aliases[v]; ok {
+					return v
+				}
+			}
+		}
+	}
+	for _, f := range inst.Form {
+		for _, raw := range []string{f.Value, f.ExtValue} {
+			v := strings.TrimSpace(raw)
+			if v == "" {
+				continue
+			}
+			if _, ok := aliases[v]; ok {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+// projectGroupsLocked 按项目归并审批实例：合同实例建立项目，其余审批通过
+// 项目代号 / 项目编号 / 合同实例号挂到同一个项目下。调用方需持有 s.mu。
+func (s *server) projectGroupsLocked() []*mockProjectGroup {
+	ids := make([]string, 0, len(s.instances))
+	for id := range s.instances {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	all := make([]*instance, 0, len(ids))
+	for _, id := range ids {
+		if inst := s.instances[id]; inst != nil {
+			all = append(all, inst)
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if !all[i].CreateTime.Equal(all[j].CreateTime) {
+			return all[i].CreateTime.Before(all[j].CreateTime)
+		}
+		return all[i].ID < all[j].ID
+	})
+
+	groups := map[string]*mockProjectGroup{}
+	order := make([]string, 0)
+	getGroup := func(key string) *mockProjectGroup {
+		if g := groups[key]; g != nil {
+			return g
+		}
+		g := &mockProjectGroup{Key: key}
+		groups[key] = g
+		order = append(order, key)
+		return g
+	}
+	aliases := map[string]string{}
+
+	// 第一轮：合同审批是项目起点，建立项目主键与别名（项目代号、合同实例号）。
+	for _, inst := range all {
+		if !isContractApproval(inst) {
+			continue
+		}
+		code := formValueText(inst, "项目代号", "项目编号", "项目编码")
+		key := code
+		if key == "" {
+			key = "contract:" + inst.ID
+		}
+		g := getGroup(key)
+		g.HasContract = true
+		if g.ProjectCode == "" {
+			g.ProjectCode = code
+		}
+		if g.ContractInstanceID == "" {
+			g.ContractInstanceID = inst.ID
+		}
+		if g.Name == "" {
+			g.Name = formValueText(inst, "项目名称", "合同名称")
+		}
+		if g.Customer == "" {
+			g.Customer = formValueText(inst, "客户单位", "甲方单位")
+		}
+		if g.Amount == "" {
+			g.Amount = formValueText(inst, "合同金额（元）", "合同金额", "金额（元）")
+		}
+		if g.Manager == "" {
+			if f, ok := formValueContaining(inst, "项目经理"); ok {
+				g.Manager = personFromForm(f)
+			}
+		}
+		aliases[inst.ID] = key
+		if code != "" {
+			aliases[code] = key
+		}
+		g.Instances = append(g.Instances, inst)
+	}
+
+	// 第二轮：其余审批按项目别名归到对应项目。
+	for _, inst := range all {
+		if isContractApproval(inst) {
+			continue
+		}
+		rawCode := projectRawCode(inst)
+		key := ""
+		if alias := projectAliasFor(inst, aliases); alias != "" {
+			key = aliases[alias]
+		}
+		if key == "" {
+			switch {
+			case rawCode != "":
+				key = rawCode
+			default:
+				key = "instance:" + inst.ID
+			}
+		}
+		g := getGroup(key)
+		if g.ProjectCode == "" && !strings.HasPrefix(key, "instance:") {
+			g.ProjectCode = key
+		}
+		if g.ContractInstanceID == "" && rawCode != "" && !strings.HasPrefix(key, "instance:") {
+			// 没有合同实例可对照时，先把表单里的关联编号同时作为清理定位依据；
+			// 平台清理接口会按项目编号或合同实例号回查项目。
+			g.ContractInstanceID = rawCode
+		}
+		if name := formValueText(inst, "项目名称"); name != "" && g.Name == "" {
+			g.Name = name
+		}
+		if g.Name == "" {
+			g.Name = formValueText(inst, "合同名称")
+		}
+		if g.Customer == "" {
+			g.Customer = formValueText(inst, "客户单位", "甲方单位")
+		}
+		if g.Manager == "" {
+			if f, ok := formValueContaining(inst, "项目经理"); ok {
+				g.Manager = personFromForm(f)
+			}
+		}
+		g.Instances = append(g.Instances, inst)
+	}
+
+	out := make([]*mockProjectGroup, 0, len(order))
+	for _, key := range order {
+		g := groups[key]
+		sort.SliceStable(g.Instances, func(i, j int) bool {
+			if !g.Instances[i].CreateTime.Equal(g.Instances[j].CreateTime) {
+				return g.Instances[i].CreateTime.Before(g.Instances[j].CreateTime)
+			}
+			return g.Instances[i].ID < g.Instances[j].ID
+		})
+		out = append(out, g)
+	}
+	return out
+}
+
+func instanceView(inst *instance, projectKey string) map[string]any {
+	nodeViews := make([]map[string]string, 0, len(instNodes(inst)))
+	for _, n := range instNodes(inst) {
+		key := n.Short
+		if key == "" {
+			key = n.Name
+		}
+		runes := []rune(n.Name)
+		nodeKey := ""
+		if len(runes) >= 2 {
+			nodeKey = string(runes[:2])
+		}
+		nodeViews = append(nodeViews, map[string]string{"k": nodeKey, "label": key})
+	}
+	return map[string]any{
+		"id": inst.ID, "title": inst.Title, "status": inst.Status, "result": inst.Result,
+		"node": currentNode(inst), "node_index": inst.Node, "nodes": nodeViews,
+		"create_time": inst.CreateTime.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02T15:04:05Z"),
+		"form":        inst.Form, "tasks": inst.Tasks, "operations": inst.Operations,
+		"project_key": projectKey, "kind": approvalKind(inst),
+	}
+}
+
+func currentNode(inst *instance) string {
 	nodes := instNodes(inst)
 	if inst.Node >= 0 && inst.Node < len(nodes) {
 		return nodes[inst.Node].Name
 	}
 	return ""
+}
+
+func (s *server) controlList(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	groups := s.projectGroupsLocked()
+	projects := make([]map[string]any, 0, len(groups))
+	flat := make([]map[string]any, 0, len(s.instances))
+	type projectEntry struct {
+		view   map[string]any
+		latest time.Time
+	}
+	entries := make([]projectEntry, 0, len(groups))
+	for _, g := range groups {
+		instViews := make([]map[string]any, 0, len(g.Instances))
+		running := 0
+		var latest time.Time
+		for _, inst := range g.Instances {
+			if inst.Status == "RUNNING" {
+				running++
+			}
+			if latest.IsZero() || inst.CreateTime.After(latest) {
+				latest = inst.CreateTime
+			}
+			view := instanceView(inst, g.Key)
+			instViews = append(instViews, view)
+			flat = append(flat, view)
+		}
+		name := strings.TrimSpace(g.Name)
+		if name == "" {
+			name = "未命名项目"
+		}
+		code := strings.TrimSpace(g.ProjectCode)
+		if code == "" {
+			code = strings.TrimSpace(g.ContractInstanceID)
+		}
+		view := map[string]any{
+			"key": g.Key, "project_code": code, "name": name,
+			"contract_instance_id": g.ContractInstanceID,
+			"customer":             g.Customer, "amount": g.Amount, "manager": g.Manager,
+			"count": len(g.Instances), "running_count": running,
+			"updated_at": latest.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02T15:04:05Z"),
+			"instances":  instViews,
+		}
+		if !g.HasContract && strings.HasPrefix(g.Key, "instance:") {
+			view["unlinked"] = true
+		}
+		// 待关联的实例先归到独立项目下，不隐藏。
+		if strings.HasPrefix(g.Key, "instance:") {
+			view["unlinked"] = true
+		}
+		projects = append(projects, view)
+		entries = append(entries, projectEntry{view: view, latest: latest})
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		ri, _ := entries[i].view["running_count"].(int)
+		rj, _ := entries[j].view["running_count"].(int)
+		if (ri > 0) != (rj > 0) {
+			return ri > 0
+		}
+		if !entries[i].latest.Equal(entries[j].latest) {
+			return entries[i].latest.After(entries[j].latest)
+		}
+		ki, _ := entries[i].view["key"].(string)
+		kj, _ := entries[j].view["key"].(string)
+		return ki < kj
+	})
+	projects = projects[:0]
+	for _, entry := range entries {
+		projects = append(projects, entry.view)
+	}
+	writeJSON(w, map[string]any{"instances": flat, "projects": projects})
 }
 
 func (s *server) seedContract(w http.ResponseWriter, r *http.Request) {
@@ -602,45 +1023,75 @@ func (s *server) clearInstance(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": ok, "project_code": projectCode, "instance_id": req.InstanceID, "message": message})
 }
 
+// clearProject 清空一个项目下的全部审批实例，并通知平台清理该项目数据与 Nextcloud 目录。
+func (s *server) clearProject(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ProjectKey  string `json:"project_key"`
+		ProjectCode string `json:"project_code"`
+		InstanceID  string `json:"instance_id"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+
+	s.mu.Lock()
+	var target *mockProjectGroup
+	for _, g := range s.projectGroupsLocked() {
+		if req.ProjectKey != "" && g.Key == req.ProjectKey {
+			target = g
+			break
+		}
+		if req.ProjectCode != "" && strings.EqualFold(strings.TrimSpace(g.ProjectCode), strings.TrimSpace(req.ProjectCode)) {
+			target = g
+			break
+		}
+		if req.InstanceID != "" {
+			if g.ContractInstanceID == req.InstanceID {
+				target = g
+				break
+			}
+			for _, inst := range g.Instances {
+				if inst.ID == req.InstanceID {
+					target = g
+					break
+				}
+			}
+			if target != nil {
+				break
+			}
+		}
+	}
+	if target == nil {
+		s.mu.Unlock()
+		writeJSON(w, map[string]any{"ok": false, "message": "项目不存在或审批实例已被清空"})
+		return
+	}
+	projectCode := strings.TrimSpace(target.ProjectCode)
+	instanceID := strings.TrimSpace(target.ContractInstanceID)
+	if instanceID == "" && len(target.Instances) > 0 {
+		instanceID = target.Instances[0].ID
+	}
+	count := len(target.Instances)
+	for _, inst := range target.Instances {
+		delete(s.instances, inst.ID)
+	}
+	s.persistLocked()
+	s.mu.Unlock()
+
+	ok, message := postDev("DEV_CLEAR_PROJECT_URL", map[string]string{
+		"project_code": projectCode, "instance_id": instanceID,
+	})
+	log.Printf("clear-project key=%q project_code=%q instance=%q removed=%d platform_ok=%v %s",
+		req.ProjectKey, projectCode, instanceID, count, ok, message)
+	writeJSON(w, map[string]any{
+		"ok": ok, "message": message, "removed": count,
+		"project_code": projectCode, "instance_id": instanceID,
+	})
+}
+
 // draftFile 返回一份可下载的合同初稿，替代原来的文件管理页面链接。
 func (s *server) draftFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `attachment; filename="contract-draft.pdf"`)
 	_, _ = w.Write([]byte(draftPDF))
-}
-
-func (s *server) controlList(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ids := make([]string, 0, len(s.instances))
-	for id := range s.instances {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	out := make([]map[string]any, 0, len(ids))
-	for _, id := range ids {
-		inst := s.instances[id]
-		nodeViews := make([]map[string]string, 0, len(instNodes(inst)))
-		for _, n := range instNodes(inst) {
-			key := n.Short
-			if key == "" {
-				key = n.Name
-			}
-			runes := []rune(n.Name)
-			nodeKey := ""
-			if len(runes) >= 2 {
-				nodeKey = string(runes[:2])
-			}
-			nodeViews = append(nodeViews, map[string]string{"k": nodeKey, "label": key})
-		}
-		out = append(out, map[string]any{
-			"id": inst.ID, "title": inst.Title, "status": inst.Status, "result": inst.Result,
-			"node": s.currentNode(inst), "node_index": inst.Node, "nodes": nodeViews,
-			"create_time": inst.CreateTime.In(time.FixedZone("CST", 8*3600)).Format("2006-01-02T15:04:05Z"),
-			"form":        inst.Form, "tasks": inst.Tasks, "operations": inst.Operations,
-		})
-	}
-	writeJSON(w, map[string]any{"instances": out})
 }
 
 func (s *server) controlAction(w http.ResponseWriter, r *http.Request) {
@@ -745,6 +1196,7 @@ func main() {
 	mux.HandleFunc("/mock/reset", s.reset)
 	mux.HandleFunc("/mock/clear-all", s.clearAll)
 	mux.HandleFunc("/mock/clear-instance", s.clearInstance)
+	mux.HandleFunc("/mock/clear-project", s.clearProject)
 	mux.HandleFunc("/mock/draft.pdf", s.draftFile)
 	mux.HandleFunc("/mock/instances/", s.controlAction)
 	mux.HandleFunc("/mock/instances", s.controlList)
