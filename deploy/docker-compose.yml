@@ -118,7 +118,7 @@ services:
       NWBD_WS_DEV_TOKEN: ${DEV_TOKEN:-local-dev}
       # 本地 mock 建项目时，自动上传合同文件到「售前与合同签订」
       NWBD_WS_MOCK_CONTRACT_DOCX: ${NWBD_WS_MOCK_CONTRACT_DOCX:-}
-      NWBD_WS_MOCK_CONTRACT_NAME: ${MOCK_CONTRACT_NAME:-课程考核管理系统-采购合同（修订版V1.1）.docx}
+      NWBD_WS_MOCK_CONTRACT_NAME: ${MOCK_CONTRACT_NAME:-课程考核管理系统-采购合同.docx}
       # Nextcloud 项目目录与文件归档
       NWBD_WS_NEXTCLOUD_BASE: ${NEXTCLOUD_BASE:-https://files.workbench.nwbd.net}
       NWBD_WS_NEXTCLOUD_USER: ${NEXTCLOUD_USER:-}
