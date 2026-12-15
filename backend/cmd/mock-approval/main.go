@@ -566,6 +566,39 @@ func (s *server) clearAll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": ok, "message": message})
 }
 
+// clearInstance 清空单个审批实例及其表单「项目编号」对应的平台项目，不影响其他项目。
+func (s *server) clearInstance(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		InstanceID string `json:"instance_id"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+
+	s.mu.Lock()
+	inst := s.instances[req.InstanceID]
+	if inst == nil {
+		s.mu.Unlock()
+		writeJSON(w, map[string]any{"ok": false, "message": "审批实例不存在"})
+		return
+	}
+	projectCode := ""
+	for _, f := range inst.Form {
+		if f.Name == "项目编号" {
+			projectCode = strings.TrimSpace(f.Value)
+			break
+		}
+	}
+	delete(s.instances, req.InstanceID)
+	s.persistLocked()
+	s.mu.Unlock()
+
+	if projectCode == "" {
+		writeJSON(w, map[string]any{"ok": false, "message": "实例表单缺少「项目编号」，仅清空了实例"})
+		return
+	}
+	ok, message := postDev("DEV_CLEAR_PROJECT_URL", map[string]string{"project_code": projectCode})
+	writeJSON(w, map[string]any{"ok": ok, "project_code": projectCode, "message": message})
+}
+
 // draftFile 返回一份可下载的合同初稿，替代原来的文件管理页面链接。
 func (s *server) draftFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/pdf")
@@ -708,6 +741,7 @@ func main() {
 	mux.HandleFunc("/mock/seed-contract", s.seedContract)
 	mux.HandleFunc("/mock/reset", s.reset)
 	mux.HandleFunc("/mock/clear-all", s.clearAll)
+	mux.HandleFunc("/mock/clear-instance", s.clearInstance)
 	mux.HandleFunc("/mock/draft.pdf", s.draftFile)
 	mux.HandleFunc("/mock/instances/", s.controlAction)
 	mux.HandleFunc("/mock/instances", s.controlList)

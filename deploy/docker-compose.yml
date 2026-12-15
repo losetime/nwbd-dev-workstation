@@ -407,6 +407,7 @@ services:
       DEV_SYNC_URL: ${DEV_SYNC_URL:-http://api:8000/internal/dev/rebuild}
       DEV_CLEAR_URL: ${DEV_CLEAR_URL:-http://api:8000/internal/dev/clear-projects}
       DEV_SYNC_TOKEN: ${DEV_TOKEN:-local-dev}
+      DEV_CLEAR_PROJECT_URL: ${DEV_CLEAR_PROJECT_URL:-http://api:8000/internal/dev/clear-project}
     ports:
       - "0.0.0.0:8788:8788"
     volumes:

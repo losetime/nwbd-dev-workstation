@@ -232,6 +232,7 @@ function renderDetail(){
   if(!isContract)html+=stepHTML(inst);
   html+='<div class="actions">'+actionsHTML(inst)+'</div>';
   html+='<div class="section"><div class="shead">表单</div>'+formHTML(inst)+'</div>';
+  html+='<div class="section"><div class="shead">危险操作</div><div style="padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn danger" data-clear-one="'+esc(inst.id)+'">清空此项目</button><span style="color:var(--muted);font-size:11px">清空该实例及其表单「项目编号」对应的项目数据与 Nextcloud 目录，不影响其他项目</span></div></div>';
   html+='<div class="section"><div class="shead">时间线</div>'+timelineHTML(inst)+'</div>';
   $("detail").innerHTML=html;
 }
@@ -280,6 +281,8 @@ $("list").onclick=function(e){var el=e.target.closest(".item");if(!el)return;sta
 $("detail").onclick=function(e){
   var a=e.target.closest("[data-act]");
   if(a){act(a.getAttribute("data-act"));return}
+  var o=e.target.closest("[data-clear-one]");
+  if(o){clearOne(o.getAttribute("data-clear-one"));return}
   var c=e.target.closest("[data-copy]");
   if(c){var id=c.getAttribute("data-copy");if(navigator.clipboard){navigator.clipboard.writeText(id).then(function(){toast("已复制")})}else{window.prompt("复制",id)}return}
   var s=e.target.closest("[data-save]");
@@ -295,6 +298,14 @@ $("clearBtn").onclick=async function(){
   var r=await api("/mock/clear-all",{method:"POST"});
   if(r){toast(r.ok?"已清空实例和项目":"项目清理失败："+(r.message||""));state.selected="";await load(true)}
 };
+async function clearOne(id){
+  var inst=current();var code="";
+  if(inst&&inst.form){var f=(inst.form||[]).find(function(x){return x.name==="项目编号"});if(f)code=(f.value||"").trim()}
+  var tip="确定清空该审批实例"+(code?"及其项目 "+code:"")+"的数据与 Nextcloud 目录？不影响其他项目。";
+  if(!confirm(tip))return;
+  var r=await api("/mock/clear-instance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({instance_id:id})});
+  if(r){toast(r.ok?("已清空"+(r.project_code?"项目 "+r.project_code:"实例")):("清空失败："+(r.message||"")));state.selected="";await load(true)}
+}
 startTimer();
 load(true);
 </script>

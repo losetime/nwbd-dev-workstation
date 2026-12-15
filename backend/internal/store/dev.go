@@ -40,3 +40,27 @@ func (s *Store) ClearProjects(ctx context.Context) ([]string, int, error) {
 	}
 	return dirs, count, nil
 }
+
+// DeleteProjectHard 硬删单个项目：关联表外键级联，另清理无外键的事件与项目级通知。
+// 与 ClearProjects（全清）对应，供 mock-approval 的「清空此项目」按项目编号调用。
+func (s *Store) DeleteProjectHard(ctx context.Context, id string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	// domain_event 没有指向 project 的外键；通知按项目链接清理
+	// （任务级通知链接指向 /tasks/…，残留无害——点开是空页）。
+	if _, err := tx.Exec(ctx, `DELETE FROM domain_event WHERE project_id = $1`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM notification WHERE link LIKE '%' || $1 || '%'`, id); err != nil {
+		return err
+	}
+	// project 的 16 张关联表（task/milestone/decision/file_dir…）均为 ON DELETE CASCADE。
+	if _, err := tx.Exec(ctx, `DELETE FROM project WHERE id = $1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

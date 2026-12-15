@@ -75,6 +75,7 @@ func (a *API) Router() http.Handler {
 	// 本地开发接口：仅 environment=local 且令牌匹配时可用
 	mux.HandleFunc("POST /internal/dev/rebuild", a.devGuard(a.devRebuild))
 	mux.HandleFunc("POST /internal/dev/clear-projects", a.devGuard(a.devClearProjects))
+	mux.HandleFunc("POST /internal/dev/clear-project", a.devGuard(a.devClearProject))
 	mux.HandleFunc("GET /api/meta", a.meta)
 	// 通用连接清单：免登录，供 Agent 安装并注册本地 MCP
 	mux.HandleFunc("GET /api/mcp/manifest", a.mcpManifest)
@@ -173,6 +174,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/my/tasks/{id}/template", a.downloadTaskTemplate)
 	mux.HandleFunc("GET /api/my/tasks/{id}/template/preview-url", a.taskTemplatePreviewURL)
 	mux.HandleFunc("PATCH /api/my/tasks/{id}", a.updateMyTask)
+	mux.HandleFunc("DELETE /api/my/tasks/{id}", a.deleteMyTask)
 	mux.HandleFunc("PATCH /api/my/tasks/{id}/repo", a.updateMyTaskRepo)
 	mux.HandleFunc("PATCH /api/my/tasks/{id}/status", a.updateMyTaskStatus)
 	mux.HandleFunc("POST /api/my/tasks/{id}/log", a.logMyTask)

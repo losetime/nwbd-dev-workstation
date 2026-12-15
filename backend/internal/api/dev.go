@@ -141,3 +141,49 @@ func (a *API) devClearProjects(w http.ResponseWriter, r *http.Request) {
 		"dirs_deleted": deleted,
 	})
 }
+
+// POST /internal/dev/clear-project 清空单个项目（硬删数据 + Nextcloud 目录）。
+// 与 clear-projects（全清）对应；供 mock-approval 的「清空此项目」按项目编号调用。
+func (a *API) devClearProject(w http.ResponseWriter, r *http.Request) {
+	var payload struct {
+		ProjectCode string `json:"project_code"`
+	}
+	if err := decodeJSON(r, &payload); err != nil || strings.TrimSpace(payload.ProjectCode) == "" {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "project_code 不能为空", nil)
+		return
+	}
+	code := strings.TrimSpace(payload.ProjectCode)
+	project, err := a.store.ProjectByCode(r.Context(), code)
+	if err != nil {
+		a.fail(w, "查询项目失败", err)
+		return
+	}
+	if project == nil {
+		writeError(w, http.StatusNotFound, "PROJECT_NOT_FOUND", "项目不存在或已删除："+code, nil)
+		return
+	}
+	// 先取目录名：级联删除会清掉 project_file_dir 行。
+	dir := ""
+	if fd, err := a.store.FileDir(r.Context(), project.ID); err == nil && fd != nil {
+		dir = fd.DirName
+	}
+	if err := a.store.DeleteProjectHard(r.Context(), project.ID); err != nil {
+		a.fail(w, "删除项目失败", err)
+		return
+	}
+	dirDeleted := false
+	if dir != "" && a.dav != nil && a.dav.Enabled() {
+		if err := a.dav.Delete(r.Context(), dir); err == nil {
+			dirDeleted = true
+		} else {
+			a.log.Warn("删除项目 Nextcloud 目录失败", "dir", dir, "error", err)
+		}
+	}
+	a.log.Info("已清空单个项目", "project", project.Code, "dir", dir, "dir_deleted", dirDeleted)
+	writeOK(w, map[string]any{
+		"project_id":   project.ID,
+		"project_code": project.Code,
+		"dir":          dir,
+		"dir_deleted":  dirDeleted,
+	})
+}
