@@ -51,6 +51,7 @@ import {
     type TimesheetInfo,
 } from "@/@api/tasks";
 import { getProject } from "@/@api/projects";
+import { getMcpManifest, type McpManifest } from "@/@api/mcp";
 import { getTaskApproval, type TaskApproval } from "@/@api/approvals";
 import { retryTaskArchive } from "@/@api/agents";
 import { useAuth } from "@/store/auth";
@@ -176,8 +177,14 @@ const canBindRepo = computed(() => supportsPackages.value && (isOwner.value || c
 const packagePassed = computed(() => packages.value.filter((p) => p.status === "已通过").length);
 const repoUrl = ref("");
 const repoBranch = ref("main");
+const projectCode = ref("");
 const repoForm = ref({ repo_url: "", default_branch: "main" });
 const repoSaving = ref(false);
+const mcpManifest = ref<McpManifest | null>(null);
+const mcpManifestLoading = ref(false);
+const mcpManifestError = ref("");
+const mcpManifestCopied = ref(false);
+const mcpManifestText = computed(() => (mcpManifest.value ? JSON.stringify(mcpManifest.value, null, 2) : ""));
 
 const timesheet = ref<TimesheetInfo | null>(null);
 const timesheetDetailOpen = ref(false);
@@ -426,6 +433,10 @@ async function load(silent = false): Promise<void> {
         isOwner.value = data.is_owner;
         repoUrl.value = data.repo_url || "";
         repoBranch.value = data.default_branch || "main";
+        projectCode.value = data.project_code || "";
+        if (supportsPackages.value && !mcpManifest.value && !mcpManifestLoading.value) {
+            void loadMcpManifest();
+        }
         await loadPackages();
         await loadAssist();
         try {
@@ -607,6 +618,30 @@ async function deleteTask(): Promise<void> {
         deleteOpen.value = false;
     } finally {
         deleting.value = false;
+    }
+}
+
+async function loadMcpManifest(): Promise<void> {
+    if (mcpManifestLoading.value) return;
+    mcpManifestLoading.value = true;
+    mcpManifestError.value = "";
+    try {
+        mcpManifest.value = await getMcpManifest();
+    } catch (err) {
+        mcpManifestError.value = err instanceof Error ? err.message : "读取 MCP 连接清单失败";
+    } finally {
+        mcpManifestLoading.value = false;
+    }
+}
+
+async function copyMcpManifest(): Promise<void> {
+    if (!mcpManifestText.value) return;
+    try {
+        await navigator.clipboard.writeText(mcpManifestText.value);
+        mcpManifestCopied.value = true;
+        window.setTimeout(() => (mcpManifestCopied.value = false), 2000);
+    } catch {
+        toast.error("浏览器不允许写剪贴板，请手动选中复制");
     }
 }
 
@@ -1206,6 +1241,67 @@ onUnmounted(() => {
                         <p v-else class="mt-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-700">
                             未绑定代码仓库。请先绑定仓库地址，否则编码任务不能开始，也不会展示任务包。
                         </p>
+                    </section>
+
+                    <section v-if="supportsPackages && task.status !== '已废弃'" class="shell-card px-5 py-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-display text-[15px] text-ink">安装与配置 MCP</h3>
+                                <p class="mt-1 text-[11px] text-ink-faint">在本地编码前，让本地 Agent 安装并注册 nwbd MCP，用于拉取任务包和回传产出。</p>
+                            </div>
+                            <button
+                                v-if="mcpManifestText"
+                                class="btn-quiet !py-1 text-[11.5px]"
+                                type="button"
+                                @click="copyMcpManifest"
+                            >
+                                {{ mcpManifestCopied ? "已复制清单" : "复制 MCP 连接清单" }}
+                            </button>
+                        </div>
+
+                        <ol class="mt-3 list-decimal space-y-2 pl-5 text-[11.5px] leading-6 text-ink-soft">
+                            <li>
+                                <span class="font-medium text-ink">复制连接清单</span>：把下方清单 JSON 复制给 opencode / Codex 等支持 MCP 的 Agent（也可在「用户信息 → Agent 接入」获取同一份清单）。
+                                <p v-if="mcpManifestLoading" class="mt-1 text-[11px] text-ink-faint">正在读取 MCP 连接清单…</p>
+                                <p v-else-if="mcpManifestError" class="mt-1 text-[11px] text-danger">
+                                    {{ mcpManifestError }}
+                                    <button class="ml-1 underline" type="button" @click="loadMcpManifest">重试</button>
+                                </p>
+                                <pre
+                                    v-else-if="mcpManifestText"
+                                    class="mt-1 max-h-52 overflow-auto rounded-md border border-line bg-paper px-3 py-2 font-mono text-[10.5px] leading-relaxed text-ink-soft"
+                                >{{ mcpManifestText }}</pre>
+                                <p v-if="mcpManifestText" class="mt-1 text-[10.5px] text-ink-faint">
+                                    清单只包含平台地址、安装包地址与启动命令，不包含访问令牌。
+                                </p>
+                            </li>
+                            <li>
+                                <span class="font-medium text-ink">安装并注册 MCP</span>：让 Agent 按自身配置格式安装并注册 <code class="font-mono text-[10.5px]">nwbd</code> MCP（stdio）。
+                            </li>
+                            <li>
+                                <span class="font-medium text-ink">授权登录</span>：Agent 调用 <code class="font-mono text-[10.5px]">auth_start</code>，在浏览器确认授权后再调用 <code class="font-mono text-[10.5px]">auth_status</code> 确认登录。
+                            </li>
+                            <li>
+                                <span class="font-medium text-ink">绑定项目仓库</span>：调用 <code class="font-mono text-[10.5px]">project_repo_bind</code>。
+                                <div class="mt-1 rounded-md border border-line bg-paper px-3 py-2 font-mono text-[10.5px] leading-relaxed text-ink-soft">
+                                    <div>project_code: {{ projectCode || "（当前项目编号）" }}</div>
+                                    <div>repo_url: {{ repoUrl || "（请先在代码仓库中绑定）" }}</div>
+                                    <div>default_branch: {{ repoBranch || "main" }}</div>
+                                </div>
+                                <p v-if="!repoUrl" class="mt-1 text-[10.5px] text-amber-700">
+                                    当前任务尚未绑定代码仓库，请先在上方「代码仓库」绑定后再执行编码。
+                                </p>
+                            </li>
+                            <li>
+                                <span class="font-medium text-ink">拉取任务包并执行</span>：依次调用
+                                <code class="font-mono text-[10.5px]">task_list</code> →
+                                <code class="font-mono text-[10.5px]">task_packages</code> →
+                                <code class="font-mono text-[10.5px]">task_pull</code>，由宿主 Agent 在本地执行任务（任务 ID：<code class="font-mono text-[10.5px]">{{ task.id }}</code>）。
+                            </li>
+                            <li>
+                                <span class="font-medium text-ink">回传产出</span>：完成后调用 <code class="font-mono text-[10.5px]">task_submit</code> 上传 diff / 变更文件 zip / <code class="font-mono text-[10.5px]">CHANGES.md</code>；MCP 不启动子 Agent，提交后任务转为待复核，不自动完成任务。
+                            </li>
+                        </ol>
                     </section>
 
                     <section v-if="supportsPackages && task.status !== '已废弃'" class="shell-card px-5 py-4">
