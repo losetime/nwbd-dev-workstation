@@ -1274,10 +1274,10 @@ onUnmounted(() => {
                                 </p>
                             </li>
                             <li>
-                                <span class="font-medium text-ink">首次授权</span>：第一次使用时按提示在浏览器里点一下确认授权，之后本地 Agent 就能直接连上研发工作台。
+                                <span class="font-medium text-ink">首次授权</span>：第一次使用时，本地 Agent 会给出一个浏览器授权链接；打开链接确认是自己的账号后点「允许接入」，再告诉 Agent 已确认即可。之后本地 Agent 就能直接连上研发工作台。
                             </li>
                             <li>
-                                <span class="font-medium text-ink">用说话的方式安排任务</span>：不需要记命令，直接跟本地 Agent 说清楚要做什么就行，例如：
+                                <span class="font-medium text-ink">安排任务</span>
                                 <div class="mt-1 space-y-1 rounded-md border border-line bg-paper px-3 py-2 text-[11px] text-ink-soft">
                                     <p>“帮我看看研发工作台里分配给我的编码任务。”</p>
                                     <p>“把这条任务的任务包拉下来，按任务包把代码改完。”</p>
@@ -1285,7 +1285,7 @@ onUnmounted(() => {
                                 </div>
                             </li>
                             <li>
-                                <span class="font-medium text-ink">本地执行与回传</span>：本地 Agent 会在电脑上完成编码、改文件和自测，完成后把改动提交回研发工作台；提交后任务会进入待复核，不会自动完成，需要项目经理确认。
+                                <span class="font-medium text-ink">本地执行与回传</span>：本地 Agent 会在电脑上完成编码、改文件和自测，完成后把改动提交回研发工作台。提交后任务下各模块的「开发任务包」会变成「待复核」，需要任务负责人逐个确认模块是否通过；全部模块通过后，再完成任务，不会自动完成。
                             </li>
                         </ol>
                         <p v-if="!repoUrl" class="mt-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
