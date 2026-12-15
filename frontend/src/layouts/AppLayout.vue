@@ -12,6 +12,7 @@ import {
     type NotificationItem,
 } from "@/@api/notifications";
 import { getTodoCount } from "@/@api/todos";
+import Modal from "@/components/ui/Modal.vue";
 import ToastStack from "@/components/ui/ToastStack.vue";
 import { useAuth } from "@/store/auth";
 
@@ -42,6 +43,16 @@ const KIND_LABEL: Record<string, string> = {
     system_todo: "待办",
     stage_skipped: "阶段跳过",
     skill_input: "技能输入",
+    approval: "审批",
+    plan_approval: "策划审批",
+    plan_approval_failed: "策划审批未通过",
+    procurement_approval: "采购审批",
+    project_created: "项目创建",
+    project_setup: "项目建立",
+    task_transfer: "任务转派",
+    task_template: "任务模板",
+    issue: "问题提醒",
+    risk: "风险提醒",
 };
 
 async function loadNotifications(): Promise<void> {
@@ -327,30 +338,26 @@ async function onSwitchRole(event: Event): Promise<void> {
                             </span>
                         </button>
 
-                        <div
-                            v-if="notifyOpen"
-                            class="absolute right-0 top-11 z-30 w-[320px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-white shadow-[0_12px_32px_rgba(18,49,78,0.14)]"
-                        >
-                            <header class="flex items-center justify-between border-b border-line px-3 py-2">
-                                <span class="text-[12px] text-ink">通知</span>
+                        <Modal :open="notifyOpen" title="通知" width="480px" @close="notifyOpen = false">
+                            <div class="mb-1 flex justify-end">
                                 <button
-                                    class="text-[10.5px] text-ink-faint transition hover:text-ink"
+                                    class="text-[11px] text-ink-faint transition hover:text-ink"
                                     type="button"
                                     @click="readAllNotifications"
                                 >
                                     全部已读
                                 </button>
-                            </header>
-                            <ul class="max-h-[360px] divide-y divide-line overflow-auto">
+                            </div>
+                            <ul class="max-h-[60vh] divide-y divide-line overflow-auto">
                                 <li v-for="item in notifications" :key="item.id">
                                     <button
-                                        class="block w-full px-3 py-2.5 text-left transition hover:bg-paper"
+                                        class="block w-full rounded-md px-3 py-2.5 text-left transition hover:bg-paper"
                                         type="button"
                                         @click="openNotification(item)"
                                     >
                                         <div class="flex items-center gap-2">
                                             <span class="shrink-0 rounded border border-line bg-paper px-1 py-0.5 text-[9.5px] text-ink-faint">
-                                                {{ KIND_LABEL[item.kind] || item.kind }}
+                                                {{ KIND_LABEL[item.kind] || "通知" }}
                                             </span>
                                             <span
                                                 class="min-w-0 flex-1 truncate text-[12px]"
@@ -370,7 +377,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                                     没有新通知。
                                 </li>
                             </ul>
-                        </div>
+                        </Modal>
                     </div>
 
                     <div class="relative shrink-0">
@@ -420,7 +427,6 @@ async function onSwitchRole(event: Event): Promise<void> {
         </div>
 
         <div v-if="menuOpen" class="fixed inset-0 z-10" @click="menuOpen = false"></div>
-        <div v-if="notifyOpen" class="fixed inset-0 z-10" @click="notifyOpen = false"></div>
 
         <ChatDock />
         <ToastStack />
