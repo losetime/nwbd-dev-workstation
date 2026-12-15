@@ -12,26 +12,28 @@ import (
 
 // TaskPackage 是编码/自测试任务的开发任务包：一个模块一行。
 type TaskPackage struct {
-	ID            string
-	TaskID        string
-	Seq           int
-	ModuleName    string
-	ModulePath    string
-	Scope         json.RawMessage
-	Requirements  json.RawMessage
-	Design        json.RawMessage
-	Stack         json.RawMessage
-	Steps         json.RawMessage
-	Acceptance    json.RawMessage
-	Status        string
-	CreatedBy     string
-	CreatedByName string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID                string
+	TaskID            string
+	Seq               int
+	ModuleName        string
+	ModulePath        string
+	Scope             json.RawMessage
+	Requirements      json.RawMessage
+	Design            json.RawMessage
+	Stack             json.RawMessage
+	Steps             json.RawMessage
+	Acceptance        json.RawMessage
+	Status            string
+	StatusDescription string
+	StatusUpdatedAt   time.Time
+	CreatedBy         string
+	CreatedByName     string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // TaskPackageStatuses 任务包允许的状态。
-var TaskPackageStatuses = []string{"待执行", "执行中", "待复核", "已通过"}
+var TaskPackageStatuses = []string{"待执行", "执行中", "已完成"}
 
 // CodingTaskTypeCodes 编码类任务：默认人工执行，由本地 devagent 或人工完成。
 var CodingTaskTypeCodes = map[string]bool{
@@ -46,6 +48,7 @@ func IsCodingTaskType(code string) bool {
 
 const taskPackageColumns = `p.id, p.task_id, p.seq, p.module_name, COALESCE(p.module_path, ''),
 	p.scope, p.requirements, p.design, p.stack, p.steps, p.acceptance, p.status,
+	p.status_description, COALESCE(p.status_updated_at, p.updated_at),
 	COALESCE(p.created_by, ''), COALESCE(u.name, ''), p.created_at, p.updated_at`
 
 func scanTaskPackage(row pgx.Row) (*TaskPackage, error) {
@@ -53,6 +56,7 @@ func scanTaskPackage(row pgx.Row) (*TaskPackage, error) {
 	var scope, requirements, design, stack, steps, acceptance []byte
 	err := row.Scan(&p.ID, &p.TaskID, &p.Seq, &p.ModuleName, &p.ModulePath,
 		&scope, &requirements, &design, &stack, &steps, &acceptance, &p.Status,
+		&p.StatusDescription, &p.StatusUpdatedAt,
 		&p.CreatedBy, &p.CreatedByName, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -148,15 +152,16 @@ func (s *Store) CreateTaskPackage(ctx context.Context, in TaskPackageInput) (*Ta
 
 // TaskPackagePatch 更新任务包字段；nil 表示不改。
 type TaskPackagePatch struct {
-	ModuleName   *string
-	ModulePath   *string
-	Scope        []byte
-	Requirements []byte
-	Design       []byte
-	Stack        []byte
-	Steps        []byte
-	Acceptance   []byte
-	Status       *string
+	ModuleName        *string
+	ModulePath        *string
+	Scope             []byte
+	Requirements      []byte
+	Design            []byte
+	Stack             []byte
+	Steps             []byte
+	Acceptance        []byte
+	Status            *string
+	StatusDescription *string
 }
 
 // UpdateTaskPackage 更新任务包。
@@ -172,13 +177,15 @@ func (s *Store) UpdateTaskPackage(ctx context.Context, taskID, packageID string,
 			steps = COALESCE($9::jsonb, steps),
 			acceptance = COALESCE($10::jsonb, acceptance),
 			status = COALESCE($11, status),
+			status_description = COALESCE($12, status_description),
+			status_updated_at = CASE WHEN $11 IS NOT NULL OR $12 IS NOT NULL THEN now() ELSE status_updated_at END,
 			updated_at = now()
 		WHERE id = $1 AND task_id = $2`,
 		packageID, taskID,
 		patch.ModuleName, patch.ModulePath,
 		jsonNullable(patch.Scope), jsonNullable(patch.Requirements), jsonNullable(patch.Design),
 		jsonNullable(patch.Stack), jsonNullable(patch.Steps), jsonNullable(patch.Acceptance),
-		patch.Status)
+		patch.Status, patch.StatusDescription)
 	if err != nil {
 		return nil, err
 	}
@@ -197,12 +204,12 @@ func (s *Store) DeleteTaskPackages(ctx context.Context, taskID string) error {
 	return err
 }
 
-// TaskPackageStats 统计任务包数量与通过数。
-func (s *Store) TaskPackageStats(ctx context.Context, taskID string) (total, passed int, err error) {
+// TaskPackageStats 统计任务包数量与已完成数。
+func (s *Store) TaskPackageStats(ctx context.Context, taskID string) (total, completed int, err error) {
 	err = s.pool.QueryRow(ctx, `
-		SELECT count(*), count(*) FILTER (WHERE status = '已通过')
-		FROM task_package WHERE task_id = $1`, taskID).Scan(&total, &passed)
-	return total, passed, err
+		SELECT count(*), count(*) FILTER (WHERE status = '已完成')
+		FROM task_package WHERE task_id = $1`, taskID).Scan(&total, &completed)
+	return total, completed, err
 }
 
 // NextTaskPackageSeq 取下一个排序号。

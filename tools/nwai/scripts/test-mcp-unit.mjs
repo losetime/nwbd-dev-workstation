@@ -50,29 +50,29 @@ test("工作区目录规则为 <root>/<项目编号>/<仓库名>", () => {
   assert.equal(target, path.join(root, "26HT112", "exam"));
 });
 
-test("当前任务包优先级：执行中 > 待复核 > 待执行", () => {
+test("当前任务包优先级：执行中 > 待执行", () => {
   const items = [
     { id: "1", seq: 1, module_name: "用户管理", status: "待执行" },
-    { id: "2", seq: 2, module_name: "考核管理", status: "待复核" },
+    { id: "2", seq: 2, module_name: "考核管理", status: "已完成" },
     { id: "3", seq: 3, module_name: "成绩统计", status: "执行中" },
-    { id: "4", seq: 4, module_name: "报表", status: "已通过" },
+    { id: "4", seq: 4, module_name: "报表", status: "已完成" },
   ];
   assert.equal(selectCurrentPackage(items)?.id, "3");
 
-  const noExecuting = items.map((item) => (item.id === "3" ? { ...item, status: "已通过" } : item));
-  assert.equal(selectCurrentPackage(noExecuting)?.id, "2");
+  const noExecuting = items.map((item) => (item.id === "3" ? { ...item, status: "已完成" } : item));
+  assert.equal(selectCurrentPackage(noExecuting)?.id, "1");
 
   const allPending = items.map((item) => ({ ...item, status: "待执行" }));
   assert.equal(selectCurrentPackage(allPending)?.id, "1");
 
-  const allPassed = items.map((item) => ({ ...item, status: "已通过" }));
-  assert.equal(selectCurrentPackage(allPassed), null);
+  const allCompleted = items.map((item) => ({ ...item, status: "已完成" }));
+  assert.equal(selectCurrentPackage(allCompleted), null);
   assert.equal(selectCurrentPackage([]), null);
 });
 
 test("任务包摘要标记当前项", () => {
   const items = [
-    { id: "1", seq: 1, module_name: "用户管理", status: "已通过" },
+    { id: "1", seq: 1, module_name: "用户管理", status: "已完成" },
     { id: "2", seq: 2, module_name: "考核管理", status: "执行中" },
     { id: "3", seq: 3, module_name: "成绩统计", status: "待执行" },
   ];
@@ -93,7 +93,7 @@ test("未绑定仓库的显示文案不展示任务包", () => {
     repoConfigured: false,
   });
   assert.equal(text, "26HT112 课程考核管理系统 — 编码 — 未开始 — 未绑定代码仓库");
-  assert.ok(!text.includes("通过"));
+  assert.ok(!text.includes("已完成"));
 });
 
 test("已绑定仓库的显示文案包含进度与当前模块", () => {
@@ -104,18 +104,17 @@ test("已绑定仓库的显示文案包含进度与当前模块", () => {
     status: "未开始",
     repoConfigured: true,
     total: 8,
-    passed: 0,
+    completed: 0,
     current: { seq: 1, module_name: "用户管理", status: "待执行" },
   });
   assert.equal(
     text,
-    "26HT112 课程考核管理系统 — 编码 — 未开始 — 0/8 通过 — 当前：1. 用户管理（待执行）",
+    "26HT112 课程考核管理系统 — 编码 — 未开始 — 0/8 已完成 — 当前：1. 用户管理（待执行）",
   );
 });
 
 test("任务包动作按状态给出", () => {
-  assert.equal(packageAction("已通过", false), "无需处理");
-  assert.equal(packageAction("待复核", false), "等待复核");
+  assert.equal(packageAction("已完成", false), "无需处理");
   assert.equal(packageAction("执行中", true), "继续执行");
   assert.equal(packageAction("待执行", true), "开始执行");
   assert.equal(packageAction("待执行", false), "待执行");

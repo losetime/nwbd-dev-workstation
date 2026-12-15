@@ -741,7 +741,9 @@ export interface TaskPackage {
     stack: { language?: string; framework?: string; build?: string; test?: string };
     steps: TaskPackageStep[];
     acceptance: TaskPackageAcceptance[];
-    status: "待执行" | "执行中" | "待复核" | "已通过";
+    status: "待执行" | "执行中" | "已完成";
+    status_description: string;
+    status_updated_at: string;
     created_by: string;
     created_by_name: string;
     created_at: string;
@@ -751,7 +753,7 @@ export interface TaskPackage {
 export interface TaskPackageList {
     items: TaskPackage[];
     total: number;
-    passed: number;
+    completed: number;
 }
 
 export function listTaskPackages(taskId: string): Promise<TaskPackageList> {
@@ -780,7 +782,7 @@ export function createTaskPackage(
                 { text: "确认实现方案", done: false },
                 { text: "完成开发与自测", done: false },
                 { text: "联调验证", done: false },
-                { text: "提交复核", done: false },
+                { text: "提交任务包", done: false },
             ],
         }),
     });
@@ -796,6 +798,7 @@ export function updateTaskPackage(
         steps: TaskPackageStep[];
         acceptance: TaskPackageAcceptance[];
         status: TaskPackage["status"];
+        status_description: string;
     }>,
 ): Promise<TaskPackage> {
     return request<TaskPackage>(`/api/my/tasks/${taskId}/packages/${packageId}`, {

@@ -65,22 +65,24 @@ func taskPackagesView(items []store.TaskPackage) []map[string]any {
 
 func taskPackageView(p *store.TaskPackage) map[string]any {
 	return map[string]any{
-		"id":              p.ID,
-		"task_id":         p.TaskID,
-		"seq":             p.Seq,
-		"module_name":     p.ModuleName,
-		"module_path":     p.ModulePath,
-		"scope":           json.RawMessage(p.Scope),
-		"requirements":    json.RawMessage(p.Requirements),
-		"design":          json.RawMessage(p.Design),
-		"stack":           json.RawMessage(p.Stack),
-		"steps":           json.RawMessage(p.Steps),
-		"acceptance":      json.RawMessage(p.Acceptance),
-		"status":          p.Status,
-		"created_by":      p.CreatedBy,
-		"created_by_name": p.CreatedByName,
-		"created_at":      p.CreatedAt,
-		"updated_at":      p.UpdatedAt,
+		"id":                 p.ID,
+		"task_id":            p.TaskID,
+		"seq":                p.Seq,
+		"module_name":        p.ModuleName,
+		"module_path":        p.ModulePath,
+		"scope":              json.RawMessage(p.Scope),
+		"requirements":       json.RawMessage(p.Requirements),
+		"design":             json.RawMessage(p.Design),
+		"stack":              json.RawMessage(p.Stack),
+		"steps":              json.RawMessage(p.Steps),
+		"acceptance":         json.RawMessage(p.Acceptance),
+		"status":             p.Status,
+		"status_description": p.StatusDescription,
+		"status_updated_at":  p.StatusUpdatedAt,
+		"created_by":         p.CreatedBy,
+		"created_by_name":    p.CreatedByName,
+		"created_at":         p.CreatedAt,
+		"updated_at":         p.UpdatedAt,
 	}
 }
 
@@ -95,11 +97,11 @@ func (a *API) listTaskPackages(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取开发任务包失败", err)
 		return
 	}
-	total, passed, _ := a.store.TaskPackageStats(r.Context(), task.ID)
+	total, completed, _ := a.store.TaskPackageStats(r.Context(), task.ID)
 	writeOK(w, map[string]any{
-		"items":  taskPackagesView(items),
-		"total":  total,
-		"passed": passed,
+		"items":     taskPackagesView(items),
+		"total":     total,
+		"completed": completed,
 	})
 }
 
@@ -178,15 +180,16 @@ func (a *API) updateTaskPackage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		ModuleName   *string         `json:"module_name"`
-		ModulePath   *string         `json:"module_path"`
-		Scope        json.RawMessage `json:"scope"`
-		Requirements json.RawMessage `json:"requirements"`
-		Design       json.RawMessage `json:"design"`
-		Stack        json.RawMessage `json:"stack"`
-		Steps        json.RawMessage `json:"steps"`
-		Acceptance   json.RawMessage `json:"acceptance"`
-		Status       *string         `json:"status"`
+		ModuleName        *string         `json:"module_name"`
+		ModulePath        *string         `json:"module_path"`
+		Scope             json.RawMessage `json:"scope"`
+		Requirements      json.RawMessage `json:"requirements"`
+		Design            json.RawMessage `json:"design"`
+		Stack             json.RawMessage `json:"stack"`
+		Steps             json.RawMessage `json:"steps"`
+		Acceptance        json.RawMessage `json:"acceptance"`
+		Status            *string         `json:"status"`
+		StatusDescription *string         `json:"status_description"`
 	}
 	if err := decodeJSON(r, &payload); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "请求体不合法", nil)
@@ -211,12 +214,19 @@ func (a *API) updateTaskPackage(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnprocessableEntity, "INVALID_STATUS", "任务包状态不合法", nil)
 			return
 		}
-		// 只有任务负责人或管理员能把任务包置为已通过。
-		if status == "已通过" && task.OwnerID != user.ID && !isBoss(user) {
-			writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以确认模块通过", nil)
+		patch.Status = &status
+	}
+	if payload.StatusDescription != nil {
+		description := strings.TrimSpace(*payload.StatusDescription)
+		if description == "" {
+			writeError(w, http.StatusUnprocessableEntity, "INVALID_DESCRIPTION", "状态描述不能为空", nil)
 			return
 		}
-		patch.Status = &status
+		if len([]rune(description)) > 2000 {
+			writeError(w, http.StatusUnprocessableEntity, "INVALID_DESCRIPTION", "状态描述不能超过 2000 字", nil)
+			return
+		}
+		patch.StatusDescription = &description
 	}
 	pkg, err := a.store.UpdateTaskPackage(r.Context(), task.ID, r.PathValue("pid"), patch)
 	if err != nil {
@@ -266,7 +276,7 @@ func (a *API) exportTaskPackages(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, "读取开发任务包失败", err)
 		return
 	}
-	total, passed, _ := a.store.TaskPackageStats(r.Context(), task.ID)
+	total, completed, _ := a.store.TaskPackageStats(r.Context(), task.ID)
 	writeOK(w, map[string]any{
 		"task": map[string]any{
 			"id": task.ID, "name": task.Name, "project_id": task.ProjectID,
@@ -276,9 +286,9 @@ func (a *API) exportTaskPackages(w http.ResponseWriter, r *http.Request) {
 			"attempt": task.AttemptCount, "status": task.Status,
 			"description": task.Description,
 		},
-		"items":  taskPackagesView(items),
-		"total":  total,
-		"passed": passed,
+		"items":     taskPackagesView(items),
+		"total":     total,
+		"completed": completed,
 	})
 }
 
@@ -318,8 +328,13 @@ func (a *API) exportTaskPackage(w http.ResponseWriter, r *http.Request) {
 func packageMarkdown(task *store.BoardTask, pkg *store.TaskPackage) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# 开发任务包：%s\n\n", pkg.ModuleName)
-	fmt.Fprintf(&b, "- 项目：%s\n- 阶段：%s\n- 任务：%s\n- 负责人：%s\n- 状态：%s\n\n",
+	fmt.Fprintf(&b, "- 项目：%s\n- 阶段：%s\n- 任务：%s\n- 负责人：%s\n- 状态：%s\n",
 		task.ProjectName, task.Stage, task.Name, task.OwnerName, pkg.Status)
+	if pkg.StatusDescription != "" {
+		fmt.Fprintf(&b, "- 状态描述：%s\n", pkg.StatusDescription)
+		fmt.Fprintf(&b, "- 状态更新时间：%s\n", pkg.StatusUpdatedAt.Format("2006-01-02 15:04:05"))
+	}
+	b.WriteString("\n")
 	if pkg.ModulePath != "" {
 		fmt.Fprintf(&b, "- 模块路径：`%s`\n\n", pkg.ModulePath)
 	}
@@ -400,7 +415,7 @@ func packageMarkdown(task *store.BoardTask, pkg *store.TaskPackage) string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("## 产出要求\n\n- changes.diff\n- 变更文件清单\n- 测试日志\n- CHANGES.md\n")
+	b.WriteString("## 完成要求\n\n- 本地代码改动提交并推送到远端仓库\n- 通过 MCP 更新任务包状态描述并提交当前任务包\n")
 	return b.String()
 }
 
@@ -572,9 +587,9 @@ func (a *API) generateTaskPackages(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("按需求/设计文档自动拆解出 %d 个模块任务包", len(created)),
 		user.ID, user.Name, "info", task.AttemptCount)
 	writeOK(w, map[string]any{
-		"items":  taskPackagesView(created),
-		"total":  len(created),
-		"passed": 0,
+		"items":     taskPackagesView(created),
+		"total":     len(created),
+		"completed": 0,
 	})
 }
 
@@ -583,15 +598,15 @@ func (a *API) taskPackageGate(ctx context.Context, task *store.BoardTask) string
 	if task == nil || !supportsTaskPackage(task.TaskTypeCode) {
 		return ""
 	}
-	total, passed, err := a.store.TaskPackageStats(ctx, task.ID)
+	total, completed, err := a.store.TaskPackageStats(ctx, task.ID)
 	if err != nil {
 		return ""
 	}
 	if total == 0 {
 		return "请先创建开发任务包（至少 1 个模块）再完成任务"
 	}
-	if passed < total {
-		return fmt.Sprintf("还有 %d 个模块任务包未通过验收，确认模块都通过后再完成任务", total-passed)
+	if completed < total {
+		return fmt.Sprintf("还有 %d 个开发任务包未完成，全部完成后再完成任务", total-completed)
 	}
 	return ""
 }
@@ -600,9 +615,9 @@ func (a *API) taskPackageGate(ctx context.Context, task *store.BoardTask) string
 func defaultPackageSteps(code string) []map[string]any {
 	var texts []string
 	if code == "TT19" {
-		texts = []string{"准备测试数据与环境", "执行构建与单测", "整理测试报告与失败清单", "提交复核"}
+		texts = []string{"准备测试数据与环境", "执行构建与单测", "整理测试报告与失败清单", "提交任务包"}
 	} else {
-		texts = []string{"确认实现方案", "完成开发与自测", "联调验证", "提交复核"}
+		texts = []string{"确认实现方案", "完成开发与自测", "联调验证", "提交任务包"}
 	}
 	out := make([]map[string]any, 0, len(texts))
 	for _, t := range texts {

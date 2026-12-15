@@ -14,10 +14,10 @@ const SERVER_INSTRUCTIONS = `nwbd 是诺维研发工作台的本地 MCP 服务�
 2. 平台未绑定代码仓库时，先 project_repo_bind 保存仓库地址（项目编号 + repo_url + 默认分支）；已绑定可跳过。
    平台仓库地址是事实来源，本地目录只是这台机器上的 clone，未 clone 会自动准备。
 3. task_list 只看编码任务（TT18/TT19），按项目展示。未绑定代码仓库的任务会提示，且不展示任务包。
-4. task_packages 查看任务包哪些已通过、哪些待复核、当前该做哪个。
+4. task_packages 查看任务包哪些已完成、哪些执行中、每个任务包最新状态描述与更新时间、当前该做哪个。
 5. task_pull 自动准备本地工作区（必要时 clone），把任务包和 PROMPT.md 拉到 .nwbd/tasks/<taskId>/。
-6. 由你（宿主 Agent）按 PROMPT.md 在本地工作区实现代码，并写 CHANGES.md。
-7. task_submit 上传 diff、变更文件 zip、CHANGES.md，并把任务包改为待复核。默认不完成任务，完成由人在平台确认。
+6. 由你（宿主 Agent）按 PROMPT.md 在本地工作区逐包实现代码；开始/推进任务包时用 task_package_update 更新当前任务包状态描述（覆盖旧内容，待执行会自动变为执行中）。
+7. 代码改完必须在本地 git add/commit/push 到远端当前分支；完成后用 task_submit 指定 task_id、package_id 和 status_description 提交当前任务包，只把该任务包改为已完成，不再上传 diff/zip/CHANGES.md 等文件。默认不完成整个任务。
 注意：任务执行由宿主 Agent 自己完成，MCP 不启动子 Agent；不要提交 .nwbd/ 目录。`;
 
 function log(...args) {

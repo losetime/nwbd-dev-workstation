@@ -174,7 +174,7 @@ const supportsPackages = computed(
 );
 const canEditPackages = computed(() => isOwner.value || canEdit.value);
 const canBindRepo = computed(() => supportsPackages.value && (isOwner.value || canEdit.value));
-const packagePassed = computed(() => packages.value.filter((p) => p.status === "已通过").length);
+const packageCompleted = computed(() => packages.value.filter((p) => p.status === "已完成").length);
 const repoUrl = ref("");
 const repoBranch = ref("main");
 const repoForm = ref({ repo_url: "", default_branch: "main" });
@@ -767,10 +767,6 @@ function togglePackageStep(pkg: TaskPackage, index: number): void {
     void patchPackage(pkg, { steps: items });
 }
 
-function setPackageStatus(pkg: TaskPackage, status: TaskPackage["status"]): void {
-    void patchPackage(pkg, { status });
-}
-
 async function removePackage(pkg: TaskPackage): Promise<void> {
     if (packageBusy.value) return;
     if (!window.confirm(`删除任务包「${pkg.module_name}」？`)) return;
@@ -806,10 +802,8 @@ function packageDesignText(pkg: TaskPackage): string {
 
 function packageTone(status: TaskPackage["status"]): string {
     switch (status) {
-        case "已通过":
+        case "已完成":
             return "border-emerald-600/30 bg-emerald-50 text-emerald-700";
-        case "待复核":
-            return "border-amber-500/30 bg-amber-50 text-amber-700";
         case "执行中":
             return "border-sky-500/30 bg-sky-50 text-sky-700";
         default:
@@ -1281,11 +1275,11 @@ onUnmounted(() => {
                                 <div class="mt-1 space-y-1 rounded-md border border-line bg-paper px-3 py-2 text-[11px] text-ink-soft">
                                     <p>“帮我看看研发工作台里分配给我的编码任务。”</p>
                                     <p>“把这条任务的任务包拉下来，按任务包把代码改完。”</p>
-                                    <p>“做完后把改动和修改说明提交回研发工作台。”</p>
+                                    <p>“做完后把代码提交并推送到代码仓库。”</p>
                                 </div>
                             </li>
                             <li>
-                                <span class="font-medium text-ink">本地执行与回传</span>：本地 Agent 会在电脑上完成编码、改文件和自测，完成后把改动提交回研发工作台。提交后任务下各模块的「开发任务包」会变成「待复核」，需要任务负责人逐个确认模块是否通过；全部模块通过后，再完成任务，不会自动完成。
+                                <span class="font-medium text-ink">本地执行与回传</span>：本地 Agent 会在电脑上改代码并自测，自动提交并推送到代码仓库；同时更新对应任务包的状态描述（覆盖上一条），完成一个任务包后只把这个任务包标记为已完成，再继续下一个任务包。
                             </li>
                         </ol>
                         <p v-if="!repoUrl" class="mt-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
@@ -1298,7 +1292,7 @@ onUnmounted(() => {
                             <div class="flex items-center gap-2">
                                 <h3 class="font-display text-[15px] text-ink">开发任务包</h3>
                                 <span v-if="packages.length" class="text-[10.5px] text-ink-faint">
-                                    {{ packagePassed }} / {{ packages.length }} 已通过
+                                    {{ packageCompleted }} / {{ packages.length }} 已完成
                                 </span>
                             </div>
                             <button
@@ -1326,18 +1320,6 @@ onUnmounted(() => {
                                     <span class="shrink-0 rounded border px-1.5 py-0.5 text-[10px]" :class="packageTone(pkg.status)">
                                         {{ pkg.status }}
                                     </span>
-                                    <select
-                                        v-if="canEditPackages"
-                                        class="field !w-auto !py-0.5 !text-[10.5px]"
-                                        :value="pkg.status"
-                                        :disabled="packageBusy || (!isOwner && pkg.status === '已通过')"
-                                        @change="setPackageStatus(pkg, ($event.target as HTMLSelectElement).value as TaskPackage['status'])"
-                                    >
-                                        <option value="待执行">待执行</option>
-                                        <option value="执行中">执行中</option>
-                                        <option value="待复核">待复核</option>
-                                        <option value="已通过">已通过</option>
-                                    </select>
                                     <a
                                         class="shrink-0 text-[10.5px] text-accent"
                                         :href="taskPackageExportURL(taskId, pkg.id, 'md')"
@@ -1349,6 +1331,16 @@ onUnmounted(() => {
                                         :disabled="packageBusy"
                                         @click="removePackage(pkg)"
                                     >删除</button>
+                                </div>
+
+                                <div
+                                    v-if="pkg.status_description"
+                                    class="ml-5 mt-1 rounded-md border border-line bg-paper px-3 py-2 text-[11.5px] leading-6 text-ink-soft"
+                                >
+                                    <p class="whitespace-pre-wrap">{{ pkg.status_description }}</p>
+                                    <p class="mt-1 text-[10px] text-ink-faint">
+                                        {{ pkg.module_name }} · {{ fmtTime(pkg.status_updated_at) }} 更新
+                                    </p>
                                 </div>
 
                                 <div v-if="packageExpanded[pkg.id]" class="mt-2 space-y-2 rounded-lg border border-line bg-white px-3 py-2 text-[11.5px] leading-6 text-ink-soft">
@@ -1388,7 +1380,7 @@ onUnmounted(() => {
                                         </label>
                                     </div>
                                     <div v-if="packageAcceptance(pkg).length">
-                                        <p class="text-[10.5px] text-ink-faint">验收标准（负责人确认）</p>
+                                        <p class="text-[10.5px] text-ink-faint">验收标准</p>
                                         <label v-for="(item, idx) in packageAcceptance(pkg)" :key="'c' + idx" class="flex items-center gap-2">
                                             <input
                                                 class="h-3.5 w-3.5 accent-ink"
@@ -1635,7 +1627,7 @@ onUnmounted(() => {
                     </section>
 
                     <!-- 待确认产出：复核通过后由负责人逐个确认 -->
-                    <section v-if="pendingArtifacts.length && task.status !== '已废弃'" class="shell-card px-5 py-4">
+                    <section v-if="pendingArtifacts.length && task.status !== '已废弃' && !supportsPackages" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">待确认产出</h3>
                             <span class="text-[10.5px] text-ink-faint">{{ pendingArtifacts.length }} 个</span>
@@ -1687,7 +1679,7 @@ onUnmounted(() => {
                             </span>
                         </div>
                         <pre class="mt-2 whitespace-pre-wrap bg-paper px-3 py-2 text-[12px] leading-6 text-ink-soft">{{ task.result.summary || "（无摘要）" }}</pre>
-                        <div v-if="task.result.artifacts.length" class="mt-2 flex flex-wrap gap-1.5">
+                        <div v-if="task.result.artifacts.length && !supportsPackages" class="mt-2 flex flex-wrap gap-1.5">
                             <span v-for="a in task.result.artifacts" :key="a" class="rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft">
                                 {{ a }}
                             </span>
@@ -1875,8 +1867,8 @@ onUnmounted(() => {
                         <p v-else class="mt-2 text-[12px] text-ink-faint">未绑定技能。任务可以人机协同，也可以在「编辑」里绑定技能。</p>
                     </section>
 
-                    <!-- 产出（放右侧） -->
-                    <section class="shell-card px-5 py-4">
+                    <!-- 产出（放右侧）；编码/自测试任务改为任务包状态描述，不再展示文件产出 -->
+                    <section v-if="!supportsPackages" class="shell-card px-5 py-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-display text-[15px] text-ink">产出</h3>
                             <button v-if="canOperate && task.status !== '已废弃'" class="btn-quiet !py-1 text-[11.5px]" type="button" :disabled="uploading" @click="pickArtifact">

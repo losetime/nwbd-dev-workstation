@@ -16,7 +16,7 @@ function quoteArg(value) {
 export function runOpencode(opts) {
   const args = ["run", "--auto", "--file", opts.promptFile];
   if (opts.model) args.push("--model", opts.model);
-  args.push("按任务包实现，完成后按规则写 CHANGES.md 并说明验证结果。");
+  args.push("每次只处理一个任务包，完成后按规则提交并推送代码，并更新任务包状态描述。");
   if (!opts.shared) args.unshift("--standalone");
 
   return new Promise((resolve, reject) => {

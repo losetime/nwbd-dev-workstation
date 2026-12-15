@@ -27,12 +27,13 @@ export function buildPrompt(task, packages) {
   lines.push("");
   lines.push("## 工作规则（必须遵守）");
   lines.push("");
-  lines.push("1. 只在当前工作目录内修改代码，不要执行 `git push`，不要合并到主干。");
-  lines.push("2. 只修改任务包 `allow` 范围内的文件；`deny` 范围内的文件一律不动。");
+  lines.push("1. 每次只处理一个任务包，按任务包顺序推进；只在当前工作目录内修改代码。");
+  lines.push("2. 只修改当前任务包 `allow` 范围内的文件；`deny` 范围内的文件一律不动。");
   lines.push("3. 不升级依赖版本，不改公共基础库，不改数据库迁移（除非任务包明确允许）。");
-  lines.push("4. 完成后必须执行任务包里的构建/测试命令，并确保通过。");
-  lines.push("5. 在仓库根目录写一份 `CHANGES.md`：改了什么、为什么、怎么验证、遗留问题。");
-  lines.push("6. 信息不足时不要臆造，在 `CHANGES.md` 里写明缺少什么。");
+  lines.push("4. 每个任务包完成后必须执行任务包里的构建/测试命令，并确保通过。");
+  lines.push("5. 代码改完必须在本机仓库执行 `git add`、`git commit`、`git push`，把改动提交并推送到远端当前分支；不要提交 `.nwbd/` 目录。");
+  lines.push("6. 不要写 `CHANGES.md`，不要生成或上传 diff、zip、日志等产出文件。开始/推进任务包时通过 MCP 更新当前任务包的状态描述（覆盖旧内容，状态会变为执行中），完成后通过 MCP 提交当前任务包（只把该任务包置为已完成）。");
+  lines.push("7. 信息不足时不要臆造，在状态描述里写明缺少什么或当前阻塞点。");
   lines.push("");
 
   packages.forEach((pkg, index) => {
@@ -40,6 +41,7 @@ export function buildPrompt(task, packages) {
     lines.push("");
     if (pkg.module_path) lines.push(`- 模块路径：\`${pkg.module_path}\``);
     lines.push(`- 状态：${pkg.status}`);
+    if (pkg.status_description) lines.push(`- 最新状态描述：${pkg.status_description}`);
     lines.push("");
 
     const allow = joinList(pkg.scope?.allow);
@@ -96,12 +98,14 @@ export function buildPrompt(task, packages) {
     }
   });
 
-  lines.push("## 产出要求");
+  lines.push("## 任务包处理流程");
   lines.push("");
-  lines.push("- 代码改动（在 allow 范围内）");
-  lines.push("- `CHANGES.md`");
-  lines.push("- 构建/测试执行记录（命令与结果）");
+  lines.push("1. 先确认当前要做的任务包（按 seq 顺序，优先执行中的，否则第一个待执行的）。");
+  lines.push("2. 开始或推进时通过 MCP 更新该任务包状态描述，说明当前整体进展。");
+  lines.push("3. 修改代码并完成构建/测试；确保改动在任务包 allow 范围内。");
+  lines.push("4. 在本地仓库执行 `git add`、`git commit`、`git push` 到远端当前分支。");
+  lines.push("5. 完成后通过 MCP 提交当前任务包，并写入完成时的状态描述；只更新这个任务包，再继续下一个。");
   lines.push("");
-  lines.push("现在开始实现。");
+  lines.push("不要上传文件产出。现在开始实现。");
   return lines.join("\n");
 }

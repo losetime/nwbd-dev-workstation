@@ -18,6 +18,7 @@ const EXPECTED_TOOLS = [
   "task_packages",
   "task_get",
   "task_pull",
+  "task_package_update",
   "task_submit",
   "task_status",
   "doctor",

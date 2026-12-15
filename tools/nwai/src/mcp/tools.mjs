@@ -6,14 +6,12 @@ import { fileURLToPath } from "node:url";
 import { PlatformApi } from "../api.mjs";
 import {
   configDir,
-  ensureTaskDir,
   loadConfig,
   saveConfig,
 } from "../config.mjs";
-import { changedFiles, diff as gitDiff, isGitRepo, repoRoot } from "../git.mjs";
+import { git as runGit, isGitRepo, repoRoot } from "../git.mjs";
 import { startBrowserLogin } from "../login.mjs";
 import { buildPrompt } from "../prompt.mjs";
-import { collectFiles, writeZip } from "../zip.mjs";
 import {
   WorkspaceError,
   isGitRepository,
@@ -30,8 +28,7 @@ const CODING_TASK_TYPES = new Set(["TT18", "TT19"]);
 const PACKAGE_STATUS = {
   pending: "待执行",
   executing: "执行中",
-  reviewing: "待复核",
-  passed: "已通过",
+  completed: "已完成",
 };
 const PACKAGE_FETCH_CONCURRENCY = 4;
 
@@ -119,7 +116,7 @@ function summarizePackages(exported) {
   }
   return {
     total: items.length,
-    passed: Number(exported?.passed || 0),
+    completed: Number(exported?.completed || 0),
     counts,
   };
 }
@@ -131,6 +128,8 @@ function packageModules(exported) {
     module_name: item.module_name,
     module_path: item.module_path || "",
     status: item.status,
+    status_description: item.status_description || "",
+    status_updated_at: item.status_updated_at || "",
   }));
 }
 
@@ -153,10 +152,9 @@ export function repoInfoFromProject(project) {
 }
 
 function packageCounts(items) {
-  const counts = { total: items.length, passed: 0, reviewing: 0, executing: 0, pending: 0 };
+  const counts = { total: items.length, completed: 0, executing: 0, pending: 0 };
   for (const item of items) {
-    if (item.status === PACKAGE_STATUS.passed) counts.passed += 1;
-    else if (item.status === PACKAGE_STATUS.reviewing) counts.reviewing += 1;
+    if (item.status === PACKAGE_STATUS.completed) counts.completed += 1;
     else if (item.status === PACKAGE_STATUS.executing) counts.executing += 1;
     else if (item.status === PACKAGE_STATUS.pending) counts.pending += 1;
   }
@@ -165,23 +163,17 @@ function packageCounts(items) {
 
 /**
  * 当前该做的任务包：
- * 执行中 > 待复核 > 第一个待执行；全部已通过返回 null。
+ * 执行中 > 第一个待执行；全部已完成返回 null。
  */
 export function selectCurrentPackage(items) {
   const list = Array.isArray(items) ? items : [];
   const byStatus = (status) => list.find((item) => item.status === status) || null;
-  return (
-    byStatus(PACKAGE_STATUS.executing) ||
-    byStatus(PACKAGE_STATUS.reviewing) ||
-    byStatus(PACKAGE_STATUS.pending) ||
-    null
-  );
+  return byStatus(PACKAGE_STATUS.executing) || byStatus(PACKAGE_STATUS.pending) || null;
 }
 
 /** 单个任务包当前建议动作。 */
 export function packageAction(status, isCurrent) {
-  if (status === PACKAGE_STATUS.passed) return "无需处理";
-  if (status === PACKAGE_STATUS.reviewing) return "等待复核";
+  if (status === PACKAGE_STATUS.completed) return "无需处理";
   if (status === PACKAGE_STATUS.executing) return isCurrent ? "继续执行" : "执行中";
   return isCurrent ? "开始执行" : "待执行";
 }
@@ -210,13 +202,11 @@ export function buildPackageSummaryText(items) {
   return sorted
     .map((item) => {
       const mark =
-        item.status === PACKAGE_STATUS.passed
+        item.status === PACKAGE_STATUS.completed
           ? "✓"
           : item.status === PACKAGE_STATUS.executing
             ? "▶"
-            : item.status === PACKAGE_STATUS.reviewing
-              ? "◐"
-              : "○";
+            : "○";
       const label = padDisplay(`${item.seq}. ${item.module_name}`, 18);
       const isCurrent = current && current.id === item.id;
       return `${mark} ${label} ${item.status}${isCurrent ? "   ← 当前" : ""}`;
@@ -232,7 +222,7 @@ export function taskListDisplay({
   status = "",
   repoConfigured = false,
   total = 0,
-  passed = 0,
+  completed = 0,
   current = null,
 } = {}) {
   const head = [projectCode, projectName].filter(Boolean).join(" ") || "未知项目";
@@ -240,11 +230,11 @@ export function taskListDisplay({
   if (!repoConfigured) {
     parts.push("未绑定代码仓库");
   } else if (current) {
-    parts.push(`${passed}/${total} 通过`);
+    parts.push(`${completed}/${total} 已完成`);
     parts.push(`当前：${current.seq}. ${current.module_name}（${current.status}）`);
   } else if (total > 0) {
-    parts.push(`${passed}/${total} 通过`);
-    parts.push("全部已通过");
+    parts.push(`${completed}/${total} 已完成`);
+    parts.push("全部已完成");
   } else {
     parts.push("暂无任务包");
   }
@@ -368,6 +358,52 @@ function readTaskId(args) {
   return taskId;
 }
 
+function readPackageId(args) {
+  const packageId = String(args?.package_id || "").trim();
+  if (!packageId) {
+    throw new McpError("INVALID_ARGUMENT", "缺少参数 package_id；请传当前要更新/提交的任务包 ID。");
+  }
+  return packageId;
+}
+
+function readStatusDescription(args) {
+  const description = String(args?.status_description || "").trim();
+  if (!description) {
+    throw new McpError("INVALID_ARGUMENT", "缺少参数 status_description；请写清楚当前任务包的整体进展。");
+  }
+  if ([...description].length > 2000) {
+    throw new McpError("INVALID_ARGUMENT", "status_description 不能超过 2000 字。");
+  }
+  return description;
+}
+
+function gitCommitAndPush(repo, message) {
+  let committed = false;
+  try {
+    const dirty = runGit(["status", "--porcelain"], repo).trim();
+    if (dirty) {
+      runGit(["add", "-A"], repo);
+      runGit(["commit", "-m", message], repo);
+      committed = true;
+    }
+  } catch (err) {
+    throw new McpError("GIT_COMMIT_FAILED", `代码提交失败：${err.message}`, { repo });
+  }
+  let commit = "";
+  let branch = "";
+  try {
+    commit = runGit(["rev-parse", "HEAD"], repo).trim();
+    branch = runGit(["rev-parse", "--abbrev-ref", "HEAD"], repo).trim();
+    if (!branch || branch === "HEAD") {
+      throw new Error("当前仓库处于 detached HEAD 状态，无法推送");
+    }
+    runGit(["push", "-u", "origin", branch], repo);
+  } catch (err) {
+    throw new McpError("GIT_PUSH_FAILED", `代码推送失败：${err.message}`, { repo, branch });
+  }
+  return { committed, commit, branch, pushed: true };
+}
+
 function resolveRepo(args, fallback) {
   const raw = args?.repo ? String(args.repo) : fallback || process.cwd();
   const target = path.resolve(raw);
@@ -472,7 +508,7 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
     try {
       return await client.exportPackages(taskId);
     } catch (err) {
-      if (err.code === "PACKAGE_NOT_SUPPORTED") return { items: [], total: 0, passed: 0 };
+      if (err.code === "PACKAGE_NOT_SUPPORTED") return { items: [], total: 0, completed: 0 };
       if (err.status === 404 || err.status === 403) throw taskNotFound(taskId, err);
       throw err;
     }
@@ -939,8 +975,7 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
         return {
           ...base,
           total: counts.total,
-          passed: counts.passed,
-          reviewing: counts.reviewing,
+          completed: counts.completed,
           executing: counts.executing,
           pending: counts.pending,
           current: current
@@ -953,7 +988,7 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
             status: task.status,
             repoConfigured: true,
             total: counts.total,
-            passed: counts.passed,
+            completed: counts.completed,
             current,
           }),
         };
@@ -982,7 +1017,7 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
 
   tools.task_packages = {
     description:
-      "查看单个编码任务的全部开发任务包：哪些已通过、哪些待复核、当前该做哪个。按 seq 排序，返回计数与多行中文摘要（当前项标记 ← 当前）。平台未绑定代码仓库时返回 REPO_NOT_CONFIGURED，不返回空列表；先调用 project_repo_bind。不返回完整需求/设计长文本。",
+      "查看单个编码任务的全部开发任务包：哪些已完成、哪些执行中、每个任务包最新状态描述与更新时间、当前该做哪个。按 seq 排序，返回计数与多行中文摘要（当前项标记 ← 当前）。平台未绑定代码仓库时返回 REPO_NOT_CONFIGURED，不返回空列表；先调用 project_repo_bind。不返回完整需求/设计长文本。",
     inputSchema: {
       type: "object",
       properties: { task_id: { type: "string", description: "任务 ID" } },
@@ -1005,11 +1040,14 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
       const root = workspaceRootFor(cfg);
       const workspace = workspaceStatus(root, repoInfo.project_code, repoInfo.repo_url, task.project_id);
       const items = modules.map((item) => ({
+        id: item.id,
         seq: item.seq,
         module_name: item.module_name,
         module_path: item.module_path,
         status: item.status,
-        completed: item.status === PACKAGE_STATUS.passed,
+        completed: item.status === PACKAGE_STATUS.completed,
+        status_description: item.status_description,
+        status_updated_at: item.status_updated_at,
         current: Boolean(current && current.id === item.id),
         action: packageAction(item.status, Boolean(current && current.id === item.id)),
       }));
@@ -1034,7 +1072,14 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
         },
         counts,
         current: current
-          ? { id: current.id, seq: current.seq, module_name: current.module_name, status: current.status }
+          ? {
+              id: current.id,
+              seq: current.seq,
+              module_name: current.module_name,
+              status: current.status,
+              status_description: current.status_description,
+              status_updated_at: current.status_updated_at,
+            }
           : null,
         items,
         summary_text: buildPackageSummaryText(modules),
@@ -1065,7 +1110,7 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
         packages = {
           available: false,
           total: 0,
-          passed: 0,
+          completed: 0,
           message: "请先在平台绑定代码仓库，或把仓库地址告诉我。",
         };
       } else {
@@ -1077,7 +1122,14 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
           available: true,
           ...counts,
           current: current
-            ? { id: current.id, seq: current.seq, module_name: current.module_name, status: current.status }
+            ? {
+                id: current.id,
+                seq: current.seq,
+                module_name: current.module_name,
+                status: current.status,
+                status_description: current.status_description,
+                status_updated_at: current.status_updated_at,
+              }
             : null,
           modules,
         };
@@ -1183,117 +1235,116 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
         prompt_path: promptFile,
         package_count: items.length,
         modules: packageModules(exported).map((item) => ({
+          id: item.id,
           seq: item.seq,
           module_name: item.module_name,
           module_path: item.module_path,
           status: item.status,
+          status_description: item.status_description,
+          status_updated_at: item.status_updated_at,
         })),
         gitignore_updated: gitignoreUpdated,
       };
     },
   };
 
-  tools.task_submit = {
+  tools.task_package_update = {
     description:
-      "把当前仓库的代码产出提交到平台：上传 git diff、变更文件 zip、仓库根目录 CHANGES.md（存在时），并把仍处于「待执行/执行中」的任务包改为「待复核」。默认只上传产出，不完成任务；只有显式传 complete=true 才会把任务标记为「已完成」，完成应由人在平台确认。没有代码改动时返回 NO_CHANGES，不会上传空 zip。",
+      "更新当前任务包的最新状态描述（覆盖旧内容），返回更新后的状态、描述与更新时间。只更新指定的一个任务包；任务包原为「待执行」时会自动变为「执行中」。状态描述要稍详细，写清楚当前做到哪、已完成什么、下一步或阻塞点。",
     inputSchema: {
       type: "object",
       properties: {
         task_id: { type: "string", description: "任务 ID" },
-        summary: { type: "string", description: "本次改动摘要（可选），会作为 SUMMARY.md 一并上传" },
-        complete: {
-          type: "boolean",
-          description: "是否尝试把任务标记为已完成，默认 false（推荐由人在平台确认）",
-        },
+        package_id: { type: "string", description: "任务包 ID" },
+        status_description: { type: "string", description: "当前任务包的整体状态描述，覆盖旧内容（不超过 2000 字）" },
       },
-      required: ["task_id"],
+      required: ["task_id", "package_id", "status_description"],
       additionalProperties: false,
     },
     async handler(args = {}) {
       const taskId = readTaskId(args);
+      const packageId = readPackageId(args);
+      const description = readStatusDescription(args);
+      const { client } = authContext();
+      const exported = await fetchPackages(client, taskId);
+      const items = Array.isArray(exported?.items) ? exported.items : [];
+      if (!items.length) {
+        throw new McpError("PACKAGE_EMPTY", "该任务还没有开发任务包。请先在平台上拆解或新增任务包。", {
+          task_id: taskId,
+        });
+      }
+      const pkg = items.find((item) => item.id === packageId);
+      if (!pkg) {
+        throw new McpError("PACKAGE_NOT_FOUND", `任务包 ${packageId} 不存在或不属于当前任务。`, {
+          task_id: taskId,
+          package_id: packageId,
+        });
+      }
+      const patch = { status_description: description };
+      if (pkg.status === PACKAGE_STATUS.pending) {
+        patch.status = PACKAGE_STATUS.executing;
+      }
+      const updated = await client.updatePackage(taskId, packageId, patch);
+      return {
+        task_id: taskId,
+        package_id: packageId,
+        module_name: updated?.module_name || pkg.module_name,
+        status: updated?.status || patch.status || pkg.status,
+        status_description: updated?.status_description || description,
+        status_updated_at: updated?.status_updated_at || "",
+      };
+    },
+  };
+
+  tools.task_submit = {
+    description:
+      "完成并提交当前任务包：确保本地代码已 commit 并 push 到远端，然后把指定的这一个任务包改为「已完成」并写入最新状态描述。必须传 task_id、package_id 和 status_description；只更新当前任务包，不会改动其他任务包，也不上传 diff / zip / CHANGES.md 等文件产出。默认不完成整个任务；只有显式传 complete=true 才会尝试把任务标记为「已完成」。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "string", description: "任务 ID" },
+        package_id: { type: "string", description: "当前提交的任务包 ID" },
+        status_description: { type: "string", description: "当前任务包完成时的整体状态描述，覆盖旧内容（不超过 2000 字）" },
+        complete: {
+          type: "boolean",
+          description: "是否尝试把整个任务标记为已完成，默认 false",
+        },
+      },
+      required: ["task_id", "package_id", "status_description"],
+      additionalProperties: false,
+    },
+    async handler(args = {}) {
+      const taskId = readTaskId(args);
+      const packageId = readPackageId(args);
+      const description = readStatusDescription(args);
       const { client, cfg, platform } = authContext();
       const detail = await fetchTask(client, taskId);
       const task = normalizeTask(detail);
+      const exported = await fetchPackages(client, taskId);
+      const items = Array.isArray(exported?.items) ? exported.items : [];
+      if (!items.length) {
+        throw new McpError("PACKAGE_EMPTY", "该任务还没有开发任务包。请先在平台上拆解或新增任务包。", {
+          task_id: taskId,
+        });
+      }
+      const pkg = items.find((item) => item.id === packageId);
+      if (!pkg) {
+        throw new McpError("PACKAGE_NOT_FOUND", `任务包 ${packageId} 不存在或不属于当前任务。`, {
+          task_id: taskId,
+          package_id: packageId,
+        });
+      }
       const repoInfo = await taskRepoInfo(client, detail, task);
       if (!repoInfo.repo_configured) throw repoNotConfigured(repoInfo.project_code, task.project_name);
       const workspace = prepareTaskWorkspace({ cfg, repoInfo, projectId: task.project_id });
       const repo = workspace.path;
-      // 提交前再确保 .nwbd/ 被忽略，避免任务包/临时文件混进产出。
       ensureNwbdIgnored(repo);
+      const gitInfo = gitCommitAndPush(repo, `task(${taskId}): ${pkg.module_name}`);
 
-      const { diff } = gitDiff(repo);
-      const isTaskArtifact = (rel) => {
-        const normalized = String(rel || "").replace(/\\/g, "/");
-        return normalized.startsWith(".nwbd/") || normalized.startsWith(".opencode/") || normalized === "PROMPT.md";
-      };
-      const changed = changedFiles(repo).filter((rel) => !isTaskArtifact(rel));
-      // task_pull 会自动把 .nwbd/ 追加到 .gitignore，这不算代码改动。
-      // 只有 .gitignore 变化时视为没有代码改动，避免误上传、误把任务包改为待复核。
-      const codeChanged = changed.filter((rel) => rel !== ".gitignore");
-      if (!codeChanged.length) {
-        throw new McpError(
-          "NO_CHANGES",
-          "当前仓库没有检测到代码改动，未上传任何产出。请先实现任务再提交。",
-          { task_id: taskId, repo },
-        );
-      }
-
-      const workDir = ensureTaskDir(taskId);
-      const uploads = [];
-
-      const diffFile = path.join(workDir, "changes.diff");
-      if (diff.trim()) {
-        fs.writeFileSync(diffFile, diff, "utf8");
-        uploads.push(diffFile);
-      }
-
-      const entries = collectFiles(repo, changed.filter((rel) => rel !== "CHANGES.md"));
-      const changesFile = path.join(repo, "CHANGES.md");
-      if (fs.existsSync(changesFile) && fs.statSync(changesFile).size > 0) {
-        entries.push({ name: "CHANGES.md", data: fs.readFileSync(changesFile) });
-      }
-      if (!entries.length) {
-        throw new McpError("NO_CHANGES", "没有可打包的代码改动，已停止提交。", {
-          task_id: taskId,
-          repo,
-        });
-      }
-      const zipFile = path.join(workDir, "changes.zip");
-      writeZip(zipFile, entries);
-      uploads.push(zipFile);
-
-      const summary = String(args.summary || "").trim();
-      if (summary) {
-        const summaryFile = path.join(workDir, "SUMMARY.md");
-        fs.writeFileSync(summaryFile, `# ${task.name}\n\n${summary}\n`, "utf8");
-        uploads.push(summaryFile);
-      }
-      if (fs.existsSync(changesFile) && fs.statSync(changesFile).size > 0) {
-        uploads.push(changesFile);
-      }
-
-      const uploaded = [];
-      for (const file of uploads) {
-        const stat = fs.statSync(file);
-        if (!stat.size) continue;
-        await client.uploadArtifact(taskId, file);
-        uploaded.push({ name: path.basename(file), size: stat.size });
-      }
-
-      let packagesUpdated = 0;
-      let packagesWarning = "";
-      try {
-        const exported = await client.exportPackages(taskId);
-        for (const pkg of exported?.items || []) {
-          if (pkg.status === "待执行" || pkg.status === "执行中") {
-            await client.updatePackage(taskId, pkg.id, { status: "待复核" });
-            packagesUpdated += 1;
-          }
-        }
-      } catch (err) {
-        if (err.code !== "PACKAGE_NOT_SUPPORTED") throw err;
-        packagesWarning = "该任务不支持开发任务包，已跳过任务包状态更新。";
-      }
+      const updated = await client.updatePackage(taskId, packageId, {
+        status: PACKAGE_STATUS.completed,
+        status_description: description,
+      });
 
       let completed = false;
       let completeError = "";
@@ -1308,10 +1359,12 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
 
       return {
         task_id: taskId,
-        uploaded,
-        changed_files: changed,
-        packages_updated: packagesUpdated,
-        packages_warning: packagesWarning || undefined,
+        package_id: packageId,
+        module_name: updated?.module_name || pkg.module_name,
+        status: updated?.status || PACKAGE_STATUS.completed,
+        status_description: updated?.status_description || description,
+        status_updated_at: updated?.status_updated_at || "",
+        git: gitInfo,
         completed,
         complete_error: completeError || undefined,
         task_url: taskLink(platform, taskId),
@@ -1321,7 +1374,7 @@ export function createToolkit({ platform: launchPlatform, cwd = process.cwd() } 
 
   tools.task_status = {
     description:
-      "查询任务当前状态、执行方式、负责人与任务包状态统计。用于确认是否还有待执行模块、是否可以提交或复核。",
+      "查询任务当前状态、执行方式、负责人与任务包状态统计。用于确认哪些任务包已完成、哪些待执行或执行中。",
     inputSchema: {
       type: "object",
       properties: { task_id: { type: "string", description: "任务 ID" } },

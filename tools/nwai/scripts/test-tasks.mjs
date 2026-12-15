@@ -1,5 +1,5 @@
-// task_pull / task_submit 冒烟测试：本地假平台 + 临时 git 仓库，不接触真实平台。
-// 覆盖：任务包落盘、.gitignore 只追加一次、上传清单、任务包状态更新、默认不完成任务。
+// task_pull / task_package_update / task_submit 冒烟测试：本地假平台 + 临时 git 仓库，不接触真实平台。
+// 覆盖：任务包落盘、.gitignore 只追加一次、单任务包状态描述更新、本地提交推送、不上传文件产出、默认不完成任务。
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -10,15 +10,37 @@ import { spawnSync } from "node:child_process";
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nwbd-mcp-test-"));
 const HOME = path.join(TMP, "home");
 const REPO = path.join(TMP, "repo");
+const REMOTE = path.join(TMP, "remote.git");
 const TASK_ID = "task-1";
 const PROJECT_ID = "proj-1";
 const PROJECT_CODE = "TEST-1";
-const REPO_URL = "git@git.example.com:test/repo.git";
 
 fs.mkdirSync(path.join(HOME, ".nwai"), { recursive: true });
 fs.mkdirSync(path.join(REPO, "src"), { recursive: true });
 
 const calls = { artifacts: [], packagePatches: [], statusPatches: [] };
+const packages = [
+  {
+    id: "p1",
+    task_id: TASK_ID,
+    seq: 1,
+    module_name: "模块A",
+    module_path: "src",
+    status: "待执行",
+    status_description: "",
+    status_updated_at: "2026-12-15T02:00:00Z",
+  },
+  {
+    id: "p2",
+    task_id: TASK_ID,
+    seq: 2,
+    module_name: "模块B",
+    module_path: "src",
+    status: "已完成",
+    status_description: "模块B已完成并通过构建。",
+    status_updated_at: "2026-12-15T02:10:00Z",
+  },
+];
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
@@ -47,7 +69,7 @@ const server = http.createServer((req, res) => {
         execution_mode: "human",
       },
       project_code: PROJECT_CODE,
-      repo_url: REPO_URL,
+      repo_url: REMOTE,
       default_branch: "main",
     });
     return;
@@ -59,7 +81,7 @@ const server = http.createServer((req, res) => {
           id: PROJECT_ID,
           code: PROJECT_CODE,
           name: "测试项目",
-          repo_url: REPO_URL,
+          repo_url: REMOTE,
           default_branch: "main",
         },
       ],
@@ -70,12 +92,9 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && url.pathname === `/api/my/tasks/${TASK_ID}/packages/export`) {
     send({
       task: { id: TASK_ID, name: "测试任务", project_id: PROJECT_ID, owner: "测试用户" },
-      items: [
-        { id: "p1", module_name: "模块A", module_path: "src", status: "待执行" },
-        { id: "p2", module_name: "模块B", module_path: "src", status: "已通过" },
-      ],
-      total: 2,
-      passed: 1,
+      items: packages,
+      total: packages.length,
+      completed: packages.filter((item) => item.status === "已完成").length,
     });
     return;
   }
@@ -86,8 +105,17 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "PATCH" && url.pathname.startsWith(`/api/my/tasks/${TASK_ID}/packages/`)) {
     readBody().then((body) => {
-      calls.packagePatches.push({ id: url.pathname.split("/").pop(), body });
-      send({ id: url.pathname.split("/").pop(), status: "待复核" });
+      const id = url.pathname.split("/").pop();
+      const payload = JSON.parse(body || "{}");
+      calls.packagePatches.push({ id, body: payload });
+      const pkg = packages.find((item) => item.id === id) || { id, module_name: "模块A" };
+      const updated = {
+        ...pkg,
+        status: payload.status ?? pkg.status,
+        status_description: payload.status_description ?? pkg.status_description ?? "",
+        status_updated_at: "2026-12-15T03:00:00Z",
+      };
+      send(updated);
     });
     return;
   }
@@ -121,7 +149,7 @@ fs.writeFileSync(
         name: "测试项目",
         repo: REPO,
         base: "main",
-        repo_url: REPO_URL,
+        repo_url: REMOTE,
         default_branch: "main",
       },
     },
@@ -134,9 +162,17 @@ const git = (...args) =>
     cwd: REPO,
     encoding: "utf8",
   });
-assert.equal(git("init").status, 0);
-assert.equal(git("remote", "add", "origin", REPO_URL).status, 0);
-assert.equal(git("commit", "--allow-empty", "-m", "init").status, 0);
+
+fs.mkdirSync(REMOTE, { recursive: true });
+assert.equal(spawnSync("git", ["init", "--bare", REMOTE], { encoding: "utf8" }).status, 0);
+assert.equal(git("init", "-b", "main").status, 0);
+assert.equal(git("config", "user.name", "test").status, 0);
+assert.equal(git("config", "user.email", "test@example.com").status, 0);
+assert.equal(git("remote", "add", "origin", REMOTE).status, 0);
+fs.writeFileSync(path.join(REPO, "src", "init.js"), "export const init = 1;\n");
+assert.equal(git("add", "-A").status, 0);
+assert.equal(git("commit", "-m", "init").status, 0);
+assert.equal(git("push", "-u", "origin", "main").status, 0);
 
 const { createToolkit } = await import("../src/mcp/tools.mjs");
 const toolkit = createToolkit({ platform, cwd: REPO });
@@ -157,37 +193,71 @@ try {
     .filter((line) => line.trim() === ".nwbd/");
   assert.equal(ignoreLines.length, 1);
 
-  // 2. 只有 .gitignore 变化时：NO_CHANGES，不上传、不改任务包
-  await assert.rejects(
-    toolkit.callTool("task_submit", { task_id: TASK_ID }),
-    (err) => err.code === "NO_CHANGES",
-  );
-  assert.equal(calls.artifacts.length, 0);
-  assert.equal(calls.packagePatches.length, 0);
+  // 2. 更新当前任务包状态描述：只改这一个包，待执行自动变执行中
+  const progress = await toolkit.callTool("task_package_update", {
+    task_id: TASK_ID,
+    package_id: "p1",
+    status_description: "已完成接口设计，正在修改模块A代码并做本地自测。",
+  });
+  assert.equal(progress.status, "执行中");
+  assert.equal(progress.status_description, "已完成接口设计，正在修改模块A代码并做本地自测。");
+  assert.equal(calls.packagePatches.length, 1);
+  assert.equal(calls.packagePatches[0].id, "p1");
+  assert.deepEqual(calls.packagePatches[0].body, {
+    status_description: "已完成接口设计，正在修改模块A代码并做本地自测。",
+    status: "执行中",
+  });
 
-  // 3. 有代码改动：上传 diff/zip/CHANGES.md，任务包改为待复核，默认不完成任务
+  // 3. 提交任务包必须指定 package_id 和状态描述
+  await assert.rejects(
+    toolkit.callTool("task_submit", {
+      task_id: TASK_ID,
+      status_description: "缺少任务包",
+    }),
+    (err) => err.code === "INVALID_ARGUMENT",
+  );
+
+  // 4. 有代码改动：提交当前任务包，本地自动 commit + push，只改 p1，不上传任何文件产出
   fs.writeFileSync(path.join(REPO, "src", "a.js"), "export const a = 1;\n");
-  fs.writeFileSync(path.join(REPO, "CHANGES.md"), "# 改动\n\n- 新增 a.js\n");
-  assert.equal(git("add", "-A").status, 0);
   const submitted = await toolkit.callTool("task_submit", {
     task_id: TASK_ID,
-    summary: "测试提交",
+    package_id: "p1",
+    status_description: "模块A完成：新增 a.js 并完成构建验证。",
   });
-  const names = submitted.uploaded.map((item) => item.name).sort();
-  assert.deepEqual(names, ["CHANGES.md", "SUMMARY.md", "changes.diff", "changes.zip"]);
-  assert.equal(submitted.packages_updated, 1);
+  assert.equal(submitted.status, "已完成");
+  assert.equal(submitted.git.committed, true);
+  assert.equal(submitted.git.pushed, true);
+  assert.equal(submitted.git.branch, "main");
   assert.equal(submitted.completed, false);
   assert.equal(calls.statusPatches.length, 0, "默认不应把任务标记完成");
-  assert.equal(calls.packagePatches.length, 1);
-  assert.deepEqual(JSON.parse(calls.packagePatches[0].body), { status: "待复核" });
-  assert.ok(calls.artifacts.length >= 3, "应上传多个产物");
+  assert.equal(calls.artifacts.length, 0, "不应再上传 diff/zip/CHANGES.md 等文件产出");
+  assert.equal(calls.packagePatches.length, 2);
+  assert.equal(calls.packagePatches[1].id, "p1");
+  assert.deepEqual(calls.packagePatches[1].body, {
+    status: "已完成",
+    status_description: "模块A完成：新增 a.js 并完成构建验证。",
+  });
+  assert.ok(
+    git("status", "--porcelain").stdout.trim() === "",
+    "提交后工作区应干净（代码已提交）",
+  );
+  const remoteLog = spawnSync("git", ["--git-dir", REMOTE, "log", "--oneline", "-1", "main"], {
+    encoding: "utf8",
+  });
+  assert.ok(remoteLog.stdout.includes(`task(${TASK_ID}): 模块A`), "提交应已推送到远端");
 
-  // 4. complete=true 才尝试完成任务
-  const completed = await toolkit.callTool("task_submit", { task_id: TASK_ID, complete: true });
+  // 5. complete=true 才尝试完成任务
+  const completed = await toolkit.callTool("task_submit", {
+    task_id: TASK_ID,
+    package_id: "p1",
+    status_description: "模块A最终确认完成。",
+    complete: true,
+  });
   assert.equal(completed.completed, true);
   assert.equal(calls.statusPatches.length, 1);
+  assert.equal(calls.artifacts.length, 0);
 
-  console.log("✓ task_pull / task_submit 冒烟测试通过：落盘、.gitignore、上传、状态更新、完成开关");
+  console.log("✓ task_pull / task_package_update / task_submit 冒烟测试通过：状态描述、单包更新、提交推送、完成开关");
 } finally {
   server.close();
   fs.rmSync(TMP, { recursive: true, force: true });

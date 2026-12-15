@@ -17,8 +17,7 @@ import {
 } from "./config.mjs";
 import {
   addWorktree,
-  changedFiles,
-  diff as gitDiff,
+  git,
   isGitRepo,
   removeWorktree,
   repoRoot,
@@ -27,7 +26,6 @@ import { browserLogin } from "./login.mjs";
 import { injectModelConfig, MIN_OPENCODE, resolveOpencode } from "./opencode.mjs";
 import { buildPrompt } from "./prompt.mjs";
 import { runOpencode } from "./runner.mjs";
-import { collectFiles, writeZip } from "./zip.mjs";
 
 const CODING_TYPES = new Set(["TT18", "TT19"]);
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -69,10 +67,7 @@ function taskFiles(taskId) {
     packages: path.join(dir, "packages.json"),
     prompt: path.join(dir, "PROMPT.md"),
     run: path.join(dir, "run.json"),
-    diff: path.join(dir, "changes.diff"),
-    zip: path.join(dir, "changes.zip"),
     log: path.join(dir, "run.log"),
-    list: path.join(dir, "changed-files.txt"),
   };
 }
 
@@ -242,7 +237,7 @@ async function cmdPull(args) {
   fs.writeFileSync(files.prompt, buildPrompt(task, items), "utf8");
   await refreshModel(client, cfg);
   out(`✓ 已拉取任务：${task.name}`);
-  out(`  模块数：${items.length}（已通过 ${exported.passed || 0}）`);
+  out(`  模块数：${items.length}（已完成 ${exported.completed || 0}）`);
   items.forEach((pkg, i) => out(`  ${i + 1}. ${pkg.module_name}  [${pkg.status}]`));
   out(`  提示词：${files.prompt}`);
   out(`  下一步：nwai run ${taskId}`);
@@ -329,16 +324,6 @@ async function cmdRun(args) {
     restoreConfig();
   }
 
-  const { diff, stat } = gitDiff(wtPath);
-  fs.writeFileSync(files.diff, diff || "", "utf8");
-  const changed = changedFiles(wtPath).filter((rel) => !rel.startsWith(".opencode/") && rel !== "PROMPT.md");
-  fs.writeFileSync(files.list, changed.join("\n"), "utf8");
-  const entries = collectFiles(wtPath, changed);
-  if (fs.existsSync(path.join(wtPath, "CHANGES.md"))) {
-    entries.push({ name: "CHANGES.md", data: fs.readFileSync(path.join(wtPath, "CHANGES.md")) });
-  }
-  writeZip(files.zip, entries);
-
   writeJson(files.run, {
     taskId,
     taskName: task.name,
@@ -350,17 +335,13 @@ async function cmdRun(args) {
     model: modelArg || "",
     opencode: `${opener.command} (${opener.version})`,
     exitCode,
-    changedFiles: changed.length,
     finishedAt: new Date().toISOString(),
     created,
   });
 
   out("");
-  out(`执行结束：exit=${exitCode}，改动文件 ${changed.length} 个`);
-  if (stat.trim()) out(stat.trim());
-  out(`产出：${files.diff}`);
-  out(`      ${files.zip}`);
-  out(`下一步：nwai push ${taskId}${exitCode === 0 ? "" : "（执行失败，建议先本地检查）"}`);
+  out(`执行结束：exit=${exitCode}`);
+  out(`下一步：nwai push ${taskId} --package <任务包ID或名称> --description "<当前进展>"${exitCode === 0 ? "" : "（执行失败，建议先本地检查）"}`);
   if (exitCode !== 0) process.exitCode = 1;
 }
 
@@ -370,7 +351,8 @@ async function cmdPush(args) {
     allowPositionals: true,
     options: {
       complete: { type: "boolean", default: false },
-      "skip-packages": { type: "boolean", default: false },
+      package: { type: "string" },
+      description: { type: "string" },
     },
   });
   const taskId = positionals[0];
@@ -382,24 +364,36 @@ async function cmdPush(args) {
   }
   const run = readJson(files.run);
 
-  const uploads = [files.diff, files.zip, files.log, path.join(run.worktree || "", "CHANGES.md")];
-  for (const file of uploads) {
-    if (!file || !fs.existsSync(file)) continue;
-    const stat = fs.statSync(file);
-    if (!stat.size) continue;
-    await client.uploadArtifact(taskId, file);
-    out(`↑ 已上传 ${path.basename(file)}（${(stat.size / 1024).toFixed(1)} KB）`);
+  const exported = await client.exportPackages(taskId);
+  const items = exported?.items || [];
+  const target = values.package
+    ? items.find((pkg) => pkg.id === values.package || pkg.module_name === values.package)
+    : items.find((pkg) => pkg.status === "待执行" || pkg.status === "执行中");
+  if (!target) {
+    throw new Error("没有找到要提交的未完成任务包，请通过 --package 指定任务包 ID 或名称");
+  }
+  const description =
+    String(values.description || "").trim() || `任务包「${target.module_name}」已完成并提交。`;
+
+  if (run.worktree && fs.existsSync(run.worktree)) {
+    const status = git(["status", "--porcelain"], run.worktree).trim();
+    if (status) {
+      git(["add", "-A"], run.worktree);
+      git(["commit", "-m", `task(${taskId}): ${target.module_name}`], run.worktree);
+    }
+    const branch = git(["rev-parse", "--abbrev-ref", "HEAD"], run.worktree).trim();
+    if (!branch || branch === "HEAD") {
+      throw new Error("本地工作区处于 detached HEAD 状态，无法推送");
+    }
+    git(["push", "-u", "origin", branch], run.worktree);
+    out(`✓ 已提交并推送分支 ${branch}`);
   }
 
-  if (!values["skip-packages"]) {
-    const exported = await client.exportPackages(taskId);
-    for (const pkg of exported?.items || []) {
-      if (pkg.status === "待执行" || pkg.status === "执行中") {
-        await client.updatePackage(taskId, pkg.id, { status: "待复核" });
-        out(`· 任务包「${pkg.module_name}」→ 待复核`);
-      }
-    }
-  }
+  await client.updatePackage(taskId, target.id, {
+    status: "已完成",
+    status_description: description,
+  });
+  out(`· 任务包「${target.module_name}」→ 已完成`);
 
   if (values.complete) {
     try {

@@ -49,8 +49,9 @@
 
 ### MCP 与本地编码（nwai）
 - 平台向 Agent 提供通用 stdio MCP 连接清单：`GET /api/mcp/manifest`（免登录）
-- 编码/自测试任务（TT18/TT19）详情页展示「安装与配置 MCP」步骤：复制清单、注册 `nwbd` MCP、`auth_start`/`auth_status` 授权、`project_repo_bind` 绑定仓库、`task_list`/`task_packages`/`task_pull` 拉取任务包、本地执行后用 `task_submit` 回传 diff / 变更文件 zip / `CHANGES.md`
-- MCP 工具：`auth_start`、`auth_status`、`project_repo_bind`、`project_list`、`project_bind`、`task_list`、`task_packages`、`task_get`、`task_status`、`task_pull`、`task_submit`、`doctor`
+- 编码/自测试任务（TT18/TT19）详情页展示「安装与配置 MCP」步骤：复制清单、注册 `nwbd` MCP、`auth_start`/`auth_status` 授权、`project_repo_bind` 绑定仓库、`task_list`/`task_packages`/`task_pull` 拉取任务包
+- 本地编码按任务包推进：任务包状态为「待执行 / 执行中 / 已完成」，由本地 Agent 维护当前任务包；每个任务包保存最新状态描述（覆盖旧内容）和更新时间；代码改完由本地 Agent 提交并推送到远端仓库；`task_submit` 只提交当前任务包，不再上传 diff / zip / `CHANGES.md` 等文件产出
+- MCP 工具：`auth_start`、`auth_status`、`project_repo_bind`、`project_list`、`project_bind`、`task_list`、`task_packages`、`task_get`、`task_status`、`task_pull`、`task_package_update`、`task_submit`、`doctor`
 - 旧 `nwai` 本地执行端命令保留兼容（安装脚本见 `tools/nwai/install/install-nwai.ps1`），但新入口以 MCP 为准；MCP 不启动子 Agent，由宿主 Agent 执行任务
 
 ## 2. 目录结构
@@ -188,7 +189,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 | GET | `/api/my/tasks`、`/api/my/tasks/{id}` | 我的任务/任务详情 |
 | DELETE | `/api/my/tasks/{id}` | 删除人工下发任务（项目经理/部门经理） |
 | GET/POST/PATCH | `/api/my/tasks/{id}/artifacts` 等 | 产出上传、下载、确认、返工 |
-| GET/POST/PATCH | `/api/my/tasks/{id}/packages`、`/subtasks`、`/timesheet` | 任务包、子任务、工时 |
+| GET/POST/PATCH | `/api/my/tasks/{id}/packages`、`/subtasks`、`/timesheet` | 任务包（状态与最新状态描述）、子任务、工时 |
 | GET | `/api/my/tasks/{id}/assist-tasks/{kind}` | TT34 智能核对辅助结果 |
 | GET/POST | `/api/my/tasks/{id}/conversation` 等 | 任务对话 |
 | GET/POST | `/api/tasks/{id}/skill-inputs/...` | 技能输入轮次、上传与下载 |
