@@ -63,6 +63,7 @@ import { emptyTaskForm, type MemberOption, type TaskFormModel } from "@/componen
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
 import { useToast } from "@/composables/useToast";
+import { copyText } from "@/utils/clipboard";
 import { fmtDate, relativeTime } from "@/utils/project";
 
 const route = useRoute();
@@ -634,13 +635,13 @@ async function loadMcpManifest(): Promise<void> {
 
 async function copyMcpManifest(): Promise<void> {
     if (!mcpManifestText.value) return;
-    try {
-        await navigator.clipboard.writeText(mcpManifestText.value);
-        mcpManifestCopied.value = true;
-        window.setTimeout(() => (mcpManifestCopied.value = false), 2000);
-    } catch {
+    const copied = await copyText(mcpManifestText.value);
+    if (!copied) {
         toast.error("浏览器不允许写剪贴板，请手动选中复制");
+        return;
     }
+    mcpManifestCopied.value = true;
+    window.setTimeout(() => (mcpManifestCopied.value = false), 2000);
 }
 
 async function loadPackages(): Promise<void> {

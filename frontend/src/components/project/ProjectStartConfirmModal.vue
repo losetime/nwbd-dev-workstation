@@ -73,12 +73,29 @@ watch(
                         <p class="mt-0.5 font-display text-[18px] leading-none text-ink">{{ skippedItems.length }}</p>
                     </div>
                 </div>
-                <div v-if="skippedItems.length" class="rounded-md border border-line bg-paper/60 p-3">
-                    <p class="text-[11px] text-ink-faint">确认后将跳过的任务</p>
-                    <ul class="mt-1 max-h-40 space-y-1 overflow-y-auto text-[11.5px] text-ink-soft">
-                        <li v-for="item in skippedItems" :key="`${item.stage_key}|${item.code}`">
-                            {{ item.stage_name }} · {{ item.name }}
-                            <span class="ml-1 font-mono text-[10px] text-ink-faint">{{ item.code }}</span>
+                <div class="rounded-md border border-line bg-paper/60 p-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-[11px] text-ink-faint">当前任务（共 {{ items.length }} 个）</p>
+                        <p class="text-[10.5px] text-ink-faint">已跳过 {{ skippedItems.length }} 个</p>
+                    </div>
+                    <ul class="mt-1 max-h-64 space-y-1 overflow-y-auto text-[11.5px] text-ink-soft">
+                        <li
+                            v-for="item in items"
+                            :key="`${item.stage_key}|${item.code}`"
+                            class="flex items-start justify-between gap-2"
+                        >
+                            <span class="min-w-0" :class="item.skip ? 'text-ink-faint' : ''">
+                                <span :class="item.skip ? 'line-through' : ''">
+                                    {{ item.stage_name }} · {{ item.name }}
+                                </span>
+                                <span class="ml-1 font-mono text-[10px] text-ink-faint">{{ item.code }}</span>
+                            </span>
+                            <span
+                                v-if="item.skip"
+                                class="shrink-0 rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-faint"
+                            >
+                                已跳过
+                            </span>
                         </li>
                     </ul>
                 </div>

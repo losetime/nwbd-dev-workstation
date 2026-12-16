@@ -6,6 +6,7 @@ import { useRouter } from "vue-router";
 import { getMcpManifest } from "@/@api/mcp";
 import { useToast } from "@/composables/useToast";
 import { useAuth } from "@/store/auth";
+import { copyText } from "@/utils/clipboard";
 
 const router = useRouter();
 const auth = useAuth();
@@ -50,25 +51,25 @@ onMounted(loadManifest);
 /** 复制令牌。 */
 async function copy(): Promise<void> {
     if (!token.value) return;
-    try {
-        await navigator.clipboard.writeText(token.value);
-        copied.value = true;
-        window.setTimeout(() => (copied.value = false), 2000);
-    } catch {
+    const ok = await copyText(token.value);
+    if (!ok) {
         toast.error("浏览器不允许写剪贴板，请手动选中复制");
+        return;
     }
+    copied.value = true;
+    window.setTimeout(() => (copied.value = false), 2000);
 }
 
 /** 复制 MCP 连接清单。 */
 async function copyManifest(): Promise<void> {
     if (!manifestText.value) return;
-    try {
-        await navigator.clipboard.writeText(manifestText.value);
-        manifestCopied.value = true;
-        window.setTimeout(() => (manifestCopied.value = false), 2000);
-    } catch {
+    const ok = await copyText(manifestText.value);
+    if (!ok) {
         toast.error("浏览器不允许写剪贴板，请手动选中复制");
+        return;
     }
+    manifestCopied.value = true;
+    window.setTimeout(() => (manifestCopied.value = false), 2000);
 }
 
 async function logout(): Promise<void> {
