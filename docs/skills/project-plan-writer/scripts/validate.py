@@ -45,6 +45,29 @@ EXPECTED_TABLE_HEADERS = {
 }
 
 DATE_PAT = re.compile(r'^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}[日]?$')
+FORBIDDEN_HINTS = (
+    '阶段数量和名称按照“项目配置”来',
+    '（资源、进度、经费、客户、技术）',
+    '(资源、进度、经费、客户、技术)',
+)
+
+
+def _iter_paragraphs(doc):
+    yield from doc.paragraphs
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                yield from cell.paragraphs
+
+
+def _money_value(text):
+    raw = str(text or '').strip().replace(',', '').replace('，', '').replace('元', '').strip()
+    if not raw or raw in {'-', '—', '/'}:
+        return 0.0
+    try:
+        return float(raw)
+    except ValueError:
+        return None
 
 
 def _body_value(paragraphs, label):
@@ -62,6 +85,34 @@ def validate(input_path: str, expected_stages=None):
     doc = Document(input_path)
     errors = []
     warnings = []
+
+    # ---- 0. 模板红色提示字/红字残留 ----
+    hinted = []
+    red_texts = []
+    for p in _iter_paragraphs(doc):
+        text = p.text.strip()
+        if any(h in text for h in FORBIDDEN_HINTS):
+            hinted.append(text[:120])
+        for run in p.runs:
+            try:
+                rgb = run.font.color.rgb if run.font.color is not None else None
+            except Exception:  # noqa: BLE001
+                rgb = None
+            if rgb is not None and str(rgb).upper() == 'FF0000' and run.text.strip():
+                red_texts.append(run.text.strip()[:80])
+    if hinted:
+        errors.append("残留模板提示字：" + " / ".join(dict.fromkeys(hinted)[:5]))
+    elif red_texts:
+        errors.append("残留红色提示字：" + " / ".join(dict.fromkeys(red_texts)[:5]))
+    else:
+        print("[OK] 无模板红色提示字残留")
+
+    # ---- 清理后的固定表头 ----
+    for ti, ci, expected in ((6, 1, '项目阶段'), (8, 1, '风险类型')):
+        if ti < len(doc.tables) and len(doc.tables[ti].rows[0].cells) > ci:
+            actual = doc.tables[ti].rows[0].cells[ci].text.strip()
+            if actual != expected:
+                errors.append(f"表{ti} 表头 C{ci} 应为「{expected}」，实际为「{actual}」")
 
     # ---- 1. 待填写残留 ----
     found = []
@@ -146,15 +197,33 @@ def validate(input_path: str, expected_stages=None):
     # ---- 5. 经费合计 ----
     fee = doc.tables[7]
     has_total = False
-    for row in fee.rows:
-        txt = ''.join(c.text for c in row.cells)
-        if '合计' in txt:
+    fee_sum = 0.0
+    fee_total = None
+    bad_amounts = []
+    for row in fee.rows[1:]:
+        label = row.cells[1].text.strip()
+        raw_amount = row.cells[2].text.strip()
+        amount = _money_value(raw_amount)
+        if '合计' in label:
             has_total = True
-            break
+            fee_total = amount
+            continue
+        if not label:
+            continue
+        if amount is None:
+            bad_amounts.append(f"{label}：'{raw_amount}'")
+        else:
+            fee_sum += amount
     if not has_total:
         warnings.append("经费计划未发现合计行")
     else:
         print("[OK] 经费计划有合计行")
+        if bad_amounts:
+            errors.append("经费计划金额无法解析：" + "；".join(bad_amounts))
+        elif fee_total is not None and abs(fee_total - fee_sum) > 0.01:
+            errors.append(f"经费计划合计 {fee_total:.2f} 与 11 项分项之和 {fee_sum:.2f} 不一致")
+        else:
+            print(f"[OK] 经费计划合计等于分项之和（{fee_sum:.2f}）")
 
     # ---- 6. 项目风险识别 ----
     risk = doc.tables[8]

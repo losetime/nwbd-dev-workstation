@@ -1504,13 +1504,16 @@ onUnmounted(() => {
                                 {{ agentEnabled ? "改为人机协同" : "改为自动执行" }}
                             </button>
                             <button
-                                v-if="openSkillRequest"
+                                v-if="openSkillRequest && isOwner"
                                 class="btn-solid !py-1.5 text-[12px]"
                                 type="button"
                                 @click="skillModalOpen = true"
                             >
                                 补充输入
                             </button>
+                            <span v-else-if="openSkillRequest" class="self-center text-[11px] text-ink-faint">
+                                等待任务负责人补充输入
+                            </span>
                             <button
                                 v-if="!agentEnabled"
                                 class="btn-solid !py-1.5 text-[12px]"

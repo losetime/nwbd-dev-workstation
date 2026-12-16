@@ -161,6 +161,8 @@ def fill(input_path: str, config: dict, output_path: str = None):
 
     # ---- 正文：项目标识 / 概述 / 引用标准 / 指标要求 / 技术要求 ----
     _fill_body(doc, config)
+    # ---- 表头清理：模板里的红色提示字不能带进产出 ----
+    _normalize_header_hints(doc)
 
     out = output_path or input_path
     doc.save(out)
@@ -197,6 +199,22 @@ def _set_tc_text_keep_fmt(tc, text):
         t.text = str(text)
         r.append(t)
         p0.append(r)
+
+
+def _normalize_header_hints(doc):
+    """去掉模板表头里的红色提示字，只保留规范列名。
+
+    进度计划表头含红色提示「阶段数量和名称按照项目配置来」，
+    项目风险识别表头含红色提示「资源、进度、经费、客户、技术」；这些不能进交付物。
+    """
+    targets = ((6, 1, '项目阶段'), (8, 1, '风险类型'))
+    for table_idx, cell_idx, label in targets:
+        if table_idx >= len(doc.tables):
+            continue
+        table = doc.tables[table_idx]
+        if not table.rows or len(table.rows[0].cells) <= cell_idx:
+            continue
+        _set_tc_text_keep_fmt(table.rows[0].cells[cell_idx]._tc, label)
 
 
 def _fill_cover(cover, cfg):
@@ -334,7 +352,7 @@ def _fill_plan(table, rows_data):
 
 
 def _complete_fee_rows(table, rows, cfg):
-    """补齐经费表 11 个费用项和合计；分项全空时按合同额 7:2:1 暂估。"""
+    """按经费表的 11 个固定费用项和合计行组装；金额来自项目成本评估表，不再估算。"""
     items = []
     for i in range(1, len(table.rows)):
         item = table.rows[i].cells[1].text.strip()
@@ -361,20 +379,6 @@ def _complete_fee_rows(table, rows, cfg):
         r[1] = item
         total += _to_float(r[2])
         out.append(r)
-
-    if total == 0 and cfg.get('budget_total'):
-        budget = _to_float(cfg.get('budget_total'))
-        if budget > 0:
-            split = {
-                '直接人工': budget * 0.7,
-                '实施费用（驻场）': budget * 0.2,
-                '其他直接支出': budget * 0.1,
-            }
-            for r in out:
-                if r[1] in split:
-                    r[2] = _fmt_amount(split[r[1]])
-                    r[3] = '暂估'
-            total = budget
 
     if conf_total is None:
         conf_total = ['', '合计', _fmt_amount(total) if total else '', '']

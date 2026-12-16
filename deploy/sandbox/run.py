@@ -12,6 +12,7 @@
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -73,6 +74,25 @@ def tail(text: str, limit: int = 4000) -> str:
     return text if len(text) <= limit else "…" + text[-limit:]
 
 
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def marker_message(text: str, marker: str) -> str:
+    """只认模型/脚本独立行输出的协议标记，避免命中提示词里的占位说明。"""
+    clean = ANSI_RE.sub("", text or "")
+    pattern = re.compile(r"^[ \t]*" + re.escape(marker) + r"[ \t]*(.*)$", re.MULTILINE)
+    matches = pattern.findall(clean)
+    for raw in reversed(matches):
+        message = raw.strip()
+        if not message:
+            continue
+        # 提示词里的示例模板不是真正的结果（例如 NEEDS_INPUT: <缺什么，需要用户补什么>）。
+        if message.startswith("<") or "需要用户补什么" in message or "然后停止" in message:
+            continue
+        return message
+    return ""
+
+
 def harvest_work() -> list:
     """技能脚本常先把成品写在 work/，这里把交付文件收进 output/。"""
     work = WORKSPACE / "work"
@@ -118,9 +138,9 @@ def run_preflight(logs: pathlib.Path) -> None:
     out = (proc.stdout or "") + (proc.stderr or "")
     (logs / "preflight.log").write_text(out, encoding="utf-8")
     print(f"[sandbox] preflight={script.name} exit={proc.returncode}", flush=True)
-    if "NEEDS_INPUT:" in out:
-        reason = out.split("NEEDS_INPUT:", 1)[1].strip().splitlines()[0].strip()
-        finish("needs_input", reason or "输入内容不足，请补充后继续执行。")
+    reason = marker_message(out, "NEEDS_INPUT:")
+    if reason:
+        finish("needs_input", reason)
     if proc.returncode != 0:
         finish("failed", "输入预检失败：" + tail(out, 400))
 
@@ -187,12 +207,13 @@ def main() -> None:
             finish("failed", f"启动 OpenCode 失败：{err}")
 
     output = log_path.read_text(encoding="utf-8", errors="replace")
-    if "NEEDS_INPUT:" in output:
-        reason = output.split("NEEDS_INPUT:", 1)[1].splitlines()[0].strip()
-        finish("needs_input", reason or "缺少必要的输入，请补充后继续执行。")
-    if "FAILED:" in output and not any(OUTPUT.rglob("*")):
-        reason = output.split("FAILED:", 1)[1].splitlines()[0].strip()
-        finish("failed", reason or "技能执行失败")
+    reason = marker_message(output, "NEEDS_INPUT:")
+    if reason:
+        finish("needs_input", reason)
+    if not any(OUTPUT.rglob("*")):
+        reason = marker_message(output, "FAILED:")
+        if reason:
+            finish("failed", reason)
 
     produced = [p for p in OUTPUT.rglob("*") if p.is_file()]
     if not produced:

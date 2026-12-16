@@ -50,6 +50,10 @@ func (a *API) submitSkillInput(w http.ResponseWriter, r *http.Request) {
 	if rejectIfVoided(w, task.Status) {
 		return
 	}
+	if task.OwnerID != user.ID {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "只有任务负责人可以上传补充输入", nil)
+		return
+	}
 	note, files, ok := a.readSkillInputForm(w, r)
 	if !ok {
 		return

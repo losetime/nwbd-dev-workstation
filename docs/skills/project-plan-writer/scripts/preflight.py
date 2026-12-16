@@ -9,6 +9,7 @@
 内容不足时输出一行 NEEDS_INPUT: <原因>，沙箱会直接转「待补充」。
 文件名不参与判断（一般就叫「合同初稿」），只看正文和表格内容。
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -69,10 +70,36 @@ def hits(text: str, words: list) -> list:
     return [w for w in words if w in text]
 
 
+def check_cost_assessment() -> bool:
+    """校验并解析项目成本评估表；成功时写出 COST_ASSESSMENT.json 供模型/脚本读取。"""
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import read_cost_assessment as cost  # noqa: PLC0415
+
+    if not cost.discover_xlsx(INPUTS):
+        print("NEEDS_INPUT: 缺少项目成本评估表（.xlsx），请项目负责人上传《项目成本评估表》后继续。")
+        return False
+    result = cost.extract_best(INPUTS)
+    if not result.get("ok"):
+        print(
+            "NEEDS_INPUT: 项目成本评估表不可用："
+            + cost.error_summary(result)
+            + "；请项目负责人上传标准《项目成本评估表》.xlsx（含「总表-一、实施成本」1–11 项）后继续。"
+        )
+        return False
+    out = Path("/workspace/COST_ASSESSMENT.json")
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"PREFLIGHT COST OK: file={result.get('file')} total={result.get('total', 0):.2f}")
+    return True
+
+
 def main() -> None:
     files = [p for p in INPUTS.glob("*") if p.is_file()] if INPUTS.exists() else []
     if not files:
-        print("NEEDS_INPUT: 没有收到合同初稿，请上传内容完整的合同初稿或技术协议后继续。")
+        print("NEEDS_INPUT: 没有收到合同初稿和项目成本评估表，请上传内容完整的合同初稿及《项目成本评估表》后继续。")
+        return
+    if not check_cost_assessment():
         return
 
     text = "\n".join(extract_text(p) for p in files)

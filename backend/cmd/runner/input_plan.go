@@ -68,9 +68,13 @@ func resolveDeclaredInputs(
 				item.Status = "provided"
 				item.FileName = f.Name
 				autoFiles = append(autoFiles, f)
+			} else if idx := matchUserFile(userFiles, usedUser, spec.Accept); idx >= 0 {
+				usedUser[idx] = true
+				item.Status = "provided"
+				item.FileName = userFiles[idx].Name
 			} else if spec.Required {
-				item.Status = "waiting"
-				item.Note = "平台未能准备该文件"
+				item.Status = "pending"
+				item.Note = "平台未能自动准备，请上传"
 			} else {
 				item.Status = "optional"
 				item.Note = "平台未提供"
