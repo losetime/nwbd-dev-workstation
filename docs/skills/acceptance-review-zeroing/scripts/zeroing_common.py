@@ -201,7 +201,7 @@ def cell_hits_keyword(cells, keywords, max_len=12):
     return False
 
 
-def detect_revision_table(doc, max_scan_rows=4):
+def detect_revision_table(doc, max_scan_rows=40):
     """返回 (表索引, 表头行索引, 表头单元格) 或 None。
 
     同一张表可能有跨行合并的表头，取命中最高的一行。

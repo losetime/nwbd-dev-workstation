@@ -488,13 +488,22 @@ def main():
         if "答复" in os.path.splitext(info["name"])[0]:
             warnings.append("《%s》文件名含「答复」，按内容判断是否需重新归零。" % info["name"])
 
-    opinion_files = [f for f in files if f["opinion_tables"]]
+    # 带修订记录表的 docx 是被整改验收文档；它正文里可能本来就有「专家意见」等表格，
+    # 不能因此把整份目标文档误判为意见源，也不能把它内部表格抽成外部验收意见。
+    target_docx = [
+        f for f in files
+        if f["kind"] == "docx" and f["readable"] and f.get("revision_table")
+    ]
+    target_paths = {f["path"] for f in target_docx}
+    opinion_files = [
+        f for f in files
+        if f["opinion_tables"] and f["path"] not in target_paths
+    ]
     docx_candidates = [
         f for f in files
-        if f["kind"] == "docx" and not f["opinion_tables"] and f["readable"]
+        if f["kind"] == "docx" and f["readable"]
+        and (not f["opinion_tables"] or f["path"] in target_paths)
     ]
-    # ????????? docx ?????????????/?????
-    # ???????? docx ?????? target?????????
     with_revision = [f for f in docx_candidates if f.get("revision_table")]
     target_files = with_revision if with_revision else docx_candidates
     if with_revision and len(docx_candidates) > len(with_revision):
