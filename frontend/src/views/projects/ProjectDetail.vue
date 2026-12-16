@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 项目详情。调用时机：从项目卡片进入；含 P2 的项目编辑、状态、项目经理、节点计划、任务、成员操作。 */
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import {
@@ -86,6 +86,7 @@ const isBoss = computed(() => {
 });
 
 const projectId = computed(() => String(route.params.id));
+const projectStarted = ref(false);
 
 async function load(): Promise<void> {
     loading.value = true;
@@ -104,6 +105,7 @@ async function load(): Promise<void> {
             execItems.value = execCfg.items;
             execMembers.value = execCfg.members;
             skipLocked.value = execCfg.skip_locked;
+            projectStarted.value = execCfg.started;
         }
     } catch (err) {
         error.value = err instanceof Error ? err.message : "加载失败";
@@ -201,6 +203,7 @@ async function openExecConfig(): Promise<void> {
         execItems.value = data.items;
         execMembers.value = data.members;
         skipLocked.value = data.skip_locked;
+        projectStarted.value = data.started;
     } catch (err) {
         modalError.value = err instanceof Error ? err.message : "读取项目配置失败";
     } finally {
@@ -997,7 +1000,42 @@ function gateSummary(g?: GateInfo): string {
     return g.status === "通过" ? "门禁通过" : "门禁未通过";
 }
 
-onMounted(load);
+/** 项目启动后静默刷新详情，及时同步后台下发/推进后的任务状态。 */
+let refreshTimer: number | undefined;
+let refreshing = false;
+
+async function refreshSilently(): Promise<void> {
+    if (loading.value || refreshing || modal.value || document.hidden) return;
+    refreshing = true;
+    try {
+        const [projectDetail, execCfg] = await Promise.all([
+            getProject(projectId.value),
+            getExecutionConfig(projectId.value).catch(() => null),
+        ]);
+        detail.value = projectDetail;
+        if (execCfg) {
+            execItems.value = execCfg.items;
+            execMembers.value = execCfg.members;
+            skipLocked.value = execCfg.skip_locked;
+            projectStarted.value = execCfg.started;
+        }
+    } catch {
+        // 轮询失败静默处理，下一次继续刷新
+    } finally {
+        refreshing = false;
+    }
+}
+
+onMounted(async () => {
+    await load();
+    refreshTimer = window.setInterval(() => {
+        void refreshSilently();
+    }, 4000);
+});
+
+onUnmounted(() => {
+    if (refreshTimer) window.clearInterval(refreshTimer);
+});
 </script>
 
 <template>
@@ -1146,12 +1184,14 @@ onMounted(load);
             <section class="mt-4 shell-card">
                 <header class="flex items-center justify-between border-b border-line px-4 py-2.5">
                     <h3 class="font-display text-[15px] text-ink">① 里程碑与任务</h3>
-                    <span class="text-[11px] text-ink-faint">
+                    <span v-if="projectStarted" class="text-[11px] text-ink-faint">
                         {{ visibleMilestones.length }} 个里程碑 · {{ taskSummary.total }} 个任务
                     </span>
                 </header>
 
-                <div v-if="!visibleMilestones.length && !detail.tasks.length" class="px-4 py-5 text-[12px] text-ink-faint">暂无里程碑与任务</div>
+                <div v-if="!projectStarted" class="px-4 py-5 text-[12px] text-ink-faint">项目启动之后生成</div>
+
+                <div v-else-if="!visibleMilestones.length && !detail.tasks.length" class="px-4 py-5 text-[12px] text-ink-faint">暂无里程碑与任务</div>
 
                 <div v-else class="divide-y divide-line">
                     <div v-for="m in visibleMilestones" :key="m.id" class="px-4 py-2.5">
