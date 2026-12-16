@@ -119,7 +119,7 @@ func (s *Store) ListPendingInboundNotices(ctx context.Context, userID string) ([
 		FROM inbound_notice n
 		JOIN project p ON p.id = n.project_id
 		LEFT JOIN task t ON t.id = n.task_id
-		WHERE n.target_user_id = $1 AND n.status = '待处理'
+		WHERE n.target_user_id = $1 AND n.status = '待处理' AND p.deleted_at IS NULL
 		ORDER BY n.created_at DESC
 		LIMIT 100`, userID)
 	if err != nil {

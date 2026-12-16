@@ -105,10 +105,11 @@ func (s *Store) ListDecisions(ctx context.Context, status string, limit int) ([]
 	sql := `SELECT ` + decisionColumns + `
 		FROM decision d
 		LEFT JOIN actor a ON a.id = d.agent_id
-		LEFT JOIN project p ON p.id = d.project_id`
+		LEFT JOIN project p ON p.id = d.project_id
+		WHERE (d.project_id IS NULL OR p.deleted_at IS NULL)`
 	args := []any{limit}
 	if status != "" {
-		sql += ` WHERE d.status = $2`
+		sql += ` AND d.status = $2`
 		args = append(args, status)
 	}
 	sql += ` ORDER BY d.proposed_at DESC LIMIT $1`
@@ -147,7 +148,7 @@ func (s *Store) GetDecision(ctx context.Context, id string) (*Decision, error) {
 		FROM decision d
 		LEFT JOIN actor a ON a.id = d.agent_id
 		LEFT JOIN project p ON p.id = d.project_id
-		WHERE d.id = $1`, id)
+		WHERE d.id = $1 AND (d.project_id IS NULL OR p.deleted_at IS NULL)`, id)
 	d, err := scanDecision(row)
 	if err != nil {
 		return nil, err

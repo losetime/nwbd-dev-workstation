@@ -53,7 +53,7 @@ func (s *Store) ListPendingSystemTodos(ctx context.Context, limit int) ([]System
 		SELECT t.id, t.user_id, COALESCE(t.project_id, ''), COALESCE(p.name, ''),
 			t.kind, t.title, t.status, t.created_at
 		FROM todo t LEFT JOIN project p ON p.id = t.project_id
-		WHERE t.status = '待处理'
+		WHERE t.status = '待处理' AND p.deleted_at IS NULL
 		ORDER BY t.created_at DESC
 		LIMIT $1`, limit)
 	if err != nil {

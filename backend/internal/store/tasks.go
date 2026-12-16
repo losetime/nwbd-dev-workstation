@@ -171,7 +171,7 @@ type TaskStats struct {
 
 // ListBoardTasks 返回任务列表与统计。
 func (s *Store) ListBoardTasks(ctx context.Context, f BoardFilter) ([]BoardTask, TaskStats, error) {
-	where := "WHERE 1=1"
+	where := "WHERE p.deleted_at IS NULL"
 	args := []any{}
 
 	if len(f.ProjectIDs) > 0 {
@@ -356,6 +356,7 @@ func (s *Store) ListPendingApprovalTasks(ctx context.Context, limit int) ([]Pend
 		WHERE COALESCE(approval_instance_id, '') <> ''
 		  AND COALESCE(approval_status, '') = '审批中'
 		  AND status <> '已废弃'
+		  AND project_id IN (SELECT id FROM project WHERE deleted_at IS NULL)
 		ORDER BY updated_at
 		LIMIT $1`, limit)
 	if err != nil {
@@ -394,7 +395,7 @@ func (s *Store) GetBoardTask(ctx context.Context, id string) (*BoardTask, error)
 	row := s.pool.QueryRow(ctx, `SELECT `+boardTaskColumns+`
 		FROM task t JOIN project p ON p.id = t.project_id JOIN app_user u ON u.id = t.owner_id
 		LEFT JOIN app_user cu ON cu.id = t.created_by
-		WHERE t.id = $1`, id)
+		WHERE t.id = $1 AND p.deleted_at IS NULL`, id)
 	t, err := scanBoardTask(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

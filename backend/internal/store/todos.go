@@ -21,12 +21,12 @@ func (s *Store) ListTodoApprovals(ctx context.Context, userID string) ([]TodoApp
 	rows, err := s.pool.Query(ctx, `
 		SELECT t.id, 'task', t.name, t.project_id, p.name, t.created_at, COALESCE(t.approval_status, '')
 		FROM task t JOIN project p ON p.id = t.project_id
-		WHERE t.created_by = $1 AND t.approval_status = '审批中'
+		WHERE t.created_by = $1 AND t.approval_status = '审批中' AND p.deleted_at IS NULL
 		UNION ALL
 		SELECT c.id, 'change', COALESCE(c.content, ''), c.project_id, p.name,
 		       c.applied_on::timestamptz, COALESCE(c.approval_status, '')
 		FROM change c JOIN project p ON p.id = c.project_id
-		WHERE c.applicant_id = $1 AND c.approval_status = '审批中'
+		WHERE c.applicant_id = $1 AND c.approval_status = '审批中' AND p.deleted_at IS NULL
 		ORDER BY 6 DESC`, userID)
 	if err != nil {
 		return nil, err

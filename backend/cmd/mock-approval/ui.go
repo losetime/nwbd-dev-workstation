@@ -144,9 +144,9 @@ aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-
 <div class="overlay hidden" id="overlay">
   <div class="modal">
     <h3>种子合同（新建项目）</h3>
-    <div class="mrow"><label>项目代号</label><input id="s-code" value="26HT900"></div>
+    <div class="mrow"><label>项目代号</label><input id="s-code" value="26HT112"></div>
     <div class="mrow"><label>合同实例 ID</label><input id="s-instance" placeholder="留空自动生成唯一实例"></div>
-    <div class="mrow"><label>合同名称</label><input id="s-name" value="课程考核管理系统（演示）"></div>
+    <div class="mrow"><label>合同名称</label><input id="s-name" value="课程考核管理系统"></div>
     <div class="mrow"><label>甲方单位</label><input id="s-customer" value="陆军工程大学"></div>
     <div class="mrow"><label>合同金额</label><input id="s-amount" value="996000"></div>
     <div class="mrow"><label>项目经理 ID</label><input id="s-pmid" value="17361269875072498"></div>

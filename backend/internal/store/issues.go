@@ -114,7 +114,7 @@ func (s *Store) ListIssues(ctx context.Context, f IssueFilter) ([]Issue, error) 
 		LEFT JOIN task t ON t.id = i.task_id
 		JOIN app_user u ON u.id = i.reporter_id
 		LEFT JOIN app_user hu ON hu.id = i.handled_by
-		WHERE 1 = 1`
+		WHERE p.deleted_at IS NULL`
 	args := []any{}
 	switch {
 	case f.HandledID != "":
@@ -183,7 +183,7 @@ func (s *Store) GetIssue(ctx context.Context, id string) (*Issue, error) {
 		LEFT JOIN task t ON t.id = i.task_id
 		JOIN app_user u ON u.id = i.reporter_id
 		LEFT JOIN app_user hu ON hu.id = i.handled_by
-		WHERE i.id = $1`, id)
+		WHERE i.id = $1 AND p.deleted_at IS NULL`, id)
 	it, err := scanIssue(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

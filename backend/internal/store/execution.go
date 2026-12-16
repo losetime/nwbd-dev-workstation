@@ -28,6 +28,7 @@ func (s *Store) ClaimAgentTask(ctx context.Context, agentID string, lease time.D
 		WHERE id = (
 			SELECT id FROM task
 			WHERE COALESCE(execution_mode, 'agent') = 'agent'
+			  AND project_id IN (SELECT id FROM project WHERE deleted_at IS NULL)
 			  AND status IN ('未开始', '进行中', '已延期')
 			  AND COALESCE(review_status, '') = ''
 			  AND COALESCE(agent_state, '') IN ('', '待执行')
@@ -237,7 +238,7 @@ func (s *Store) listExecutions(ctx context.Context, projectIDs []string, where s
 		JOIN task t ON t.id = r.task_id
 		JOIN project p ON p.id = t.project_id
 		LEFT JOIN actor a ON a.id = r.executor_actor_id
-		WHERE r.executor_kind <> 'reviewer' AND ` + where
+		WHERE r.executor_kind <> 'reviewer' AND p.deleted_at IS NULL AND ` + where
 	args := []any{}
 	if projectIDs != nil {
 		query += ` AND t.project_id = ANY($1)`

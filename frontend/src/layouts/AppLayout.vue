@@ -251,7 +251,7 @@ async function onSwitchRole(event: Event): Promise<void> {
                     N
                 </span>
                 <span class="text-[14px] leading-tight font-medium tracking-tight text-white">
-                    诺维研发<br /><span class="text-[12.5px] font-normal text-[#bfd9f3]">项目管理</span>
+                    研发Agent<br /><span class="text-[12.5px] font-normal text-[#bfd9f3]">项目管理</span>
                 </span>
             </RouterLink>
 

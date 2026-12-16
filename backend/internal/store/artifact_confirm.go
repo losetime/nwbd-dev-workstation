@@ -261,6 +261,7 @@ func (s *Store) ListArtifactConfirmTasks(ctx context.Context, ownerID string, li
 		  AND COALESCE(a.file_path, '') = ''
 		  AND t.review_status = '通过'
 		  AND COALESCE(t.status, '') <> '已废弃'
+		  AND p.deleted_at IS NULL
 		  AND ($1 = '' OR t.owner_id = $1)
 		GROUP BY t.id, t.project_id, p.name, t.name, t.owner_id
 		ORDER BY max(a.created_at) DESC
@@ -300,6 +301,7 @@ func (s *Store) ListRestartRequests(ctx context.Context, ownerID string, limit i
 		SELECT t.id, t.project_id, p.name, t.name, COALESCE(t.owner_id, ''), t.restart_requested_at
 		FROM task t JOIN project p ON p.id = t.project_id
 		WHERE t.restart_requested_at IS NOT NULL AND t.status <> '已废弃'
+		  AND p.deleted_at IS NULL
 		  AND ($1 = '' OR t.owner_id = $1)
 		ORDER BY t.restart_requested_at DESC LIMIT $2`, ownerID, limit)
 	if err != nil {

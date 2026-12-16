@@ -204,6 +204,7 @@ func (s *Store) ListAutonomyActions(ctx context.Context, limit int) ([]AutonomyA
 			a.level, a.status, a.summary, a.before, a.after, a.reversible, a.created_at,
 			a.rolled_back_at, COALESCE(a.rolled_back_by, ''), a.rollback_note
 		FROM autonomy_action a LEFT JOIN project p ON p.id = a.project_id
+		WHERE (a.project_id IS NULL OR p.deleted_at IS NULL)
 		ORDER BY a.created_at DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -231,7 +232,7 @@ func (s *Store) GetAutonomyAction(ctx context.Context, id string) (*AutonomyActi
 			a.level, a.status, a.summary, a.before, a.after, a.reversible, a.created_at,
 			a.rolled_back_at, COALESCE(a.rolled_back_by, ''), a.rollback_note
 		FROM autonomy_action a LEFT JOIN project p ON p.id = a.project_id
-		WHERE a.id = $1`, id).
+		WHERE a.id = $1 AND (a.project_id IS NULL OR p.deleted_at IS NULL)`, id).
 		Scan(&a.ID, &a.ProjectID, &a.ProjectName, &a.Action, &a.TargetType, &a.TargetID,
 			&a.Level, &a.Status, &a.Summary, &a.Before, &a.After, &a.Reversible, &a.CreatedAt,
 			&a.RolledBackAt, &a.RolledBackBy, &a.RollbackNote)
@@ -647,7 +648,7 @@ func (s *Store) ListPendingDecisions(ctx context.Context, limit int) ([]Exceptio
 			COALESCE(d.reason, ''), d.risk_level, d.proposed_at,
 			d.action, COALESCE(d.payload, '{}'::jsonb)
 		FROM decision d LEFT JOIN project p ON p.id = d.project_id
-		WHERE d.status = '提议'
+		WHERE d.status = '提议' AND (d.project_id IS NULL OR p.deleted_at IS NULL)
 		ORDER BY d.proposed_at DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err

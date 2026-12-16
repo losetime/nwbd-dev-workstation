@@ -94,7 +94,7 @@ func (s *Store) ListRiskRows(ctx context.Context, f RiskFilter) ([]RiskRow, erro
 		FROM risk r
 		JOIN project p ON p.id = r.project_id
 		LEFT JOIN app_user u ON u.id = r.owner_id
-		WHERE p.status <> '已取消'`
+		WHERE p.status <> '已取消' AND p.deleted_at IS NULL`
 	args := []any{}
 	add := func(cond string, val any) {
 		args = append(args, val)
@@ -166,7 +166,7 @@ func (s *Store) CountRiskStats(ctx context.Context, viewerID string) (RiskStats,
 			count(*) FILTER (WHERE r.status = '已解决')
 		FROM risk r
 		JOIN project p ON p.id = r.project_id
-		WHERE p.status <> '已取消'`
+		WHERE p.status <> '已取消' AND p.deleted_at IS NULL`
 	args := []any{}
 	if viewerID != "" {
 		args = append(args, viewerID)

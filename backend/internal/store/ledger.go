@@ -82,6 +82,7 @@ func (s *Store) listLedger(ctx context.Context, projectID string, projectIDs []s
 			JOIN project p ON p.id = t.project_id
 		) ledger
 		WHERE ($1 = '' OR project_id = $1)
+		  AND EXISTS (SELECT 1 FROM project p2 WHERE p2.id = ledger.project_id AND p2.deleted_at IS NULL)
 		  AND ($2::text[] IS NULL OR kind = ANY($2))
 		  AND ($3::text[] IS NULL OR project_id = ANY($3))
 		ORDER BY at DESC

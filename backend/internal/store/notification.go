@@ -48,14 +48,32 @@ func (s *Store) MarkTaskNotificationsRead(ctx context.Context, userID, taskID st
 		userID, "/tasks/"+taskID)
 	return err
 }
+
+const visibleNotificationCondition = `
+	NOT EXISTS (
+		SELECT 1 FROM project p
+		WHERE p.deleted_at IS NOT NULL
+		  AND (n.link = '/projects/' || p.id OR n.link LIKE '/projects/' || p.id || '/%')
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM task t JOIN project p ON p.id = t.project_id
+		WHERE p.deleted_at IS NOT NULL
+		  AND (n.link = '/tasks/' || t.id OR n.link LIKE '/tasks/' || t.id || '/%')
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM change c JOIN project p ON p.id = c.project_id
+		WHERE p.deleted_at IS NOT NULL
+		  AND (n.link = '/changes/' || c.id OR n.link LIKE '/changes/' || c.id || '/%')
+	)`
+
 func (s *Store) ListNotifications(ctx context.Context, userID string, limit int) ([]Notification, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, kind, title, body, link, read_at, created_at
-		FROM notification WHERE user_id = $1
-		ORDER BY created_at DESC LIMIT $2`, userID, limit)
+		SELECT n.id, n.kind, n.title, n.body, n.link, n.read_at, n.created_at
+		FROM notification n WHERE n.user_id = $1 AND `+visibleNotificationCondition+`
+		ORDER BY n.created_at DESC LIMIT $2`, userID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +94,7 @@ func (s *Store) ListNotifications(ctx context.Context, userID string, limit int)
 func (s *Store) UnreadNotificationCount(ctx context.Context, userID string) (int, error) {
 	var count int
 	err := s.pool.QueryRow(ctx, `
-		SELECT count(*) FROM notification WHERE user_id = $1 AND read_at IS NULL`, userID).Scan(&count)
+		SELECT count(*) FROM notification n WHERE n.user_id = $1 AND n.read_at IS NULL AND `+visibleNotificationCondition, userID).Scan(&count)
 	return count, err
 }
 

@@ -118,7 +118,7 @@ func (s *Store) ListSystemTodos(ctx context.Context, userID string) ([]SystemTod
 		SELECT t.id, t.user_id, COALESCE(t.project_id, ''), COALESCE(p.name, ''),
 			COALESCE(t.task_id, ''), t.kind, t.title, t.status, t.created_at, t.updated_at
 		FROM todo t LEFT JOIN project p ON p.id = t.project_id
-		WHERE t.user_id = $1 AND t.status = '待处理'
+		WHERE t.user_id = $1 AND t.status = '待处理' AND p.deleted_at IS NULL
 		ORDER BY t.created_at DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -200,7 +200,7 @@ func (s *Store) ListSystemTodosByKind(ctx context.Context, userID, kind string) 
 		SELECT t.id, t.user_id, COALESCE(t.project_id, ''), COALESCE(p.name, ''),
 			COALESCE(t.task_id, ''), t.kind, t.title, t.status, t.created_at, t.updated_at
 		FROM todo t LEFT JOIN project p ON p.id = t.project_id
-		WHERE t.user_id = $1 AND t.kind = $2 AND t.status = '待处理'
+		WHERE t.user_id = $1 AND t.kind = $2 AND t.status = '待处理' AND p.deleted_at IS NULL
 		ORDER BY t.created_at DESC`, userID, kind)
 	if err != nil {
 		return nil, err

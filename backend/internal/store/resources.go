@@ -76,8 +76,9 @@ func (s *Store) ListResourcePeople(ctx context.Context) ([]ResourcePerson, error
 // PMProjectIDs 项目经理自己在做项目经理的项目。
 func (s *Store) PMProjectIDs(ctx context.Context, pmID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT project_id FROM project_member
-		WHERE user_id = $1 AND project_role = '项目经理' AND status = '参与中'`, pmID)
+		SELECT m.project_id FROM project_member m
+		JOIN project p ON p.id = m.project_id AND p.deleted_at IS NULL
+		WHERE m.user_id = $1 AND m.project_role = '项目经理' AND m.status = '参与中'`, pmID)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +130,8 @@ func (s *Store) FillResourceOpenStats(ctx context.Context, people []ResourcePers
 			max(t.plan_due)::date AS release_date
 		FROM task t
 		LEFT JOIN task_type tt ON tt.code = t.task_type_code
-		WHERE t.owner_id = ANY($1) AND t.status IN ('未开始', '进行中', '已延期')`
+		WHERE t.owner_id = ANY($1) AND t.status IN ('未开始', '进行中', '已延期')
+		  AND EXISTS (SELECT 1 FROM project p WHERE p.id = t.project_id AND p.deleted_at IS NULL)`
 	args := []any{ids}
 	if projectIDs != nil {
 		if len(projectIDs) == 0 {
@@ -176,7 +178,8 @@ func (s *Store) FillResourceMonthStats(ctx context.Context, people []ResourcePer
 		SELECT t.owner_id, count(*), count(*) FILTER (WHERE t.actual_done::date <= t.plan_due::date)
 		FROM task t
 		WHERE t.owner_id = ANY($1) AND t.status = '已完成'
-			AND t.actual_done >= $2 AND t.actual_done < $3 AND t.plan_due IS NOT NULL`
+			AND t.actual_done >= $2 AND t.actual_done < $3 AND t.plan_due IS NOT NULL
+			AND EXISTS (SELECT 1 FROM project p WHERE p.id = t.project_id AND p.deleted_at IS NULL)`
 	taskArgs := []any{ids, monthStart, monthEnd}
 	if projectIDs != nil {
 		if len(projectIDs) == 0 {
@@ -265,7 +268,7 @@ func (s *Store) ListPersonOpenTasks(ctx context.Context, userID string, projectI
 		SELECT t.id, t.name, t.status, t.priority, t.plan_start, t.plan_due,
 			t.project_id, p.name, COALESCE(tt.name, ''), COALESCE(tt.group_name, '')
 		FROM task t
-		JOIN project p ON p.id = t.project_id
+		JOIN project p ON p.id = t.project_id AND p.deleted_at IS NULL
 		LEFT JOIN task_type tt ON tt.code = t.task_type_code
 		WHERE t.owner_id = $1 AND t.status IN ('未开始', '进行中', '已延期')`
 	args := []any{userID}
