@@ -431,20 +431,20 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		return nil
 	}
 
-	// 下一阶段 = 下一个「阻塞」阶段；并行支线阶段不参与阶段推进
+	// 下一阶段 = 下一个「阻塞」阶段；并行支线阶段不参与阶段推进。
+	// 最后一个阶段 nextStage 为空，仍必须评估门禁并完成当前里程碑、结项项目。
 	nextStage := nextBlockingStage(book, stage)
-	if nextStage == "" {
-		return nil
-	}
 
-	// 下一阶段已经开始/完成，不再重复评估
+	// 下一阶段已经开始/完成，不再重复评估（最后一个阶段没有下一阶段，不做此跳过）。
 	milestones, err := st.ListMilestones(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	for _, m := range milestones {
-		if m.Stage == nextStage && m.Status != "未开始" {
-			return nil
+	if nextStage != "" {
+		for _, m := range milestones {
+			if m.Stage == nextStage && m.Status != "未开始" {
+				return nil
+			}
 		}
 	}
 
