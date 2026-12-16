@@ -557,7 +557,7 @@ func findMilestone(items []store.Milestone, stage string) *store.Milestone {
 	return nil
 }
 
-func planContentChecks(doc *plandoc.Document, project *store.Project, milestones []store.Milestone) []string {
+func planContentChecks(doc *plandoc.Document, project *store.Project, milestones []store.Milestone, skippedStages map[string]bool) []string {
 	var issues []string
 	if doc.ProjectName != project.Name {
 		issues = append(issues, "项目名称与项目不一致")
@@ -571,6 +571,9 @@ func planContentChecks(doc *plandoc.Document, project *store.Project, milestones
 	}
 	missing := 0
 	for _, m := range milestones {
+		if skippedStages[m.Stage] {
+			continue
+		}
 		row, ok := byStage[m.Stage]
 		if !ok || row.Start == "" || row.End == "" {
 			missing++
@@ -669,7 +672,15 @@ func reviewTask(ctx context.Context, st *store.Store, cfg config.Config, log *sl
 		content = doc.PlainText()
 		if project, err := st.GetProject(ctx, task.ProjectID); err == nil && project != nil {
 			milestones, _ := st.ListMilestones(ctx, task.ProjectID)
-			checks = planContentChecks(doc, project, milestones)
+			skippedStages := map[string]bool{}
+			if snap, snapErr := st.ProjectConfigSnapshot(ctx, task.ProjectID); snapErr != nil {
+				log.Warn("读取项目配置阶段失败，按全部里程碑复核策划书", "task", task.ID, "error", snapErr)
+			} else if snap != nil {
+				for _, stage := range snap.SkippedStages {
+					skippedStages[stage] = true
+				}
+			}
+			checks = planContentChecks(doc, project, milestones, skippedStages)
 		}
 	} else if strings.HasSuffix(strings.ToLower(art.Name), ".pptx") {
 		text, err := pptxPlainText(art.Content)
