@@ -259,10 +259,6 @@ func runTask(
 	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
 	deps *skillDeps, agent, reviewer *store.Actor, task *store.BoardTask,
 ) {
-	// 本地测试：项目策划任务不跑模型，等待固定秒数后直接返回指定 docx。
-	if runMockPlanTask(ctx, st, log, deps, agent, task) {
-		return
-	}
 	// 绑了技能就走沙箱；没绑就按任务名称/描述让模型做，产出 Markdown。
 	if len(task.Skills) > 0 {
 		runSkillTask(ctx, st, deps, log, agent, reviewer, task)
