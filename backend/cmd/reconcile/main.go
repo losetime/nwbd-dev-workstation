@@ -1,8 +1,8 @@
 // Command reconcile 低频对账合同审批与项目目录，替代原来的 worker 轮询。
 //
 // 默认守护模式：
-//   - 每天 02:10 扫 [昨天 00:00, 现在]
-//   - 每月 1 号 02:40 扫 [30 天前, 现在]（1 号停机时 2、3 号启动会补跑）
+//   - 每天 03:00 扫 [昨天 00:00, 现在]
+//   - 每月 1 号 03:00 扫 [30 天前, 现在]（1 号停机时 2、3 号启动会补跑）
 //
 // 手动执行：
 //
@@ -34,8 +34,8 @@ func main() {
 	var (
 		once      = flag.String("once", "", "只跑一次：daily | monthly | all")
 		dryRun    = flag.Bool("dry-run", false, "只列出待处理实例，不写库、不建目录")
-		dailyAt   = flag.String("daily-at", envOr("RECONCILE_DAILY_AT", "02:10"), "每日对账时间 HH:MM")
-		monthlyAt = flag.String("monthly-at", envOr("RECONCILE_MONTHLY_AT", "02:40"), "每月对账时间 HH:MM")
+		dailyAt   = flag.String("daily-at", envOr("RECONCILE_DAILY_AT", "03:00"), "每日对账时间 HH:MM")
+		monthlyAt = flag.String("monthly-at", envOr("RECONCILE_MONTHLY_AT", "03:00"), "每月对账时间 HH:MM")
 	)
 	flag.Parse()
 
@@ -109,13 +109,13 @@ func main() {
 
 	dailyClock, err := parseClock(*dailyAt)
 	if err != nil {
-		log.Warn("每日对账时间不合法，改用 02:10", "value", *dailyAt, "error", err)
-		dailyClock = clock{2, 10}
+		log.Warn("每日对账时间不合法，改用 03:00", "value", *dailyAt, "error", err)
+		dailyClock = clock{3, 0}
 	}
 	monthlyClock, err := parseClock(*monthlyAt)
 	if err != nil {
-		log.Warn("每月对账时间不合法，改用 02:40", "value", *monthlyAt, "error", err)
-		monthlyClock = clock{2, 40}
+		log.Warn("每月对账时间不合法，改用 03:00", "value", *monthlyAt, "error", err)
+		monthlyClock = clock{3, 0}
 	}
 
 	lastDaily, lastMonthly := "", ""
@@ -126,7 +126,7 @@ func main() {
 			runDaily()
 		}
 		month := now.Format("2006-01")
-		// 1 号 02:40 之后跑；容器在 1 号停机时，2、3 号启动会补跑一次。
+		// 1 号 03:00 之后跑；容器在 1 号停机时，2、3 号启动会补跑一次。
 		if now.Day() <= 3 && lastMonthly != month && !now.Before(monthlyClock.at(now)) {
 			lastMonthly = month
 			runMonthly()

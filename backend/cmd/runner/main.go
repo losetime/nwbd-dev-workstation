@@ -134,6 +134,13 @@ func main() {
 		}()
 	}
 
+	// 每天定时清理已退出的沙箱孤儿容器（无条件挂载：沙箱被禁用后遗留的孤儿也要能清）
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		reapLoop(ctx, sandboxRunner, cfg.SandboxReapAt, log)
+	}()
+
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {

@@ -226,8 +226,8 @@ services:
       NWBD_WS_NEXTCLOUD_TIMEOUT_SECONDS: ${NEXTCLOUD_TIMEOUT_SECONDS:-30}
       NWBD_WS_FILE_COMMENT_ENABLED: ${FILE_COMMENT_ENABLED:-true}
       NWBD_WS_FILE_COMMENT_USER: ${FILE_COMMENT_USER:-}
-      RECONCILE_DAILY_AT: ${RECONCILE_DAILY_AT:-02:10}
-      RECONCILE_MONTHLY_AT: ${RECONCILE_MONTHLY_AT:-02:40}
+      RECONCILE_DAILY_AT: ${RECONCILE_DAILY_AT:-03:00}
+      RECONCILE_MONTHLY_AT: ${RECONCILE_MONTHLY_AT:-03:00}
     depends_on:
       db:
         condition: service_healthy
@@ -343,6 +343,8 @@ services:
       NWBD_WS_SANDBOX_CPUS: ${SANDBOX_CPUS:-2}
       NWBD_WS_SANDBOX_TIMEOUT_SECONDS: ${SANDBOX_TIMEOUT_SECONDS:-3600}
       NWBD_WS_SANDBOX_EXTRA_HOST: opencode.ai:${MODEL_HOST_IP:-104.18.11.66}
+      # 每天清理已退出的沙箱孤儿容器（只删 Exited/Created，不碰在跑的）
+      NWBD_WS_SANDBOX_REAP_AT: ${SANDBOX_REAP_AT:-03:00}
     volumes:
       - ${MODEL_ENV_FILE:-/dev/null}:/run/secrets/model.env:ro
       # runner 通过宿主 docker 起临时沙箱容器；workspace 和技能缓存放在命名卷里

@@ -154,6 +154,8 @@ type Config struct {
 	SandboxMemory  string
 	SandboxCPUs    string
 	SandboxTimeout time.Duration
+	// 已退出沙箱容器（孤儿）的每日清理时刻 HH:MM
+	SandboxReapAt string
 	// 任务对话：单条消息超时与并发
 	SandboxExtraHost string
 	ChatTimeout      time.Duration
@@ -267,6 +269,7 @@ func Load() (Config, error) {
 		SandboxMemory:    env("NWBD_WS_SANDBOX_MEMORY", "4g"),
 		SandboxCPUs:      env("NWBD_WS_SANDBOX_CPUS", "2"),
 		SandboxTimeout:   time.Duration(envInt("NWBD_WS_SANDBOX_TIMEOUT_SECONDS", 3600)) * time.Second,
+		SandboxReapAt:    env("NWBD_WS_SANDBOX_REAP_AT", "03:00"),
 		SandboxExtraHost: env("NWBD_WS_SANDBOX_EXTRA_HOST", ""),
 		ChatTimeout:      time.Duration(envInt("NWBD_WS_CHAT_TIMEOUT_SECONDS", 1200)) * time.Second,
 		ChatConcurrency:  envInt("NWBD_WS_CHAT_CONCURRENCY", 2),
