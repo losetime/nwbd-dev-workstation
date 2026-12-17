@@ -21,16 +21,6 @@ const manifestCopied = ref(false);
 
 const token = computed(() => auth.token.value);
 const user = computed(() => auth.user.value);
-const roleLabel = computed(() => {
-    switch (user.value?.role) {
-        case "admin":
-            return "管理员";
-        case "sub_admin":
-            return "子管理员";
-        default:
-            return "普通成员";
-    }
-});
 
 /** 加载 MCP 连接清单，格式化后展示。 */
 async function loadManifest(): Promise<void> {
@@ -101,10 +91,6 @@ async function logout(): Promise<void> {
                 <div class="flex gap-3 px-5 py-3">
                     <dt class="w-24 shrink-0 text-ink-faint">职位</dt>
                     <dd class="min-w-0 flex-1">{{ user?.title || "—" }}</dd>
-                </div>
-                <div class="flex gap-3 px-5 py-3">
-                    <dt class="w-24 shrink-0 text-ink-faint">角色</dt>
-                    <dd class="min-w-0 flex-1">{{ roleLabel }}</dd>
                 </div>
                 <div class="flex gap-3 px-5 py-3">
                     <dt class="w-24 shrink-0 text-ink-faint">钉钉 userId</dt>

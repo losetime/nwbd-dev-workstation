@@ -48,7 +48,8 @@ async function doSync(): Promise<void> {
     syncing.value = true;
     try {
         const result = await syncPeople();
-        toast.success(`通讯录同步完成：${result.synced}/${result.total}`);
+        const leftText = result.left ? `，标记离职 ${result.left}` : "";
+        toast.success(`通讯录同步完成：${result.synced}/${result.total}${leftText}`);
         await load();
     } catch (err) {
         toast.error(err instanceof Error ? err.message : "同步失败");
@@ -185,7 +186,6 @@ onMounted(load);
                     <tr v-for="p in people" v-else :key="p.id" class="hover:bg-paper/60">
                         <td class="px-4 py-2.5">
                             <span class="text-ink">{{ p.name }}</span>
-                            <span v-if="p.role === 'admin' || p.role === 'sub_admin'" class="ml-1.5 text-[10px] text-ink-faint">钉钉管理员</span>
                         </td>
                         <td class="px-4 py-2.5 text-ink-soft">{{ p.title || "—" }}</td>
                         <td class="px-4 py-2.5 text-ink-soft">{{ p.dept || "—" }}</td>

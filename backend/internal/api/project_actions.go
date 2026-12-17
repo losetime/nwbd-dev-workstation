@@ -621,8 +621,8 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		// 钉钉单已发起但本地落库失败：撤销审批，避免孤儿单
-		if instanceID != "" && a.approval != nil {
-			if revokeErr := a.approval.TerminateProcess(r.Context(), instanceID, "本地任务创建失败，自动撤销"); revokeErr != nil {
+		if instanceID != "" {
+			if revokeErr := a.approvalCache.TerminateApproval(r.Context(), instanceID, "本地任务创建失败，自动撤销"); revokeErr != nil {
 				a.log.Error("撤销审批失败，需人工处理", "instance", instanceID, "error", revokeErr)
 			}
 		}

@@ -161,11 +161,11 @@ onMounted(async () => {
             <div class="relative z-10 max-w-md">
                 <p class="font-display text-[40px] leading-[1.25] tracking-tight text-white">
                     扫一下，<br />
-                    账号、部门、角色就<FlipWords :words="['自动对齐', '一次到位', '不再重复填']" class="text-[#7cc0ff]" />，<br />
+                    账号、部门、岗位就<FlipWords :words="['自动对齐', '一次到位', '不再重复填']" class="text-[#7cc0ff]" />，<br />
                     进来就能干活。
                 </p>
                 <p class="mt-6 text-[13px] leading-7 text-white/45">
-                    钉钉扫码登录后，身份信息从通讯录同步；管理员权限跟随钉钉主/子管理员自动更新。
+                    钉钉扫码登录后，身份信息从通讯录同步；系统权限按岗位与授权配置生效。
                 </p>
             </div>
 

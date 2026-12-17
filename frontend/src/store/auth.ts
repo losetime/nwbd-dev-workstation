@@ -9,7 +9,6 @@ export interface AuthUser {
     name: string;
     dept: string;
     title: string;
-    role: string;
     job_type: string;
     level: string;
     status: string;

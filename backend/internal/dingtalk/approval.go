@@ -22,10 +22,6 @@ type ApprovalClient struct {
 	mu          sync.Mutex
 	token       string
 	expiresUnix int64
-
-	contractMu    sync.Mutex
-	contractCache []ContractApproval
-	contractAt    time.Time
 }
 
 // NewApprovalClient 构造审批客户端；未配置凭据时返回 nil。
@@ -447,59 +443,6 @@ func (c *ApprovalClient) ListInstanceIDs(ctx context.Context, processCode string
 		next = out.Result.NextToken
 	}
 	return all, nil
-}
-
-// ContractApproval 是一张 03 销售合同签订单的摘要。
-type ContractApproval struct {
-	InstanceID   string
-	Title        string
-	ProjectCode  string
-	ContractName string
-	Customer     string
-	Status       string
-	BusinessID   string
-}
-
-// ListContractApprovals 拉取近 120 天的合同签订单，供「项目代号」下拉使用。
-// 结果缓存 5 分钟：钉钉该接口限流较严（每分钟 100 次）。
-func (c *ApprovalClient) ListContractApprovals(ctx context.Context) ([]ContractApproval, error) {
-	c.contractMu.Lock()
-	defer c.contractMu.Unlock()
-	ttl := 5 * time.Minute
-	if len(c.contractCache) > 0 && time.Since(c.contractAt) < ttl {
-		return c.contractCache, nil
-	}
-
-	now := time.Now()
-	ids, err := c.ListInstanceIDs(ctx, c.cfg.ContractProcessCode, now.AddDate(0, 0, -119), now)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]ContractApproval, 0, len(ids))
-	for _, id := range ids {
-		inst, err := c.GetInstance(ctx, id)
-		if err != nil {
-			continue
-		}
-		code := inst.FormValueByName("项目代号")
-		if strings.TrimSpace(code) == "" {
-			continue
-		}
-		out = append(out, ContractApproval{
-			InstanceID:   id,
-			Title:        inst.Title,
-			ProjectCode:  strings.TrimSpace(code),
-			ContractName: inst.FormValueByName("合同名称"),
-			Customer:     inst.FormValueByName("甲方单位"),
-			Status:       inst.Status,
-			BusinessID:   inst.BusinessID,
-		})
-	}
-	if len(out) > 0 {
-		c.contractCache = out
-		c.contractAt = time.Now()
-	}
-	return out, nil
 }
 
 // parseDingTime 解析钉钉返回的时间。

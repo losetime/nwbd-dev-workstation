@@ -3,8 +3,8 @@ package org
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
-	"time"
 
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/domain"
@@ -27,20 +27,26 @@ func NewService(st *store.Store, client *dingtalk.Client, log *slog.Logger) *Ser
 type SyncResult struct {
 	Total  int `json:"total"`
 	Synced int `json:"synced"`
+	Left   int `json:"left"`
 }
 
-// Sync 拉取全公司通讯录并写入人员底表。
+// Sync 按钉钉通讯录全量快照更新人员底表。
 //
-// 只做「新增 + 更新」：钉钉里删掉或不可见的人不会被自动标记离职，
-// 避免通讯录权限范围配置不完整时误伤。
+// 本次返回的人员全部更新为「在职」；本地有钉钉账号但本次未返回的人员
+// 视为已离职，置为「离职」（不物理删除，避免项目/任务历史外键失效）。
 func (s *Service) Sync(ctx context.Context) (SyncResult, error) {
 	users, err := s.client.Directory(ctx)
 	if err != nil {
 		return SyncResult{}, err
 	}
+	if len(users) == 0 {
+		return SyncResult{}, fmt.Errorf("钉钉通讯录返回为空，已跳过同步")
+	}
 
 	result := SyncResult{Total: len(users)}
+	activeIDs := make([]string, 0, len(users))
 	for _, u := range users {
+		activeIDs = append(activeIDs, u.UserID)
 		person := store.Person{
 			ID:             store.NewID(),
 			DingTalkUserID: u.UserID,
@@ -60,32 +66,14 @@ func (s *Service) Sync(ctx context.Context) (SyncResult, error) {
 		result.Synced++
 	}
 
-	// 至少要有部门经理，否则系统没人能管
-	s.log.Info("通讯录同步完成", "total", result.Total, "synced", result.Synced)
-	return result, nil
-}
-
-// StartSync 启动定时同步：启动即同步一次，之后按 interval 刷新。
-func (s *Service) StartSync(ctx context.Context, interval time.Duration) {
-	if interval <= 0 {
-		s.log.Info("通讯录定时同步已关闭（需要时走手动同步）")
-		return
+	leftNames, err := s.store.MarkMissingPeopleLeft(ctx, activeIDs)
+	if err != nil {
+		return result, fmt.Errorf("标记离职人员失败: %w", err)
 	}
-	go func() {
-		if _, err := s.Sync(ctx); err != nil {
-			s.log.Warn("初始通讯录同步失败", "error", err)
-		}
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if _, err := s.Sync(ctx); err != nil {
-					s.log.Warn("定时通讯录同步失败", "error", err)
-				}
-			}
-		}
-	}()
+	result.Left = len(leftNames)
+
+	// 至少要有部门经理，否则系统没人能管
+	s.log.Info("通讯录同步完成", "total", result.Total, "synced", result.Synced,
+		"left", result.Left, "left_names", leftNames)
+	return result, nil
 }

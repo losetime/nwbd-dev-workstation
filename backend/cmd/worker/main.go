@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"nwbd-dev-workstation/internal/approvalcache"
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/dingtalk"
@@ -63,9 +64,9 @@ func main() {
 		modelName = agent.ModelName
 	}
 	modelClient := model.New(cfg.ModelBaseURL, cfg.ModelKey(), modelName, cfg.ModelTimeout, cfg.ModelTLS12)
-	approval := dingtalk.NewApprovalClient(cfg)
-	if approval != nil {
-		log.Info("审批客户端已就绪", "process_code", cfg.ApprovalProcessCode)
+	approval := approvalcache.New(st, dingtalk.NewApprovalClient(cfg), cfg, log)
+	if approval.Enabled() {
+		log.Info("审批缓存服务已就绪", "process_code", cfg.ApprovalProcessCode)
 	}
 
 	// 轮询模式（未开 Stream）下由 worker 负责补建项目目录。
@@ -75,7 +76,7 @@ func main() {
 	})
 	if dav.Enabled() {
 		contractsync.ConfigureFiles(&contractsync.FileSync{
-			Store: st, DAV: dav, Approval: approval, Cfg: cfg, Log: log,
+			Store: st, DAV: dav, Commenter: approval, Cfg: cfg, Log: log,
 		})
 	}
 
@@ -91,7 +92,7 @@ func main() {
 	if notifyInterval < 10*time.Second {
 		notifyInterval = time.Minute
 	}
-	// 审批状态由 consumer 的 Stream 事件回写；对账交给 cmd/reconcile（每天一次），不再在 worker 里轮询。
+	// 审批状态由 consumer 的 Stream 事件回写；Stream 建连/重连时由 approvalcache 自动补账，不再在 worker 里轮询。
 	log.Info("智能体 worker 已启动", "interval", interval,
 		"autonomy_interval", autonomyInterval, "notify_interval", notifyInterval)
 
@@ -125,7 +126,7 @@ func main() {
 
 func processBatch(
 	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
-	approval *dingtalk.ApprovalClient, cfg config.Config,
+	approval *approvalcache.Service, cfg config.Config,
 ) (int, error) {
 	return st.ProcessEvents(ctx, "orchestrator.v1", 20, func(ctx context.Context, e store.Event) error {
 		switch e.Type {
@@ -199,7 +200,7 @@ func handleCodingTaskCreated(
 // 项目策划阶段特殊：TT01 创建时自动发起 04 项目策划审批；任务完成后等待审批通过，
 // 再按执行配置生成 TT02–TT06，避免一建项目就把 6 个任务全压给项目经理。
 func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
-	approval *dingtalk.ApprovalClient, cfg config.Config, e store.Event) error {
+	approval *approvalcache.Service, cfg config.Config, e store.Event) error {
 	var payload struct {
 		Stage        string `json:"stage"`
 		TaskTypeCode string `json:"task_type_code"`
@@ -393,7 +394,7 @@ func proposeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger, p
 
 // executeStageTasks 部门经理批准后，按执行配置生成阶段里还缺的任务。
 func executeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
-	approval *dingtalk.ApprovalClient, cfg config.Config, d *store.Decision,
+	approval *approvalcache.Service, cfg config.Config, d *store.Decision,
 ) error {
 	stage := strings.TrimSpace(d.TargetID)
 	if stage == "" {
@@ -413,7 +414,7 @@ func executeStageTasks(ctx context.Context, st *store.Store, log *slog.Logger, c
 // evaluateStageGate 按 playbook 模板评估阶段出口条件：
 // 必需任务完成 + 交付物存在 + 复核通过；通过后为下一阶段生成提议。
 func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
-	approval *dingtalk.ApprovalClient, cfg config.Config,
+	approval *approvalcache.Service, cfg config.Config,
 	projectID, stage, eventID string,
 ) error {
 	project, err := st.GetProject(ctx, projectID)
@@ -777,7 +778,7 @@ func gateRiskLevel(project *store.Project, book *store.Playbook, nextStage strin
 // handleDecisionApproved 人批准提议后，由 worker 执行动作。
 func handleDecisionApproved(
 	ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
-	approval *dingtalk.ApprovalClient, cfg config.Config, e store.Event,
+	approval *approvalcache.Service, cfg config.Config, e store.Event,
 ) error {
 	var payload struct {
 		DecisionID string `json:"decision_id"`
@@ -1023,7 +1024,7 @@ func notifyStageBlocked(ctx context.Context, st *store.Store, log *slog.Logger, 
 // 无论成功失败都给部门经理发通知，成功时是提醒去钉钉审批，失败时是告知原因。
 func autoStartPlanApproval(
 	ctx context.Context, st *store.Store, log *slog.Logger,
-	approval *dingtalk.ApprovalClient, cfg config.Config,
+	approval *approvalcache.Service, cfg config.Config,
 	project *store.Project, taskID, ownerID, agentID string,
 ) {
 	owner, err := st.GetPerson(ctx, ownerID)
@@ -1061,7 +1062,7 @@ func autoStartPlanApproval(
 
 	var lastErr error
 	for _, originator := range originators {
-		instanceID, err := planapproval.Start(ctx, approval, planapproval.StartInput{
+		instanceID, err := approval.StartProjectPlan(ctx, planapproval.StartInput{
 			ProcessCode: cfg.ApprovalProcessCode, AgentID: cfg.ApprovalAgentID,
 			User: originator, Project: project, Owner: owner,
 			Source: "中标合同", DeptID: parseDeptID(originator.DeptID),
@@ -1159,7 +1160,7 @@ func notifyPlanApprovalFailed(ctx context.Context, st *store.Store, log *slog.Lo
 // executePlanApprovalStart 部门经理批准后，以其钉钉身份发起 04 项目策划审批。
 func executePlanApprovalStart(
 	ctx context.Context, st *store.Store, log *slog.Logger,
-	approval *dingtalk.ApprovalClient, cfg config.Config, d *store.Decision,
+	approval *approvalcache.Service, cfg config.Config, d *store.Decision,
 ) error {
 	if d.TargetType != "task" || strings.TrimSpace(d.TargetID) == "" {
 		return decisionError{"提议没有目标任务"}
@@ -1195,7 +1196,7 @@ func executePlanApprovalStart(
 			deptID = parsed
 		}
 	}
-	instanceID, err := planapproval.Start(ctx, approval, planapproval.StartInput{
+	instanceID, err := approval.StartProjectPlan(ctx, planapproval.StartInput{
 		ProcessCode: cfg.ApprovalProcessCode, AgentID: cfg.ApprovalAgentID,
 		User: user, Project: project, Owner: owner, Source: "中标合同", DeptID: deptID,
 	})
@@ -1223,7 +1224,7 @@ func executePlanApprovalStart(
 // 先生成采购审批提议，审批通过后才完成任务。
 func handleProcurementReady(
 	ctx context.Context, st *store.Store, log *slog.Logger,
-	approval *dingtalk.ApprovalClient, cfg config.Config, e store.Event,
+	approval *approvalcache.Service, cfg config.Config, e store.Event,
 ) error {
 	task, err := st.GetBoardTask(ctx, e.AggregateID)
 	if err != nil || task == nil || task.TaskTypeCode != store.TaskTypeProcurementListCode {
@@ -1248,7 +1249,7 @@ func handleProcurementReady(
 //   - 已经发起过：返回 false，继续按正常任务完成流程评估门禁。
 func handleProcurementListCompleted(
 	ctx context.Context, st *store.Store, log *slog.Logger,
-	approval *dingtalk.ApprovalClient, cfg config.Config,
+	approval *approvalcache.Service, cfg config.Config,
 	project *store.Project, taskID string,
 ) (bool, error) {
 	task, err := st.GetBoardTask(ctx, taskID)
@@ -1267,7 +1268,7 @@ func handleProcurementListCompleted(
 // proposeProcurementApproval 为已完成采购清单的项目生成「发起采购审批」L2 提议。
 func proposeProcurementApproval(
 	ctx context.Context, st *store.Store, log *slog.Logger,
-	approval *dingtalk.ApprovalClient, cfg config.Config,
+	approval *approvalcache.Service, cfg config.Config,
 	project *store.Project, task *store.BoardTask,
 ) error {
 	if approval == nil || !approval.Enabled() {
@@ -1335,7 +1336,7 @@ func proposeProcurementApproval(
 // executeProcurementApprovalStart 项目经理批准后，以其钉钉身份发起采购审批。
 func executeProcurementApprovalStart(
 	ctx context.Context, st *store.Store, log *slog.Logger,
-	approval *dingtalk.ApprovalClient, cfg config.Config, d *store.Decision,
+	approval *approvalcache.Service, cfg config.Config, d *store.Decision,
 ) error {
 	if d.TargetType != "task" || strings.TrimSpace(d.TargetID) == "" {
 		return decisionError{"提议没有目标任务"}
@@ -1378,7 +1379,7 @@ func executeProcurementApprovalStart(
 	if err != nil {
 		log.Warn("读取项目策划书失败", "project", project.ID, "error", err)
 	}
-	instanceID, err := procurement.Start(ctx, approval, procurement.Input{
+	instanceID, err := approval.StartProcurement(ctx, procurement.Input{
 		ProcessCode:   cfg.ProcurementProcessCode,
 		AgentID:       cfg.ApprovalAgentID,
 		DeptID:        deptID,
@@ -1462,7 +1463,7 @@ func (e decisionError) Error() string { return e.msg }
 
 // executeStageStart 开启阶段、补上前一阶段完成，并按 playbook 模板生成任务。
 func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, client *model.Client,
-	approval *dingtalk.ApprovalClient, cfg config.Config, d *store.Decision, only ...string,
+	approval *approvalcache.Service, cfg config.Config, d *store.Decision, only ...string,
 ) error {
 	project, err := st.GetProject(ctx, d.ProjectID)
 	if err != nil {

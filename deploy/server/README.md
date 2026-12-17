@@ -5,8 +5,8 @@
 - 服务器：`47.95.249.44`
 - 域名：`https://devpm.workbench.nwbd.net`
 - 使用配置：`deploy/server/docker-compose.server.yml`
-- 一个后端镜像 `nwbd-dev-workstation-api:latest`（linux/amd64）跑 5 个服务：
-  `api` / `consumer` / `worker` / `runner` / `reconcile`
+- 一个后端镜像 `nwbd-dev-workstation-api:latest`（linux/amd64）跑 4 个服务：
+  `api` / `consumer` / `worker` / `runner`
 - 测试环境额外跑 `api-mock` + `mock-approval`：
   - 主 `api` 走真实钉钉审批
   - `api-mock` 的审批客户端指向 `mock-approval`，只给 mock 控制台种子/清空数据
@@ -123,7 +123,7 @@ docker compose -f docker-compose.server.yml logs --tail=100 api
 
 ```bash
 docker compose -f docker-compose.server.yml up -d --force-recreate \
-  api-mock consumer worker runner reconcile mock-approval
+  api-mock consumer worker runner mock-approval
 ```
 
 注意：
@@ -177,7 +177,7 @@ install/install-nwai.ps1
 - [ ] 产出上传 / 归档到 Nextcloud 正常
 - [ ] 文件预览 `/onlinePreview` 正常
 - [ ] `/mock/` 能打开，种子/清空测试数据正常
-- [ ] `reconcile` 容器日志正常
+- [ ] `consumer` 日志中 Stream 建连/重连后的审批缓存补账无报错
 - [ ] 项目结束通知、质量部通知、采购比价接口正常
 
 ## 5. 回滚说明

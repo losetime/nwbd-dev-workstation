@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nwbd-dev-workstation/internal/api"
+	"nwbd-dev-workstation/internal/approvalcache"
 	"nwbd-dev-workstation/internal/auth"
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/contractsync"
@@ -57,6 +58,7 @@ func main() {
 	projectnotice.Configure(cfg, st, log)
 	client := dingtalk.NewClient(cfg)
 	approvalClient := dingtalk.NewApprovalClient(cfg)
+	approvalCache := approvalcache.New(st, approvalClient, cfg, log)
 	authService := auth.NewService(cfg, st, client, log)
 	skillsClient := skills.NewClient(cfg.SkillsBase, cfg.SkillsToken, cfg.SkillsTimeout)
 
@@ -67,18 +69,13 @@ func main() {
 	})
 	if dav.Enabled() {
 		contractsync.ConfigureFiles(&contractsync.FileSync{
-			Store: st, DAV: dav, Approval: approvalClient, Cfg: cfg, Log: log,
+			Store: st, DAV: dav, Commenter: approvalCache, Cfg: cfg, Log: log,
 		})
 	}
 
 	orgService := org.NewService(st, client, log)
 
-	// 角色以钉钉管理员列表为准：启动即同步，之后定时刷新。
-	authService.StartRoleSync(ctx, time.Duration(cfg.RoleSyncMinutes)*time.Minute)
-	// 通讯录全量同步：保证没登录过的人也能被分配任务。
-	orgService.StartSync(ctx, time.Duration(cfg.DirectorySyncMinutes)*time.Minute)
-
-	handler := api.New(cfg, st, authService, orgService, dav, skillsClient, client, approvalClient, log).Router()
+	handler := api.New(cfg, st, authService, orgService, dav, skillsClient, approvalCache, log).Router()
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           handler,

@@ -8,7 +8,6 @@
 package procurement
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -146,28 +145,6 @@ func BuildFormValues(in Input) ([]dingtalk.FormValue, error) {
 		}
 	}
 	return values, nil
-}
-
-// Start 组装表单并发起审批实例，返回实例 ID。
-func Start(ctx context.Context, client *dingtalk.ApprovalClient, in Input) (string, error) {
-	if client == nil || !client.Enabled() {
-		return "", fmt.Errorf("未配置审批应用，无法发起钉钉审批")
-	}
-	values, err := BuildFormValues(in)
-	if err != nil {
-		return "", err
-	}
-	instanceID, err := client.StartProcess(ctx, dingtalk.StartInput{
-		ProcessCode:  in.ProcessCode,
-		OriginatorID: in.Manager.DingTalkUserID,
-		DeptID:       in.DeptID,
-		AgentID:      in.AgentID,
-		FormValues:   values,
-	})
-	if err != nil {
-		return "", fmt.Errorf("发起采购审批失败：%w", err)
-	}
-	return instanceID, nil
 }
 
 // Summary 返回策划书里的硬件清单项数与硬件费用金额（元）。

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"nwbd-dev-workstation/internal/approvalcache"
 	"nwbd-dev-workstation/internal/auth"
 	"nwbd-dev-workstation/internal/config"
-	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/org"
 	"nwbd-dev-workstation/internal/preview"
@@ -24,15 +24,14 @@ import (
 
 // API 汇集各依赖。
 type API struct {
-	cfg      config.Config
-	store    *store.Store
-	auth     *auth.Service
-	org      *org.Service
-	dav      *nextcloud.Client
-	skills   *skills.Client
-	approval *dingtalk.ApprovalClient
-	ding     *dingtalk.Client
-	preview  *preview.Signer
+	cfg           config.Config
+	store         *store.Store
+	auth          *auth.Service
+	org           *org.Service
+	dav           *nextcloud.Client
+	skills        *skills.Client
+	approvalCache *approvalcache.Service
+	preview       *preview.Signer
 	// production 比价结果回传生产部（出站），见 docs/生产部-比价结果回传对接.md
 	production *productionresult.Client
 	log        *slog.Logger
@@ -47,14 +46,13 @@ func New(
 	orgService *org.Service,
 	davClient *nextcloud.Client,
 	skillsClient *skills.Client,
-	dingClient *dingtalk.Client,
-	approvalClient *dingtalk.ApprovalClient,
+	approvalCache *approvalcache.Service,
 	log *slog.Logger,
 ) *API {
 	return &API{
 		cfg: cfg, store: st, auth: authService, org: orgService,
-		dav: davClient, skills: skillsClient, ding: dingClient,
-		approval: approvalClient, log: log, startedAt: time.Now(),
+		dav: davClient, skills: skillsClient, approvalCache: approvalCache,
+		log: log, startedAt: time.Now(),
 		preview: preview.NewSigner(cfg.PreviewSecret, time.Duration(cfg.PreviewTTLSeconds)*time.Second),
 		production: productionresult.New(productionresult.Config{
 			BaseURL:   cfg.ProductionResultBaseURL,

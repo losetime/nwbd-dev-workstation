@@ -1,10 +1,8 @@
-// Command rebuild 按审批实例补建/修复 Nextcloud 项目目录。
+// Command rebuild 基于本地审批缓存快照补建/修复项目（手工排障用）。
 //
-// 用于事件漏投、历史单据补建、以及目录被误删后的修复：
+// 审批实例详情由 approvalcache 负责获取和维护；本命令不再直接访问钉钉审批接口。
 //
 //	rebuild -instance PROC-xxx:abc-123
-//	rebuild -from 2026-11-01 -to 2026-12-09
-//	rebuild -from 2026-11-01 -dry-run
 package main
 
 import (
@@ -15,13 +13,12 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"nwbd-dev-workstation/internal/approvalcache"
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/contractsync"
-	"nwbd-dev-workstation/internal/db"
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/logging"
 	"nwbd-dev-workstation/internal/nextcloud"
@@ -30,10 +27,8 @@ import (
 
 func main() {
 	var (
-		instance = flag.String("instance", "", "只重建指定审批实例")
-		from     = flag.String("from", "", "起始日期 YYYY-MM-DD，默认 30 天前")
-		to       = flag.String("to", "", "结束日期 YYYY-MM-DD，默认今天")
-		dryRun   = flag.Bool("dry-run", false, "只列出待处理实例，不写 Nextcloud")
+		instance = flag.String("instance", "", "要重建的审批实例 ID（必须已在审批缓存中）")
+		dryRun   = flag.Bool("dry-run", false, "只检查缓存状态，不写库、不建目录")
 	)
 	flag.Parse()
 
@@ -44,16 +39,17 @@ func main() {
 	}
 	log := logging.Setup(cfg.LogLevel)
 
+	instanceID := strings.TrimSpace(*instance)
+	if instanceID == "" {
+		fmt.Fprintln(os.Stderr, "请通过 -instance 指定审批缓存中的审批实例")
+		os.Exit(2)
+	}
 	if !cfg.HasNextcloudCredentials() {
 		log.Error("未配置 Nextcloud 服务账号（NWBD_WS_NEXTCLOUD_USER / PASSWORD），无法重建")
 		os.Exit(2)
 	}
-	approval := dingtalk.NewApprovalClient(cfg)
-	if approval == nil {
-		log.Error("缺少审批应用凭据，无法读取审批详情")
-		os.Exit(2)
-	}
 
+	approval := dingtalk.NewApprovalClient(cfg)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -63,94 +59,33 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-
 	st := store.New(pool)
-	if err := db.Migrate(ctx, pool); err != nil {
-		log.Error("数据库迁移失败", "error", err)
-		os.Exit(1)
-	}
 
+	cache := approvalcache.New(st, approval, cfg, log)
 	dav := nextcloud.New(nextcloud.Config{
 		BaseURL: cfg.NextcloudBase, User: cfg.NextcloudUser, Password: cfg.NextcloudPassword,
 		Root: cfg.NextcloudRoot, Timeout: cfg.NextcloudTimeout,
 	})
 	contractsync.ConfigureFiles(&contractsync.FileSync{
-		Store: st, DAV: dav, Approval: approval, Cfg: cfg, Log: log,
+		Store: st, DAV: dav, Commenter: cache, Cfg: cfg, Log: log,
 	})
 
-	ids, err := collectInstances(ctx, approval, cfg, *instance, *from, *to)
+	row, err := st.GetApprovalCache(ctx, instanceID)
 	if err != nil {
-		log.Error("获取审批实例失败", "error", err)
+		log.Error("读取审批缓存失败", "instance", instanceID, "error", err)
 		os.Exit(1)
 	}
-	if len(ids) == 0 {
-		log.Info("没有需要处理的实例")
+	if row == nil {
+		log.Error("审批缓存中暂无该实例，请先等待 Stream 补账或执行 reconcile", "instance", instanceID)
+		os.Exit(1)
+	}
+	if *dryRun {
+		log.Info("缓存实例状态", "instance", instanceID, "biz_type", row.BizType, "status", row.Status, "result", row.Result)
 		return
 	}
-
-	ok, skipped, failed := 0, 0, 0
-	for _, id := range ids {
-		inst, err := approval.GetInstance(ctx, id)
-		if err != nil {
-			log.Error("读取审批详情失败", "instance", id, "error", err)
-			failed++
-			continue
-		}
-		status := strings.ToUpper(inst.Status)
-		if status == "TERMINATED" || (status == "COMPLETED" && strings.EqualFold(inst.Result, "refuse")) {
-			skipped++
-			continue
-		}
-		if *dryRun {
-			log.Info("待处理", "instance", id, "status", status, "title", inst.Title)
-			continue
-		}
-
-		if err := contractsync.RebuildInstance(ctx, st, log, inst); err != nil {
-			log.Error("重建失败", "instance", id, "error", err)
-			failed++
-		} else {
-			ok++
-		}
-	}
-
-	log.Info("重建完成", "total", len(ids), "ok", ok, "skipped", skipped, "failed", failed)
-	if failed > 0 {
+	if err := cache.Apply(ctx, row, false); err != nil {
+		log.Error("基于缓存重建项目失败", "instance", instanceID, "error", err)
 		os.Exit(1)
 	}
-}
-
-// collectInstances 返回要处理的审批实例号：指定实例优先，否则按时间窗枚举。
-func collectInstances(
-	ctx context.Context, approval *dingtalk.ApprovalClient, cfg config.Config,
-	instance, from, to string,
-) ([]string, error) {
-	if strings.TrimSpace(instance) != "" {
-		return []string{strings.TrimSpace(instance)}, nil
-	}
-
-	start, err := parseDate(from, time.Now().AddDate(0, 0, -30))
-	if err != nil {
-		return nil, fmt.Errorf("-from 不合法: %w", err)
-	}
-	end, err := parseDate(to, time.Now())
-	if err != nil {
-		return nil, fmt.Errorf("-to 不合法: %w", err)
-	}
-	if end.Before(start) {
-		return nil, fmt.Errorf("-to 早于 -from")
-	}
-	// 钉钉单次查询窗口上限 120 天。
-	if end.Sub(start) > 119*24*time.Hour {
-		return nil, fmt.Errorf("时间窗超过 119 天，请分次执行")
-	}
-	return approval.ListInstanceIDs(ctx, cfg.ContractProcessCode, start, end)
-}
-
-func parseDate(value string, fallback time.Time) (time.Time, error) {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return fallback, nil
-	}
-	return time.ParseInLocation("2006-01-02", value, time.Local)
+	log.Info("已基于缓存完成重建", "instance", instanceID)
 }

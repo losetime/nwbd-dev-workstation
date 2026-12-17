@@ -19,16 +19,21 @@ import (
 	"nwbd-dev-workstation/internal/store"
 )
 
+// ApprovalCommenter 是审批评论写入接口，由审批缓存服务实现。
+type ApprovalCommenter interface {
+	AddApprovalComment(ctx context.Context, instanceID, userID, text string) error
+}
+
 // FileSync 是项目目录同步所需的依赖。
 //
 // 未装配时（例如只跑单元测试）建目录与评论都会被跳过，
 // 项目台账逻辑不受影响。
 type FileSync struct {
-	Store    *store.Store
-	DAV      *nextcloud.Client
-	Approval *dingtalk.ApprovalClient
-	Cfg      config.Config
-	Log      *slog.Logger
+	Store     *store.Store
+	DAV       *nextcloud.Client
+	Commenter ApprovalCommenter
+	Cfg       config.Config
+	Log       *slog.Logger
 }
 
 var activeFiles *FileSync
@@ -43,18 +48,9 @@ func active() *FileSync {
 	return activeFiles
 }
 
-// Start 处理「合同审批发起」：建项目台账 + 建 14 个目录 + 回写评论。
+// StartInstance 处理「合同审批发起」：建项目台账 + 建 14 个目录 + 回写评论。
 //
 // 与旧 file-manage 一致：发起即建，代号为空时用「待定-」占位。
-func Start(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClient, log *slog.Logger, instanceID string) error {
-	inst, err := approval.GetInstance(ctx, instanceID)
-	if err != nil {
-		return fmt.Errorf("拉取合同审批详情失败: %w", err)
-	}
-	return StartInstance(ctx, st, log, inst)
-}
-
-// StartInstance 与 Start 相同，但复用已取到的审批详情，避免重复调用钉钉接口。
 func StartInstance(ctx context.Context, st *store.Store, log *slog.Logger, inst *dingtalk.ProcessInstance) error {
 	if isRejected(inst) {
 		return nil
@@ -66,18 +62,9 @@ func StartInstance(ctx context.Context, st *store.Store, log *slog.Logger, inst 
 	return syncFiles(ctx, project, inst, log)
 }
 
-// Apply 处理一条合同签订审批实例：通过则建项目，撤销/拒绝则打标。
+// ApplyInstance 处理一条合同签订审批实例：通过则建项目，撤销/拒绝则打标。
 //
 // 幂等：同一实例或同一项目编号只会建一次；重复调用只补关联。
-func Apply(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClient, log *slog.Logger, instanceID string) error {
-	inst, err := approval.GetInstance(ctx, instanceID)
-	if err != nil {
-		return fmt.Errorf("拉取合同审批详情失败: %w", err)
-	}
-	return ApplyInstance(ctx, st, log, inst)
-}
-
-// ApplyInstance 与 Apply 相同，但复用已取到的审批详情。
 func ApplyInstance(ctx context.Context, st *store.Store, log *slog.Logger, inst *dingtalk.ProcessInstance) error {
 	status := strings.ToUpper(inst.Status)
 
@@ -109,17 +96,13 @@ func ApplyInstance(ctx context.Context, st *store.Store, log *slog.Logger, inst 
 	return syncFiles(ctx, project, inst, log)
 }
 
-// ApplyAssigned 在「项目部经理指派项目经理」节点完成时提前建项目。
+// ApplyAssignedInstance 在「项目部经理指派项目经理」节点完成时提前建项目。
 //
-// 只处理该节点已完成且项目经理已填写的实例；最终通过时 Apply 仍会兜底。
-func ApplyAssigned(
-	ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClient, log *slog.Logger,
-	instanceID, nodeName string,
+// 只处理该节点已完成且项目经理已填写的实例；最终通过时 ApplyInstance 仍会兜底。
+func ApplyAssignedInstance(
+	ctx context.Context, st *store.Store, log *slog.Logger,
+	inst *dingtalk.ProcessInstance, nodeName string,
 ) error {
-	inst, err := approval.GetInstance(ctx, instanceID)
-	if err != nil {
-		return fmt.Errorf("拉取合同审批详情失败: %w", err)
-	}
 	if isRejected(inst) {
 		return nil
 	}
@@ -127,7 +110,7 @@ func ApplyAssigned(
 		return nil
 	}
 	if strings.TrimSpace(contractManagerID(inst)) == "" {
-		log.Info("项目经理尚未填写，暂不建项目", "instance", instanceID)
+		log.Info("项目经理尚未填写，暂不建项目", "instance", inst.ID)
 		return nil
 	}
 
@@ -138,16 +121,7 @@ func ApplyAssigned(
 	return syncFiles(ctx, project, inst, log)
 }
 
-// Rebuild 按当前审批状态补建/修复项目目录：已完成走 Apply，进行中走 Start。
-func Rebuild(ctx context.Context, st *store.Store, approval *dingtalk.ApprovalClient, log *slog.Logger, instanceID string) error {
-	inst, err := approval.GetInstance(ctx, instanceID)
-	if err != nil {
-		return fmt.Errorf("拉取审批详情失败: %w", err)
-	}
-	return RebuildInstance(ctx, st, log, inst)
-}
-
-// RebuildInstance 与 Rebuild 相同，但复用已取到的审批详情。
+// RebuildInstance 按当前审批状态补建/修复项目目录：已完成走 ApplyInstance，进行中走 StartInstance。
 func RebuildInstance(ctx context.Context, st *store.Store, log *slog.Logger, inst *dingtalk.ProcessInstance) error {
 	if isRejected(inst) {
 		return fmt.Errorf("审批已撤销或被拒绝，不能建目录")
@@ -303,8 +277,8 @@ func syncFiles(
 func (f *FileSync) comment(
 	ctx context.Context, project *store.Project, inst *dingtalk.ProcessInstance, dirName string, renamed bool,
 ) error {
-	if f.Approval == nil {
-		return errors.New("审批客户端不可用")
+	if f.Commenter == nil {
+		return errors.New("审批缓存服务不可用")
 	}
 
 	cur, err := f.Store.FileDir(ctx, project.ID)
@@ -329,7 +303,7 @@ func (f *FileSync) comment(
 	}
 	text := fmt.Sprintf("【系统通知】项目目录%s：%s\n打开：%s", verb, dirName, f.DAV.Link(dirName))
 
-	if err := f.Approval.AddComment(ctx, inst.ID, userID, text); err != nil {
+	if err := f.Commenter.AddApprovalComment(ctx, inst.ID, userID, text); err != nil {
 		return err
 	}
 	if err := f.Store.SetFileDirComment(ctx, project.ID, dirName); err != nil {

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"nwbd-dev-workstation/internal/contractsync"
+	"nwbd-dev-workstation/internal/store"
 )
 
 // devGuard 只放行本地环境 + 正确令牌；其它情况一律 404，避免暴露。
@@ -32,10 +32,6 @@ func (a *API) devGuard(next http.HandlerFunc) http.HandlerFunc {
 
 // POST /internal/dev/rebuild 按审批实例补建项目目录（本地 mock 用）。
 func (a *API) devRebuild(w http.ResponseWriter, r *http.Request) {
-	if a.approval == nil || !a.approval.Enabled() {
-		writeError(w, http.StatusServiceUnavailable, "APPROVAL_DISABLED", "未配置审批应用凭据", nil)
-		return
-	}
 	var in struct {
 		InstanceID string `json:"instance_id"`
 	}
@@ -45,8 +41,21 @@ func (a *API) devRebuild(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "缺少 instance_id", nil)
 		return
 	}
-
-	if err := contractsync.Rebuild(r.Context(), a.store, a.approval, a.log, instanceID); err != nil {
+	row, err := a.store.GetApprovalCache(r.Context(), instanceID)
+	if err != nil {
+		a.fail(w, "读取合同审批缓存失败", err)
+		return
+	}
+	if row == nil {
+		writeError(w, http.StatusConflict, "APPROVAL_CACHE_MISSING", "审批缓存中暂无该合同审批快照，请等待补账", nil)
+		return
+	}
+	if strings.EqualFold(row.Status, store.ApprovalStatusTerminated) ||
+		(strings.EqualFold(row.Status, store.ApprovalStatusCompleted) && strings.EqualFold(row.Result, "refuse")) {
+		writeError(w, http.StatusConflict, "APPROVAL_REJECTED", "审批已撤销或被拒绝，不能建目录", nil)
+		return
+	}
+	if err := a.approvalCache.Apply(r.Context(), row, false); err != nil {
 		a.fail(w, "补建项目目录失败", err)
 		return
 	}

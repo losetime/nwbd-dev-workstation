@@ -3,7 +3,7 @@
 # 约定（与阿福确认过）：
 # - 前端走共享 nginx 静态目录，不起 web 容器
 # - 数据库用 postgres-dev（宿主 5433），api 发布宿主 9092
-# - 同一个镜像跑 api / consumer / worker / runner / reconcile
+# - 同一个镜像跑 api / consumer / worker / runner
 # - 测试环境额外跑 api-mock + mock-approval，提供种子项目/清空数据；
 #   主 api 仍走真实钉钉审批，api-mock 只给 mock 控制台用
 #
@@ -105,18 +105,6 @@ services:
       - workspace_data:/var/lib/nwbd/workspaces
       - skill_cache:/var/lib/nwbd/skills
       - ./model.env:/run/secrets/model.env:ro
-    depends_on:
-      api:
-        condition: service_healthy
-
-  reconcile:
-    <<: *defaults
-    container_name: nwbd-ws-reconcile
-    entrypoint: ["/usr/local/bin/reconcile"]
-    healthcheck:
-      disable: true
-    environment:
-      NWBD_WS_ENVIRONMENT: production
     depends_on:
       api:
         condition: service_healthy

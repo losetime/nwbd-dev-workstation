@@ -2,12 +2,12 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net/http"
-	"strconv"
 	"strings"
+	"time"
 
-	"nwbd-dev-workstation/internal/dingtalk"
+	"nwbd-dev-workstation/internal/approvalcache"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -63,10 +63,6 @@ func (a *API) createChange(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "项目不存在", nil)
 		return
 	}
-	if a.approval == nil || !a.approval.Enabled() {
-		writeError(w, http.StatusServiceUnavailable, "APPROVAL_DISABLED", "未配置审批应用，无法发起变更", nil)
-		return
-	}
 	if strings.TrimSpace(project.ContractInstanceID) == "" {
 		writeError(w, http.StatusUnprocessableEntity, "NO_CONTRACT", "项目还没有关联合同签订单，无法发起变更", nil)
 		return
@@ -110,48 +106,28 @@ func (a *API) createChange(w http.ResponseWriter, r *http.Request) {
 	beforeJSON, _ := json.Marshal(before)
 	afterJSON, _ := json.Marshal(after)
 
-	deptID, err := a.ding.UserDeptID(r.Context(), user.DingTalkUserID)
-	if err != nil || deptID == 0 {
-		if raw := strings.TrimSpace(user.DeptID); raw != "" {
-			if parsed, convErr := strconv.ParseInt(raw, 10, 64); convErr == nil {
-				deptID = parsed
-			}
-		}
-	}
-	if deptID == 0 {
-		writeError(w, http.StatusUnprocessableEntity, "INVALID_DEPT", "无法确定发起人的部门", nil)
-		return
-	}
-
-	values := []dingtalk.FormValue{
-		{ID: "FormRelateField_6VDER1RE3FOQ0", Name: "项目代号", Value: project.ContractInstanceID},
-		{ID: "DDSelectField_6G5BUG02CE74F", Name: "变更来源", Value: payload.Source},
-		{ID: "DDSelectField_XOJ388ETW1SEV", Name: "变更类型", Value: payload.Type},
-		{ID: "TextareaField_AJISTB8KKYFZ7", Name: "变更内容", Value: strings.TrimSpace(payload.Content)},
-		{ID: "TextareaField_UJZA98O3ZRPAH", Name: "变更原因", Value: strings.TrimSpace(payload.Reason)},
-		{ID: "TextareaField_KEC6SDHD6S8QY", Name: "影响范围", Value: strings.TrimSpace(payload.Impact)},
-	}
-	if payload.BudgetBefore != nil {
-		values = append(values, dingtalk.FormValue{ID: "MoneyField_WDWF5PG1974P4", Name: "项目实施预算（万元）", Value: fmt.Sprintf("%g", *payload.BudgetBefore)})
-	}
-	if payload.BudgetAfter != nil {
-		values = append(values, dingtalk.FormValue{ID: "MoneyField_22K5P6SPAO9GM", Name: "变更后项目实施预算（万元）", Value: fmt.Sprintf("%g", *payload.BudgetAfter)})
-	}
-	if payload.PlanDueAfter != "" {
-		values = append(values, dingtalk.FormValue{ID: "DDDateField_P9Y9XZNU34SUI", Name: "变更后计划交付日期", Value: payload.PlanDueAfter})
-	}
-	if path := strings.TrimSpace(payload.MaterialPath); path != "" {
-		values = append(values, dingtalk.FormValue{ID: "TextField_6UOOT0UDNLFSE", Name: "变更材料存放位置（服务器路径）", Value: path})
-	}
-
-	instanceID, err := a.approval.StartProcess(r.Context(), dingtalk.StartInput{
-		ProcessCode:  a.cfg.ChangeProcessCode,
-		OriginatorID: user.DingTalkUserID,
-		DeptID:       deptID,
-		AgentID:      a.cfg.ApprovalAgentID,
-		FormValues:   values,
+	instanceID, err := a.approvalCache.StartChange(r.Context(), approvalcache.ChangeStartInput{
+		Project:      project,
+		User:         user,
+		Type:         payload.Type,
+		Source:       payload.Source,
+		Content:      payload.Content,
+		Reason:       payload.Reason,
+		Impact:       payload.Impact,
+		BudgetBefore: payload.BudgetBefore,
+		BudgetAfter:  payload.BudgetAfter,
+		PlanDueAfter: payload.PlanDueAfter,
+		MaterialPath: payload.MaterialPath,
 	})
 	if err != nil {
+		if errors.Is(err, approvalcache.ErrDisabled) {
+			writeError(w, http.StatusServiceUnavailable, "APPROVAL_DISABLED", "未配置审批应用，无法发起变更", nil)
+			return
+		}
+		if strings.Contains(err.Error(), "部门") {
+			writeError(w, http.StatusUnprocessableEntity, "INVALID_DEPT", err.Error(), nil)
+			return
+		}
 		a.log.Warn("发起变更审批失败", "project", projectID, "error", err)
 		writeError(w, http.StatusUnprocessableEntity, "APPROVAL_START_FAILED", err.Error(), nil)
 		return
@@ -167,7 +143,7 @@ func (a *API) createChange(w http.ResponseWriter, r *http.Request) {
 		BeforeValue: string(beforeJSON), AfterValue: string(afterJSON),
 	})
 	if err != nil {
-		if revokeErr := a.approval.TerminateProcess(r.Context(), instanceID, "本地变更创建失败，自动撤销"); revokeErr != nil {
+		if revokeErr := a.approvalCache.TerminateApproval(r.Context(), instanceID, "本地变更创建失败，自动撤销"); revokeErr != nil {
 			a.log.Error("撤销变更审批失败，需人工处理", "instance", instanceID, "error", revokeErr)
 		}
 		a.fail(w, "发起变更失败", err)
@@ -287,21 +263,31 @@ func (a *API) getChange(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var approval any
-	if c.DtInstanceID != "" && a.approval != nil {
-		inst, err := a.approval.GetInstance(r.Context(), c.DtInstanceID)
-		if err == nil {
-			ops := make([]map[string]any, 0, len(inst.Operations))
-			for _, op := range inst.Operations {
+	if c.DtInstanceID != "" {
+		row, err := a.store.GetApprovalCache(r.Context(), c.DtInstanceID)
+		if err != nil {
+			a.log.Warn("读取变更审批缓存失败", "change", c.ID, "instance", c.DtInstanceID, "error", err)
+		} else if row != nil {
+			ops := make([]map[string]any, 0, len(row.Operations))
+			for _, op := range row.Operations {
+				date := time.Time{}
+				if op.Date != nil {
+					date = *op.Date
+				}
 				ops = append(ops, map[string]any{
-					"user_id": op.UserID, "date": op.Date, "type": op.Type,
+					"user_id": op.UserID, "date": date, "type": op.Type,
 					"result": op.Result, "remark": op.Remark, "show_name": op.ShowName,
 				})
 			}
+			createTime := time.Time{}
+			if row.DingCreatedAt != nil {
+				createTime = *row.DingCreatedAt
+			}
 			approval = map[string]any{
-				"instance_id": inst.ID, "title": inst.Title, "status": inst.Status,
-				"result": inst.Result, "business_id": inst.BusinessID,
-				"create_time": inst.CreateTime, "operations": ops,
-				"display_status": changeStatusText(inst.Status, inst.Result),
+				"instance_id": row.InstanceID, "title": row.Title, "status": row.Status,
+				"result": row.Result, "business_id": row.BusinessID,
+				"create_time": createTime, "operations": ops,
+				"display_status": changeStatusText(row.Status, row.Result),
 			}
 		}
 	}

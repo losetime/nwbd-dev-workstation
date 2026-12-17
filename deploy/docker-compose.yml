@@ -93,8 +93,6 @@ services:
       NWBD_WS_LOGIN_REDIRECT: ${LOGIN_REDIRECT:-}
       NWBD_WS_ACT_AS_ENABLED: ${ACT_AS_ENABLED:-true}
       NWBD_WS_TOKEN_TTL_DAYS: ${TOKEN_TTL_DAYS:-30}
-      NWBD_WS_ROLE_SYNC_MINUTES: ${ROLE_SYNC_MINUTES:-10}
-      NWBD_WS_DIRECTORY_SYNC_MINUTES: ${DIRECTORY_SYNC_MINUTES:-30}
       NWBD_WS_MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
       # 质量部归档通知（项目状态改为已结束时推送；URL 为空则不启用）
       NWBD_WS_QUALITY_NOTICE_URL: ${QUALITY_NOTICE_URL:-}
@@ -190,44 +188,6 @@ services:
       NWBD_WS_NEXTCLOUD_TIMEOUT_SECONDS: ${NEXTCLOUD_TIMEOUT_SECONDS:-30}
       NWBD_WS_FILE_COMMENT_ENABLED: ${FILE_COMMENT_ENABLED:-true}
       NWBD_WS_FILE_COMMENT_USER: ${FILE_COMMENT_USER:-}
-    depends_on:
-      db:
-        condition: service_healthy
-      api:
-        condition: service_started
-    networks:
-      - nwbd-dev-workstation-net
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # 低频对账：每天扫最近两天，每月 1 号扫最近 30 天；替代 worker 轮询。
-  reconcile:
-    image: nwbd-dev-workstation-api:latest
-    container_name: nwbd-ws-reconcile
-    restart: unless-stopped
-    entrypoint: ["/usr/local/bin/reconcile"]
-    healthcheck:
-      disable: true
-    environment:
-      NWBD_WS_ENVIRONMENT: ${NWBD_WS_ENVIRONMENT:-local}
-      NWBD_WS_LOG_LEVEL: ${NWBD_WS_LOG_LEVEL:-INFO}
-      NWBD_WS_DATABASE_URL: postgresql://${POSTGRES_USER:-dev_workstation}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-dev_workstation}
-      NWBD_WS_APPROVAL_CLIENT_ID: ${APPROVAL_CLIENT_ID:-}
-      NWBD_WS_APPROVAL_CLIENT_SECRET: ${APPROVAL_CLIENT_SECRET:-}
-      NWBD_WS_APPROVAL_API_BASE: ${APPROVAL_API_BASE_CONSUMER:-https://api.dingtalk.com}
-      NWBD_WS_CONTRACT_PROCESS_CODE: ${CONTRACT_PROCESS_CODE:-PROC-ACB82876-19CB-4B99-8FF1-8CAB8EB0223F}
-      NWBD_WS_NEXTCLOUD_BASE: ${NEXTCLOUD_BASE:-https://files.workbench.nwbd.net}
-      NWBD_WS_NEXTCLOUD_USER: ${NEXTCLOUD_USER:-}
-      NWBD_WS_NEXTCLOUD_PASSWORD: ${NEXTCLOUD_PASSWORD:-}
-      NWBD_WS_NEXTCLOUD_ROOT: ${NEXTCLOUD_ROOT:-项目}
-      NWBD_WS_NEXTCLOUD_TIMEOUT_SECONDS: ${NEXTCLOUD_TIMEOUT_SECONDS:-30}
-      NWBD_WS_FILE_COMMENT_ENABLED: ${FILE_COMMENT_ENABLED:-true}
-      NWBD_WS_FILE_COMMENT_USER: ${FILE_COMMENT_USER:-}
-      RECONCILE_DAILY_AT: ${RECONCILE_DAILY_AT:-03:00}
-      RECONCILE_MONTHLY_AT: ${RECONCILE_MONTHLY_AT:-03:00}
     depends_on:
       db:
         condition: service_healthy

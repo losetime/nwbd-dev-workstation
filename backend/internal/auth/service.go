@@ -6,10 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"nwbd-dev-workstation/internal/config"
@@ -26,7 +24,6 @@ type Service struct {
 	store  *store.Store
 	client *dingtalk.Client
 	log    *slog.Logger
-	syncMu sync.Mutex
 }
 
 // NewService 构造服务。
@@ -55,7 +52,6 @@ type PollResult struct {
 type UserInfo struct {
 	Name string `json:"name"`
 	Dept string `json:"dept"`
-	Role string `json:"role"`
 }
 
 // StartDevice 生成设备码与登录页地址。
@@ -98,7 +94,7 @@ func (s *Service) PollDevice(ctx context.Context, deviceCode string) (PollResult
 		result := PollResult{Status: "approved", Token: *record.TokenPlain, ExpiresAt: expires}
 		if record.UserID != nil {
 			if info, lookupErr := s.store.UserInfo(ctx, *record.UserID); lookupErr == nil && info != nil {
-				result.User = &UserInfo{Name: info.Name, Dept: info.Dept, Role: info.Role}
+				result.User = &UserInfo{Name: info.Name, Dept: info.Dept}
 			}
 		}
 		_ = s.store.ConsumeDeviceCode(ctx, deviceCode)
@@ -118,12 +114,6 @@ func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*s
 		return nil, "", err
 	}
 
-	// 角色只在首次登录时同步一次；之后不再定时/每次登录拉钉钉管理员列表。
-	firstLogin := true
-	if existing, lookupErr := s.store.GetPersonByDingID(ctx, loginUser.UserID); lookupErr == nil && existing != nil && existing.LastLoginAt != nil {
-		firstLogin = false
-	}
-
 	user, err := s.store.SyncPersonOnLogin(ctx, store.Person{
 		ID:             store.NewID(),
 		DingTalkUserID: loginUser.UserID,
@@ -136,16 +126,6 @@ func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*s
 	})
 	if err != nil {
 		return nil, "", err
-	}
-
-	// 角色以钉钉管理员列表为准：默认 member，主/子管理员由同步提升。
-	// 只在首次登录同步一次，失败不影响登录，沿用库里的旧角色。
-	if firstLogin {
-		if syncErr := s.SyncRoles(ctx); syncErr != nil {
-			s.log.Warn("首次登录同步钉钉角色失败，沿用现有角色", "user", user.Name, "error", syncErr)
-		} else if refreshed, lookupErr := s.store.UserInfo(ctx, user.ID); lookupErr == nil && refreshed != nil {
-			user = *refreshed
-		}
 	}
 
 	token, expiresAt, tokenHash, err := s.issueToken()
@@ -218,75 +198,6 @@ func (s *Service) IssueForUser(ctx context.Context, userID string) (*store.Perso
 	}
 	s.log.Info("切换用户", "user", user.Name, "user_id", user.ID)
 	return user, token, nil
-}
-
-// SyncRoles 拉取钉钉管理员列表并全量刷新本地角色。
-//
-// 规则：默认 member；sys_level=1 → admin，sys_level=2 → sub_admin；
-// 被撤销管理员的人降回 member。
-func (s *Service) SyncRoles(ctx context.Context) error {
-	s.syncMu.Lock()
-	defer s.syncMu.Unlock()
-
-	admins, err := s.client.ListAdmins(ctx)
-	if err != nil {
-		return err
-	}
-	if len(admins) == 0 {
-		// 正常企业至少有主管理员；空列表更可能是接口异常，不能据此把所有人降权。
-		return fmt.Errorf("钉钉管理员列表为空，跳过同步")
-	}
-
-	levels := make(map[string]int, len(admins))
-	for _, admin := range admins {
-		if current, ok := levels[admin.UserID]; !ok || admin.Level < current {
-			levels[admin.UserID] = admin.Level
-		}
-	}
-
-	adminIDs := make([]string, 0, len(levels))
-	subAdminIDs := make([]string, 0, len(levels))
-	for userID, level := range levels {
-		if level == dingtalk.AdminLevelSuper {
-			adminIDs = append(adminIDs, userID)
-			continue
-		}
-		subAdminIDs = append(subAdminIDs, userID)
-	}
-
-	changed, err := s.store.SyncDingTalkRoles(ctx, adminIDs, subAdminIDs)
-	if err != nil {
-		return err
-	}
-	s.log.Info("钉钉管理员角色已同步",
-		"admins", len(adminIDs), "sub_admins", len(subAdminIDs), "changed", changed)
-	return nil
-}
-
-// StartRoleSync 启动角色同步：先立即同步一次，之后按 interval 定时刷新。
-// 失败只记日志，等待下一轮；不影响服务和登录。
-func (s *Service) StartRoleSync(ctx context.Context, interval time.Duration) {
-	if interval <= 0 {
-		s.log.Info("钉钉角色定时同步已关闭（只在首次登录同步一次）")
-		return
-	}
-	go func() {
-		if err := s.SyncRoles(ctx); err != nil {
-			s.log.Warn("初始钉钉角色同步失败", "error", err)
-		}
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if err := s.SyncRoles(ctx); err != nil {
-					s.log.Warn("定时同步钉钉管理员失败", "error", err)
-				}
-			}
-		}
-	}()
 }
 
 // Authenticate 校验 Bearer token。

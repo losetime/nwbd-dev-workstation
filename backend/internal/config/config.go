@@ -70,8 +70,6 @@ type Config struct {
 	NwaiModelShare       bool
 	NwaiVersion          string
 	NwaiMinOpencode      string
-	RoleSyncMinutes      int
-	DirectorySyncMinutes int
 
 	// MaxUploadMB 单文件上限
 	MaxUploadMB int
@@ -207,8 +205,6 @@ func Load() (Config, error) {
 		NwaiModelShare:       envBool("NWBD_WS_NWAI_MODEL_SHARE", false),
 		NwaiVersion:          env("NWBD_WS_NWAI_VERSION", "0.1.0"),
 		NwaiMinOpencode:      env("NWBD_WS_NWAI_MIN_OPENCODE", "2.0.30"),
-		RoleSyncMinutes:      envInt("NWBD_WS_ROLE_SYNC_MINUTES", 0),
-		DirectorySyncMinutes: envInt("NWBD_WS_DIRECTORY_SYNC_MINUTES", 0),
 
 		MaxUploadMB: envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
 

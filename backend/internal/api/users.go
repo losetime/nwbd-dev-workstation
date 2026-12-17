@@ -100,7 +100,6 @@ func personView(p *store.Person) map[string]any {
 		"job_type": p.JobType,
 		"level":    p.Level,
 		"status":   p.Status,
-		"role":     p.Role,
 		"perms":    effectivePerms(p),
 		"custom":   len(p.UIPerms) > 0,
 		"avatar":   p.Avatar,

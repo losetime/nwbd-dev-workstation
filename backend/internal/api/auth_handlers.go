@@ -104,7 +104,6 @@ func userView(user *store.Person) map[string]any {
 		"name":     user.Name,
 		"dept":     user.Dept,
 		"title":    user.Title,
-		"role":     user.Role,
 		"job_type": user.JobType,
 		"level":    user.Level,
 		"status":   user.Status,

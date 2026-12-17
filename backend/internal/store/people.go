@@ -66,6 +66,34 @@ func (s *Store) UpsertPerson(ctx context.Context, p Person) (Person, error) {
 	return scanPerson(row)
 }
 
+// MarkMissingPeopleLeft 把本次钉钉通讯录中未返回的在职钉钉用户标记为离职。
+// 手工创建的无钉钉账号不受影响；返回被标记人员的姓名。
+func (s *Store) MarkMissingPeopleLeft(ctx context.Context, activeDingTalkIDs []string) ([]string, error) {
+	if activeDingTalkIDs == nil {
+		activeDingTalkIDs = []string{}
+	}
+	rows, err := s.pool.Query(ctx, `
+		UPDATE app_user
+		SET status = '离职'
+		WHERE status = '在职'
+		  AND COALESCE(dingtalk_userid, '') <> ''
+		  AND NOT (dingtalk_userid = ANY($1::text[]))
+		RETURNING name`, activeDingTalkIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
+}
+
 // SyncPersonOnLogin 登录时刷新：姓名/职位/部门/岗位，并记录最后登录时间。
 func (s *Store) SyncPersonOnLogin(ctx context.Context, p Person) (Person, error) {
 	row := s.pool.QueryRow(ctx, `

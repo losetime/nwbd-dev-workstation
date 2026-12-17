@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strings"
 
-	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -35,10 +34,6 @@ func (a *API) rebuildContractDir(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requirePerm(w, r, "sysadmin"); !ok {
 		return
 	}
-	if a.approval == nil || !a.approval.Enabled() {
-		writeError(w, http.StatusServiceUnavailable, "APPROVAL_DISABLED", "未配置审批应用凭据", nil)
-		return
-	}
 	if !a.cfg.HasNextcloudCredentials() {
 		writeError(w, http.StatusServiceUnavailable, "NEXTCLOUD_DISABLED", "未配置 Nextcloud 服务账号", nil)
 		return
@@ -49,8 +44,21 @@ func (a *API) rebuildContractDir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_REQUEST", "缺少合同实例号", nil)
 		return
 	}
-
-	if err := contractsync.Rebuild(r.Context(), a.store, a.approval, a.log, instanceID); err != nil {
+	row, err := a.store.GetApprovalCache(r.Context(), instanceID)
+	if err != nil {
+		a.fail(w, "读取合同审批缓存失败", err)
+		return
+	}
+	if row == nil {
+		writeError(w, http.StatusConflict, "APPROVAL_CACHE_MISSING", "审批缓存中暂无该合同审批快照，请等待补账", nil)
+		return
+	}
+	if strings.EqualFold(row.Status, store.ApprovalStatusTerminated) ||
+		(strings.EqualFold(row.Status, store.ApprovalStatusCompleted) && strings.EqualFold(row.Result, "refuse")) {
+		writeError(w, http.StatusConflict, "APPROVAL_REJECTED", "审批已撤销或被拒绝，不能建目录", nil)
+		return
+	}
+	if err := a.approvalCache.Apply(r.Context(), row, false); err != nil {
 		a.fail(w, "补建项目目录失败", err)
 		return
 	}

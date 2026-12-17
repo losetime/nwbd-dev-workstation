@@ -11,7 +11,6 @@ export interface Person {
     job_type: string;
     level: string;
     status: string;
-    role: string;
     perms: string[];
     custom: boolean;
     avatar: string;
@@ -42,8 +41,8 @@ export function updatePerson(id: string, payload: UpdatePersonPayload): Promise<
 }
 
 /** 手动触发通讯录同步。 */
-export function syncPeople(): Promise<{ total: number; synced: number }> {
-    return request<{ total: number; synced: number }>("/api/users/sync", { method: "POST" });
+export function syncPeople(): Promise<{ total: number; synced: number; left?: number }> {
+    return request<{ total: number; synced: number; left?: number }>("/api/users/sync", { method: "POST" });
 }
 
 export interface ManagerOption {

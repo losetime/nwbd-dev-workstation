@@ -1043,18 +1043,11 @@ function sizeText(size: number): string {
     return size > 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : size > 1024 ? `${(size / 1024).toFixed(0)} KB` : `${size} B`;
 }
 
-let timer: number | undefined;
-
 onMounted(() => {
     void load();
-    // 执行中每 10 秒刷新一次，agent 回写的进展自动出现
-    timer = window.setInterval(() => {
-if (!document.hidden && !skillModalOpen.value && !reworkOpen.value && task.value?.status === "进行中") void load(true);
-    }, 10000);
 });
 
 onUnmounted(() => {
-    if (timer) window.clearInterval(timer);
     stopAssistPoll();
 });
 </script>
@@ -1770,7 +1763,7 @@ onUnmounted(() => {
                             </h3>
                             <span
                                 class="rounded border px-2 py-0.5 text-[10.5px]"
-                                :class=" 
+                                :class="
                                     approval?.status === '已通过'
                                         ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700'
                                         : approval?.status === '已拒绝'

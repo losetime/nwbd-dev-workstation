@@ -36,7 +36,7 @@
 - `worker`：独立事件消费者，按 playbook 推进阶段、生成任务、评估门禁、处理 L1/L2/L3 提议、自治动作与通知扫描
 - `runner`：认领 `execution_mode=agent` 的任务，调用模型或技能沙箱执行，写 `run` 记录；复核者按技能产出/qa.md/项目知识给出结论
 - `consumer`：钉钉审批事件流消费者（04 项目策划、合同签订、变更、采购等审批同步）
-- `reconcile`：定时对账（合同/归档等）
+- `reconcile`：手动触发一次审批缓存补账（正常由 consumer 的 Stream 建连/重连事件自动触发）
 - `mock-approval`：本地联调用的钉钉审批模拟服务（端口 8788）
 - 功能域覆盖 M0–M8：智能体基础、技能沙箱、复核/门禁/自动推进、知识/回归评测、受控自治与回滚、项目策划自动化、任务输入闭环、采购审批与通知协作
 - 项目状态按阶段/任务派生：全部阶段完成 → 已结束；有阶段/任务开始 → 进行中；暂停/取消/售后保持人工设置
@@ -63,9 +63,9 @@ nwbd-dev-workstation/
 │  ├─ cmd/worker/               智能体事件消费与流程执行
 │  ├─ cmd/runner/               平台任务执行器、技能沙箱调度、MCP/nwai 接口
 │  ├─ cmd/consumer/             钉钉审批事件流消费者
-│  ├─ cmd/reconcile/            定时对账
+│  ├─ cmd/reconcile/            手动审批缓存补账 CLI
 │  ├─ cmd/mock-approval/        本地 mock 审批服务
-│  ├─ cmd/rebuild/、contractsync/ 合同/审批同步辅助命令
+│  ├─ cmd/rebuild/             基于审批缓存的合同项目重建 CLI
 │  ├─ internal/
 │  │  ├─ api/                   HTTP 路由、鉴权、各业务接口与 MCP manifest
 │  │  ├─ store/                 pgx SQL、业务规则、项目配置/风险/任务/流程
@@ -116,12 +116,12 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 | mock-approval | http://127.0.0.1:8788 |
 | kkFileView（preview profile） | http://127.0.0.1:8012 |
 
-本地服务容器：`db`、`nextcloud`、`api`、`consumer`、`reconcile`、`worker`、`runner`、`web`、`mock-approval`，预览可选 `kkfileview`（`--profile preview`）。
+本地服务容器：`db`、`nextcloud`、`api`、`consumer`、`worker`、`runner`、`web`、`mock-approval`，预览可选 `kkfileview`（`--profile preview`）。
 
 改代码后只重建对应镜像：
 
 ```bash
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build api worker runner consumer reconcile mock-approval
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build api worker runner consumer mock-approval
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build web
 ```
 
@@ -130,7 +130,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 生产使用 `deploy/server/docker-compose.server.yml`（服务器 `47.95.249.44`，域名 `devpm.workbench.nwbd.net`）：
 
 - 不自带 PostgreSQL 和 Nextcloud：数据库复用 `postgres-dev`（5433）上的 `devpm_workbench` 库，文件走 `https://files.workbench.nwbd.net`
-- 后端使用同一个 `nwbd-dev-workstation-api:latest` 镜像运行 `api / consumer / worker / runner / reconcile`，测试环境额外运行 `api-mock + mock-approval`
+- 后端使用同一个 `nwbd-dev-workstation-api:latest` 镜像运行 `api / consumer / worker / runner`，测试环境额外运行 `api-mock + mock-approval`；`reconcile` 仅作为手动补账 CLI 保留
 - 前端不单独起 web 容器：`frontend/dist` 静态文件放到共享 nginx 的 `/docker_data/nginx/html/nwbd-dev-workstation/`，共享 nginx 对外提供 HTTPS，并把 `/api/` 反代到宿主 `9092`
 - 沙箱使用独立的 `nwbd-sandbox:latest` 镜像，`runner` 挂载宿主机 `docker.sock` 按任务启动一次性容器
 - 钉钉审批事件流只能有一个 `consumer` 实例在运行；测试环境 `/mock/` 由 nginx Basic Auth 保护
@@ -162,7 +162,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 | `NWBD_WS_PRODUCTION_RESULT_BASE_URL` / `_APP_ID` / `_APP_SECRET` | 比价结果回传生产部 |
 | `NWBD_WS_NWAI_ENABLED` / `_MODEL_SHARE` / `_VERSION` / `_MIN_OPENCODE` | MCP/本地执行端配置 |
 | `ACT_AS_ENABLED` | 页头切换用户（本地测试） |
-| `DIRECTORY_SYNC_MINUTES` / `ROLE_SYNC_MINUTES` | 通讯录/角色同步间隔 |
+| 人员管理 → 同步通讯录 | 手动触发钉钉通讯录同步 |
 
 本地 `deploy/.env` 的 `MODEL_ENV_FILE` 指向用户目录密钥文件；不要把真实密钥提交到仓库。
 

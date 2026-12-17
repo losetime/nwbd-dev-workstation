@@ -3,41 +3,38 @@ package api
 import (
 	"context"
 	"net/http"
-	"sort"
-	"strconv"
 	"strings"
+	"time"
 
-	"nwbd-dev-workstation/internal/approvalsync"
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/planapproval"
 	"nwbd-dev-workstation/internal/store"
 )
 
-// GET /api/approvals/contracts 03 销售合同签订单列表（项目代号下拉）。
+// GET /api/approvals/contracts 03 销售合同签订单列表（项目代号下拉），只读本地审批缓存。
 func (a *API) listContractApprovals(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.requirePerm(w, r, "myproj"); !ok {
 		return
 	}
-	if a.approval == nil || !a.approval.Enabled() {
-		writeError(w, http.StatusServiceUnavailable, "APPROVAL_DISABLED", "未配置审批应用凭据", nil)
-		return
-	}
-	items, err := a.approval.ListContractApprovals(r.Context())
+	since := time.Now().AddDate(0, 0, -119)
+	rows, err := a.store.ListContractApprovals(r.Context(), store.ApprovalContractFilter{
+		ProcessCode: a.cfg.ContractProcessCode,
+		Since:       &since,
+	})
 	if err != nil {
 		a.fail(w, "读取合同签订单失败", err)
 		return
 	}
-	sort.SliceStable(items, func(i, j int) bool { return items[i].ProjectCode < items[j].ProjectCode })
-	out := make([]map[string]any, 0, len(items))
-	for _, it := range items {
+	out := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, map[string]any{
-			"instance_id":   it.InstanceID,
-			"title":         it.Title,
-			"project_code":  it.ProjectCode,
-			"contract_name": it.ContractName,
-			"customer":      it.Customer,
-			"status":        it.Status,
-			"business_id":   it.BusinessID,
+			"instance_id":   row.InstanceID,
+			"title":         row.Title,
+			"project_code":  row.ProjectCode,
+			"contract_name": row.FormValue("合同名称"),
+			"customer":      row.FormValue("甲方单位"),
+			"status":        row.Status,
+			"business_id":   row.BusinessID,
 		})
 	}
 	writeOK(w, map[string]any{"items": out})
@@ -55,23 +52,10 @@ type planApprovalInput struct {
 func (a *API) startProjectPlanApproval(
 	ctx context.Context, user *store.Person, project *store.Project, owner *store.Person, in planApprovalInput,
 ) (string, error) {
-	deptID := int64(0)
-	if a.ding != nil && strings.TrimSpace(user.DingTalkUserID) != "" {
-		if id, err := a.ding.UserDeptID(ctx, user.DingTalkUserID); err == nil {
-			deptID = id
-		}
-	}
-	if deptID == 0 {
-		if raw := strings.TrimSpace(user.DeptID); raw != "" {
-			if parsed, convErr := strconv.ParseInt(raw, 10, 64); convErr == nil {
-				deptID = parsed
-			}
-		}
-	}
-	return planapproval.Start(ctx, a.approval, planapproval.StartInput{
+	return a.approvalCache.StartProjectPlan(ctx, planapproval.StartInput{
 		ProcessCode: a.cfg.ApprovalProcessCode, AgentID: a.cfg.ApprovalAgentID,
 		User: user, Project: project, Owner: owner,
-		Source: in.Source, ContractInstanceID: in.ContractInstanceID, DeptID: deptID,
+		Source: in.Source, ContractInstanceID: in.ContractInstanceID,
 	})
 }
 
@@ -92,50 +76,54 @@ func approvalStatus(inst *dingtalk.ProcessInstance) string {
 	}
 }
 
-// syncTaskApproval 拉一次实例详情并回写任务状态。
+// syncTaskApproval 只读本地审批快照，不再从业务读取路径访问钉钉。
 func (a *API) syncTaskApproval(ctx context.Context, task *store.BoardTask) (map[string]any, error) {
 	if task.ApprovalInstanceID == "" {
 		return nil, nil
 	}
-	inst, err := a.approval.GetInstance(ctx, task.ApprovalInstanceID)
+	row, err := a.store.GetApprovalCache(ctx, task.ApprovalInstanceID)
 	if err != nil {
 		return nil, err
 	}
+	if row == nil {
+		return nil, nil
+	}
+	inst := &dingtalk.ProcessInstance{Status: row.Status, Result: row.Result}
 	status := approvalStatus(inst)
-	wasCompleted := task.Status == "已完成"
-	finalizeError := ""
-	if _, applyErr := approvalsync.ApplyTask(ctx, a.store, a.log, task, inst, true); applyErr != nil {
-		finalizeError = applyErr.Error()
-	}
-	if fresh, freshErr := a.store.GetBoardTask(ctx, task.ID); freshErr == nil && fresh != nil {
-		task = fresh
-	}
-	tasks := make([]map[string]any, 0, len(inst.Tasks))
-	for _, t := range inst.Tasks {
+	tasks := make([]map[string]any, 0, len(row.Tasks))
+	for _, t := range row.Tasks {
 		tasks = append(tasks, map[string]any{
 			"task_id": t.TaskID, "user_id": t.UserID, "status": t.Status,
-			"result": t.Result, "activity_id": t.Activity,
+			"result": t.Result, "activity_id": t.ActivityID,
 		})
 	}
-	ops := make([]map[string]any, 0, len(inst.Operations))
-	for _, op := range inst.Operations {
+	ops := make([]map[string]any, 0, len(row.Operations))
+	for _, op := range row.Operations {
+		date := time.Time{}
+		if op.Date != nil {
+			date = *op.Date
+		}
 		ops = append(ops, map[string]any{
-			"user_id": op.UserID, "date": op.Date, "type": op.Type,
+			"user_id": op.UserID, "date": date, "type": op.Type,
 			"result": op.Result, "remark": op.Remark, "show_name": op.ShowName,
 		})
 	}
+	createTime := time.Time{}
+	if row.DingCreatedAt != nil {
+		createTime = *row.DingCreatedAt
+	}
 	return map[string]any{
-		"instance_id":    inst.ID,
-		"title":          inst.Title,
+		"instance_id":    row.InstanceID,
+		"title":          row.Title,
 		"status":         status,
-		"finalized":      !wasCompleted && task.Status == "已完成",
-		"finalize_error": finalizeError,
+		"finalized":      false,
+		"finalize_error": row.ApplyError,
 		"task_status":    task.Status,
 		"archive_status": task.ArchiveStatus,
-		"raw_status":     inst.Status,
-		"result":         inst.Result,
-		"business_id":    inst.BusinessID,
-		"create_time":    inst.CreateTime,
+		"raw_status":     row.Status,
+		"result":         row.Result,
+		"business_id":    row.BusinessID,
+		"create_time":    createTime,
 		"tasks":          tasks,
 		"operations":     ops,
 	}, nil
@@ -157,7 +145,7 @@ func (a *API) getTaskApproval(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "无权查看该任务", nil)
 		return
 	}
-	if a.approval == nil || task.ApprovalInstanceID == "" {
+	if task.ApprovalInstanceID == "" {
 		writeOK(w, map[string]any{"approval": nil})
 		return
 	}
