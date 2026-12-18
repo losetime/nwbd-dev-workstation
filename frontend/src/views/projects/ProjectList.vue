@@ -6,6 +6,7 @@ import { useRouter } from "vue-router";
 import { createProject, listProjects, type Project } from "@/@api/projects";
 import { listManagers, type ManagerOption } from "@/@api/users";
 import Modal from "@/components/ui/Modal.vue";
+import { useCapabilities } from "@/composables/useCapabilities";
 import { useAuth } from "@/store/auth";
 import {
     PROJECT_STATUSES,
@@ -19,6 +20,7 @@ import {
 } from "@/utils/project";
 
 const auth = useAuth();
+const { has: hasCap } = useCapabilities();
 const router = useRouter();
 
 const loading = ref(true);
@@ -137,7 +139,7 @@ onMounted(load);
                     {{ isBoss ? "部门全部项目" : "你参与的项目" }} · 共 {{ projects.length }} 个
                 </p>
             </div>
-            <button v-if="isBoss" class="btn-solid" type="button" @click="openCreate">+ 新建项目</button>
+            <button v-if="isBoss && hasCap('project-board', 'CREATE')" class="btn-solid" type="button" @click="openCreate">+ 新建项目</button>
         </header>
 
         <div class="rounded-lg mt-5 flex flex-wrap items-end gap-3 border border-line bg-white px-4 py-3">

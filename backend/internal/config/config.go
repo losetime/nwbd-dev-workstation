@@ -117,6 +117,21 @@ type Config struct {
 	SkillsToken   string
 	SkillsTimeout time.Duration
 
+	// 总体工作台对接（默认关闭，开启后身份/权限/任务镜像按总体口径）
+	OAEnabled                 bool
+	OABaseURL                 string
+	OAAppID                   string
+	OAAppSecret               string
+	OAWorkspace               string
+	OATimeoutConnect          time.Duration
+	OATimeoutRead             time.Duration
+	OATaskSyncEnabled         bool
+	OAReconcileEnabled        bool
+	OAReconcileIntervalHours  int
+	OASSOSessionHours         int
+	OADingTalkSessionDays     int
+	OACapabilityReportEnabled bool
+
 	// 智能体 worker：事件消费与提议（M0 只记录，不改项目状态）
 	AgentEnabled         bool
 	AgentIntervalSeconds int
@@ -234,6 +249,20 @@ func Load() (Config, error) {
 		SkillsToken:   env("NWBD_WS_SKILLS_TOKEN", ""),
 		SkillsTimeout: time.Duration(envInt("NWBD_WS_SKILLS_TIMEOUT_SECONDS", 25)) * time.Second,
 
+		OAEnabled:                 envBool("NWBD_WS_OA_ENABLED", false),
+		OABaseURL:                 strings.TrimRight(env("NWBD_WS_OA_BASE_URL", "https://workbench.nwbd.net"), "/"),
+		OAAppID:                   env("NWBD_WS_OA_APP_ID", ""),
+		OAAppSecret:               env("NWBD_WS_OA_APP_SECRET", ""),
+		OAWorkspace:               env("NWBD_WS_OA_WORKSPACE", "rd"),
+		OATimeoutConnect:          time.Duration(envInt("NWBD_WS_OA_TIMEOUT_CONNECT_SECONDS", 5)) * time.Second,
+		OATimeoutRead:             time.Duration(envInt("NWBD_WS_OA_TIMEOUT_READ_SECONDS", 10)) * time.Second,
+		OATaskSyncEnabled:         envBool("NWBD_WS_OA_TASK_SYNC_ENABLED", false),
+		OAReconcileEnabled:        envBool("NWBD_WS_OA_RECONCILE_ENABLED", false),
+		OAReconcileIntervalHours:  envInt("NWBD_WS_OA_RECONCILE_INTERVAL_HOURS", 24),
+		OASSOSessionHours:         envInt("NWBD_WS_OA_SSO_SESSION_HOURS", 2),
+		OADingTalkSessionDays:     envInt("NWBD_WS_OA_DINGTALK_SESSION_DAYS", 30),
+		OACapabilityReportEnabled: envBool("NWBD_WS_OA_CAPABILITY_REPORT_ENABLED", false),
+
 		AgentEnabled:            envBool("NWBD_WS_AGENT_ENABLED", false),
 		AgentIntervalSeconds:    envInt("NWBD_WS_AGENT_INTERVAL_SECONDS", 5),
 		AutonomyIntervalSeconds: envInt("NWBD_WS_AUTONOMY_INTERVAL_SECONDS", 300),
@@ -296,6 +325,29 @@ func (c Config) MQQueues() []string {
 // HasDingTalkCredentials 判断是否具备调用钉钉接口的最小条件。
 func (c Config) HasDingTalkCredentials() bool {
 	return c.DingTalkClientID != "" && c.DingTalkClientSecret != ""
+}
+
+// OACredentialsReady 判断是否配置了总体应用凭据（appId + appSecret）。
+func (c Config) OACredentialsReady() bool {
+	return strings.TrimSpace(c.OAAppID) != "" && strings.TrimSpace(c.OAAppSecret) != ""
+}
+
+// OASSOSessionTTL 返回 SSO 会话有效期（默认 2 小时）。
+func (c Config) OASSOSessionTTL() time.Duration {
+	hours := c.OASSOSessionHours
+	if hours <= 0 {
+		hours = 2
+	}
+	return time.Duration(hours) * time.Hour
+}
+
+// OADingTalkSessionTTL 返回开启总体对接后钉钉扫码会话有效期（默认 30 天）。
+func (c Config) OADingTalkSessionTTL() time.Duration {
+	days := c.OADingTalkSessionDays
+	if days <= 0 {
+		days = 30
+	}
+	return time.Duration(days) * 24 * time.Hour
 }
 
 // HasApprovalCredentials 判断审批专用应用是否可用。

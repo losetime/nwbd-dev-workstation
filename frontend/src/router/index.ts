@@ -1,4 +1,4 @@
-/** 路由表。调用时机：应用启动时注册；除登录页外都要求已登录。 */
+/** 路由表。调用时机：应用启动时注册；除登录/SSO 入口外都要求已登录。 */
 
 import { createRouter, createWebHistory } from "vue-router";
 
@@ -19,29 +19,32 @@ const TaskTypes = () => import("@/views/admin/TaskTypes.vue");
 const AgentCenter = () => import("@/views/admin/AgentCenter.vue");
 const Account = () => import("@/views/account/Account.vue");
 const Login = () => import("@/views/login/Login.vue");
+const SsoEntry = () => import("@/views/login/SsoEntry.vue");
 const NwaiAuthorize = () => import("@/views/nwai/NwaiAuthorize.vue");
 
 export const router = createRouter({
     history: createWebHistory(),
     routes: [
-        { path: "/", name: "projects", component: ProjectList, meta: { title: "我的项目", perm: "myproj" } },
-        { path: "/projects/:id", name: "project-detail", component: ProjectDetail, meta: { title: "项目详情", perm: "myproj" } },
-        { path: "/todos", name: "todos", component: TodoList, meta: { title: "我的待办", perm: "mytask" } },
-        { path: "/tasks", name: "tasks", component: TaskBoard, meta: { title: "我的任务", perm: "mytask" } },
-        { path: "/tasks/:id", name: "task-detail", component: TaskDetail, meta: { title: "任务详情", perm: "mytask" } },
-        { path: "/resources", name: "resources", component: ResourceView, meta: { title: "资源视图", perm: "mytask", resource: true } },
-        { path: "/risks", name: "risks", component: RiskList, meta: { title: "风险管理", perm: "myrisk" } },
-        { path: "/help", name: "help", component: HelpList, meta: { title: "我要帮助", perm: "help" } },
-        { path: "/changes", name: "changes", component: ChangeList, meta: { title: "变更管理", perm: "mychange" } },
-        { path: "/agents", name: "agents", component: AgentCenter, meta: { title: "智能体中心", perm: "sysadmin" } },
+        // 总体正向 SSO 入口必须位于根路径（总体按 url_base + "/sso-entry?ticket=..." 跳转）
+        { path: "/sso-entry", name: "sso-entry", component: SsoEntry, meta: { title: "总体免登", bare: true, public: true } },
+        { path: "/", name: "projects", component: ProjectList, meta: { title: "我的项目", perm: "myproj", capability: "project-board" } },
+        { path: "/projects/:id", name: "project-detail", component: ProjectDetail, meta: { title: "项目详情", perm: "myproj", capability: "project-board" } },
+        { path: "/todos", name: "todos", component: TodoList, meta: { title: "我的待办", perm: "mytask", capability: "todo-center" } },
+        { path: "/tasks", name: "tasks", component: TaskBoard, meta: { title: "我的任务", perm: "mytask", capability: "task-board" } },
+        { path: "/tasks/:id", name: "task-detail", component: TaskDetail, meta: { title: "任务详情", perm: "mytask", capability: "task-board" } },
+        { path: "/resources", name: "resources", component: ResourceView, meta: { title: "资源视图", perm: "mytask", resource: true, capability: "resource-view" } },
+        { path: "/risks", name: "risks", component: RiskList, meta: { title: "风险管理", perm: "myrisk", capability: "risk-board" } },
+        { path: "/help", name: "help", component: HelpList, meta: { title: "我要帮助", perm: "help", capability: "help-center" } },
+        { path: "/changes", name: "changes", component: ChangeList, meta: { title: "变更管理", perm: "mychange", capability: "change-board" } },
+        { path: "/agents", name: "agents", component: AgentCenter, meta: { title: "智能体中心", perm: "sysadmin", capability: "agent-center" } },
         {
             path: "/admin",
             component: AdminHome,
             redirect: "/admin/users",
-            meta: { title: "系统管理", perm: "sysadmin" },
+            meta: { title: "系统管理", perm: "sysadmin", capability: "admin-console" },
             children: [
-                { path: "users", name: "users", component: Users, meta: { title: "人员管理", perm: "sysadmin" } },
-                { path: "task-types", name: "task-types", component: TaskTypes, meta: { title: "任务类型", perm: "sysadmin" } },
+                { path: "users", name: "users", component: Users, meta: { title: "人员管理", perm: "sysadmin", capability: "admin-console" } },
+                { path: "task-types", name: "task-types", component: TaskTypes, meta: { title: "任务类型", perm: "sysadmin", capability: "admin-console" } },
             ],
         },
         { path: "/account", name: "account", component: Account, meta: { title: "用户信息" } },
@@ -57,6 +60,17 @@ router.beforeEach(async (to) => {
     await auth.ensure();
     if (!auth.user.value) {
         return { name: "login", query: to.fullPath === "/" ? {} : { redirect: to.fullPath } };
+    }
+    if (auth.oaEnabled()) {
+        const capability = to.meta.capability as string | undefined;
+        if (capability && !auth.hasCapability(capability, "VIEW")) {
+            // 无该项目能力时退到账号页，避免重定向到同样不可见的首页造成循环
+            if (capability !== "project-board" && auth.hasCapability("project-board", "VIEW")) {
+                return { name: "projects" };
+            }
+            return to.name === "account" ? true : { name: "account" };
+        }
+        return true;
     }
     const perm = to.meta.perm as string | undefined;
     if (perm && !auth.can(perm)) {

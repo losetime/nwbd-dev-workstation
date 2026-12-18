@@ -13,6 +13,7 @@ import (
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/domain"
+	"nwbd-dev-workstation/internal/oa"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -23,6 +24,7 @@ type Service struct {
 	cfg    config.Config
 	store  *store.Store
 	client *dingtalk.Client
+	oa     *oa.Client
 	log    *slog.Logger
 }
 
@@ -30,6 +32,9 @@ type Service struct {
 func NewService(cfg config.Config, st *store.Store, client *dingtalk.Client, log *slog.Logger) *Service {
 	return &Service{cfg: cfg, store: st, client: client, log: log}
 }
+
+// SetOAClient 注入总体工作台客户端（NWBD_WS_OA_ENABLED=true 时使用）。
+func (s *Service) SetOAClient(client *oa.Client) { s.oa = client }
 
 // DeviceStart 是脚本发起登录时拿到的信息。
 type DeviceStart struct {
@@ -107,33 +112,50 @@ func (s *Service) PollDevice(ctx context.Context, deviceCode string) (PollResult
 }
 
 // Exchange 用扫码得到的 authCode 完成登录，并把令牌绑定到设备码。
-// 返回用户信息与令牌明文（令牌只用于下发 Cookie / 设备码，服务端只存哈希）。
-func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*store.AuthUser, string, error) {
+// 返回用户信息、令牌明文与过期时间（令牌只用于下发 Cookie / 设备码，服务端只存哈希）。
+// 开启 NWBD_WS_OA_ENABLED 时，扫码拿到的 dingtalk userid 先经总体 identity/resolve 解析并校验研发部，
+// 建会话 30 天；关闭时保持原有本地钉钉登录逻辑。
+func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*store.AuthUser, string, time.Time, error) {
 	loginUser, err := s.client.ExchangeUserCode(ctx, authCode)
 	if err != nil {
-		return nil, "", err
+		return nil, "", time.Time{}, err
 	}
 
-	user, err := s.store.SyncPersonOnLogin(ctx, store.Person{
-		ID:             store.NewID(),
-		DingTalkUserID: loginUser.UserID,
-		UnionID:        loginUser.UnionID,
-		Name:           loginUser.Name,
-		Title:          loginUser.Title,
-		Dept:           loginUser.Dept,
-		JobType:        domain.JobTypeForTitle(loginUser.Title),
-		Status:         "在职",
-	})
-	if err != nil {
-		return nil, "", err
+	var user store.Person
+	ttl := s.TokenTTL()
+	source := "dingtalk"
+	label := "login"
+	if s.cfg.OAEnabled {
+		if s.oa == nil {
+			return nil, "", time.Time{}, &UserError{Status: 503, Code: "OA_UNAVAILABLE", Message: oaUnavailableMessage}
+		}
+		user, err = s.loginViaOA(ctx, loginUser)
+		if err != nil {
+			return nil, "", time.Time{}, err
+		}
+		ttl = s.cfg.OADingTalkSessionTTL()
+	} else {
+		user, err = s.store.SyncPersonOnLogin(ctx, store.Person{
+			ID:             store.NewID(),
+			DingTalkUserID: loginUser.UserID,
+			UnionID:        loginUser.UnionID,
+			Name:           loginUser.Name,
+			Title:          loginUser.Title,
+			Dept:           loginUser.Dept,
+			JobType:        domain.JobTypeForTitle(loginUser.Title),
+			Status:         "在职",
+		})
+		if err != nil {
+			return nil, "", time.Time{}, err
+		}
 	}
 
-	token, expiresAt, tokenHash, err := s.issueToken()
+	token, expiresAt, tokenHash, err := s.issueTokenWithTTL(ttl)
 	if err != nil {
-		return nil, "", err
+		return nil, "", time.Time{}, err
 	}
-	if err := s.store.InsertToken(ctx, store.NewID(), user.ID, "login", tokenHash, expiresAt); err != nil {
-		return nil, "", err
+	if err := s.store.InsertTokenWithSource(ctx, store.NewID(), user.ID, label, source, tokenHash, expiresAt); err != nil {
+		return nil, "", time.Time{}, err
 	}
 
 	if deviceCode != "" {
@@ -142,8 +164,8 @@ func (s *Service) Exchange(ctx context.Context, authCode, deviceCode string) (*s
 		}
 	}
 
-	s.log.Info("用户登录成功", "user", user.Name, "user_id", user.ID)
-	return &user, token, nil
+	s.log.Info("用户登录成功", "user", user.Name, "user_id", user.ID, "source", source)
+	return &user, token, expiresAt, nil
 }
 
 // IssueForUser 为指定用户签发一个令牌（用于「切换用户」）。
@@ -193,7 +215,7 @@ func (s *Service) IssueForUser(ctx context.Context, userID string) (*store.Perso
 	if err != nil {
 		return nil, "", err
 	}
-	if err := s.store.InsertToken(ctx, store.NewID(), user.ID, "switch", tokenHash, expiresAt); err != nil {
+	if err := s.store.InsertTokenWithSource(ctx, store.NewID(), user.ID, "switch", "switch", tokenHash, expiresAt); err != nil {
 		return nil, "", err
 	}
 	s.log.Info("切换用户", "user", user.Name, "user_id", user.ID)
@@ -251,12 +273,19 @@ func (s *Service) loginURL() string {
 }
 
 func (s *Service) issueToken() (string, time.Time, string, error) {
+	return s.issueTokenWithTTL(s.TokenTTL())
+}
+
+func (s *Service) issueTokenWithTTL(ttl time.Duration) (string, time.Time, string, error) {
+	if ttl <= 0 {
+		ttl = s.TokenTTL()
+	}
 	raw, err := randomToken(32)
 	if err != nil {
 		return "", time.Time{}, "", err
 	}
 	token := "nwbdws_" + raw
-	return token, time.Now().Add(s.TokenTTL()), store.HashToken(token), nil
+	return token, time.Now().Add(ttl), store.HashToken(token), nil
 }
 
 func randomToken(n int) (string, error) {

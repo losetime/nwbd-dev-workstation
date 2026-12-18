@@ -12,11 +12,14 @@ import {
     type NotificationItem,
 } from "@/@api/notifications";
 import { getTodoCount } from "@/@api/todos";
+import { getOAReturnUrl } from "@/@api/oa";
 import Modal from "@/components/ui/Modal.vue";
 import ToastStack from "@/components/ui/ToastStack.vue";
+import { useToast } from "@/composables/useToast";
 import { useAuth } from "@/store/auth";
 
 const auth = useAuth();
+const toast = useToast();
 const route = useRoute();
 const router = useRouter();
 
@@ -24,6 +27,7 @@ const menuOpen = ref(false);
 const switchUserEnabled = ref(false);
 const switchablePeople = ref<SwitchablePerson[]>([]);
 const switching = ref(false);
+const oaReturning = ref(false);
 
 const notifyOpen = ref(false);
 const notifications = ref<NotificationItem[]>([]);
@@ -117,7 +121,10 @@ const todoCount = ref(0);
 let todoTimer = 0;
 
 async function loadTodoCount(): Promise<void> {
-    if (!auth.can("mytask")) {
+    const canTodo = auth.oaEnabled()
+        ? auth.hasCapability("todo-center", "VIEW")
+        : auth.can("mytask");
+    if (!canTodo) {
         todoCount.value = 0;
         return;
     }
@@ -152,6 +159,20 @@ const pageTitle = computed(() => (route.meta.title as string | undefined) ?? "�
 const jobLabel = computed(() => auth.user.value?.job_type || "成员");
 
 const navItems = computed(() => {
+    if (auth.oaEnabled()) {
+        const entries = [
+            { key: "project-board", label: "我的项目", to: "/" },
+            { key: "todo-center", label: "我的待办", to: "/todos" },
+            { key: "task-board", label: "我的任务", to: "/tasks" },
+            { key: "resource-view", label: "资源视图", to: "/resources" },
+            { key: "risk-board", label: "风险管理", to: "/risks" },
+            { key: "change-board", label: "变更管理", to: "/changes" },
+            { key: "help-center", label: "我要帮助", to: "/help" },
+            { key: "agent-center", label: "智能体中心", to: "/agents" },
+            { key: "admin-console", label: "系统管理", to: "/admin" },
+        ];
+        return entries.filter((item) => auth.hasCapability(item.key, "VIEW"));
+    }
     const items = [
         { key: "myproj", label: "我的项目", to: "/" },
         { key: "mytask", label: "我的待办", to: "/todos" },
@@ -184,6 +205,20 @@ async function logout(): Promise<void> {
 function goAccount(): void {
     menuOpen.value = false;
     void router.push({ name: "account" });
+}
+
+/** 回到总体：后端领取一次性反向票，浏览器原样跳转 targetUrl（不拼接参数）。 */
+async function goOAReturn(): Promise<void> {
+    if (oaReturning.value) return;
+    menuOpen.value = false;
+    oaReturning.value = true;
+    try {
+        const result = await getOAReturnUrl();
+        window.location.href = result.targetUrl;
+    } catch (err) {
+        oaReturning.value = false;
+        toast.error(err instanceof Error ? err.message : "获取回跳地址失败");
+    }
 }
 
 function toggleMenu(): void {
@@ -310,6 +345,16 @@ async function onSwitchRole(event: Event): Promise<void> {
                         </select>
                     </div>
 
+                    <button
+                        v-if="auth.user.value?.staffId"
+                        class="shrink-0 rounded-md border border-line bg-white px-3 py-1.5 text-[12px] text-ink-soft transition hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                        type="button"
+                        :disabled="oaReturning"
+                        @click="goOAReturn"
+                    >
+                        {{ oaReturning ? "跳转中…" : "回到总体" }}
+                    </button>
+
                     <div class="relative shrink-0">
                         <button
                             v-if="auth.user.value"
@@ -417,6 +462,15 @@ async function onSwitchRole(event: Event): Promise<void> {
                                     {{ auth.user.value?.dept || "未同步部门" }}
                                 </div>
                                 <button class="menu-item" type="button" @click="goAccount">用户信息</button>
+                                <button
+                                    v-if="auth.user.value?.staffId"
+                                    class="menu-item"
+                                    type="button"
+                                    :disabled="oaReturning"
+                                    @click="goOAReturn"
+                                >
+                                    回到总体
+                                </button>
                                 <button class="menu-item text-danger" type="button" @click="logout">退出登录</button>
                             </div>
                         </template>

@@ -232,6 +232,11 @@ func (s *Store) VoidTasks(ctx context.Context, taskIDs []string, reason string) 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	for _, r := range out {
+		if err := s.enqueueOATaskStatusTx(ctx, tx, r.ID); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}

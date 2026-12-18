@@ -26,22 +26,34 @@ type Person struct {
 	UIPerms        []string
 	LastLoginAt    *time.Time
 	CreatedAt      time.Time
+
+	// 总体工作台对接字段（OA 关闭时保持空）
+	StaffID        string
+	SubUnitID      string
+	RoleIDs        []string
+	OACapabilities []byte
+	OASyncedAt     *time.Time
 }
 
-const personColumnList = `id, dingtalk_userid, COALESCE(unionid, ''), name, COALESCE(title, ''),
+const personColumnList = `id, COALESCE(dingtalk_userid, ''), COALESCE(unionid, ''), name, COALESCE(title, ''),
 	COALESCE(dept, ''), role, job_type, level, COALESCE(employee_no, ''),
-	status, COALESCE(dept_id, ''), COALESCE(avatar, ''), ui_perms, last_login_at, created_at`
+	status, COALESCE(dept_id, ''), COALESCE(avatar, ''), ui_perms, last_login_at, created_at,
+	COALESCE(staff_id, ''), COALESCE(sub_unit_id, ''), COALESCE(role_ids, '{}'),
+	COALESCE(oa_capabilities, '[]'::jsonb), oa_synced_at`
 
 // personColumnListU 是同一份列清单，带 u 别名（用于 JOIN）。
-const personColumnListU = `u.id, u.dingtalk_userid, COALESCE(u.unionid, ''), u.name, COALESCE(u.title, ''),
+const personColumnListU = `u.id, COALESCE(u.dingtalk_userid, ''), COALESCE(u.unionid, ''), u.name, COALESCE(u.title, ''),
 	COALESCE(u.dept, ''), u.role, u.job_type, u.level, COALESCE(u.employee_no, ''),
-	u.status, COALESCE(u.dept_id, ''), COALESCE(u.avatar, ''), u.ui_perms, u.last_login_at, u.created_at`
+	u.status, COALESCE(u.dept_id, ''), COALESCE(u.avatar, ''), u.ui_perms, u.last_login_at, u.created_at,
+	COALESCE(u.staff_id, ''), COALESCE(u.sub_unit_id, ''), COALESCE(u.role_ids, '{}'),
+	COALESCE(u.oa_capabilities, '[]'::jsonb), u.oa_synced_at`
 
 func scanPerson(row pgx.Row) (Person, error) {
 	var p Person
 	err := row.Scan(&p.ID, &p.DingTalkUserID, &p.UnionID, &p.Name, &p.Title, &p.Dept,
 		&p.Role, &p.JobType, &p.Level, &p.EmployeeNo, &p.Status, &p.DeptID, &p.Avatar,
-		&p.UIPerms, &p.LastLoginAt, &p.CreatedAt)
+		&p.UIPerms, &p.LastLoginAt, &p.CreatedAt,
+		&p.StaffID, &p.SubUnitID, &p.RoleIDs, &p.OACapabilities, &p.OASyncedAt)
 	return p, err
 }
 

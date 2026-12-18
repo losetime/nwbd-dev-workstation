@@ -882,6 +882,9 @@ func (s *Store) CreateTask(ctx context.Context, projectID string, in TaskInput) 
 			return "", err
 		}
 	}
+	if err := s.enqueueOATaskCreateTx(ctx, tx, id); err != nil {
+		return "", err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
@@ -891,10 +894,23 @@ func (s *Store) CreateTask(ctx context.Context, projectID string, in TaskInput) 
 
 // UpdateTaskStatus 任务状态流转；完成时补实际完成日。
 func (s *Store) UpdateTaskStatus(ctx context.Context, id, status string, done *time.Time) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 		UPDATE task SET status = $2, actual_done = COALESCE($3, actual_done), updated_at = now()
 		WHERE id = $1 AND status <> '已废弃'`, id, status, done)
-	return err
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() > 0 {
+		if err := s.enqueueOATaskStatusTx(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // AddMembers 批量增加项目成员。

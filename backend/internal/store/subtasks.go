@@ -67,18 +67,29 @@ func (s *Store) ListSubtasks(ctx context.Context, taskID string) ([]Subtask, err
 
 // CreateSubtask 新增子任务，排在最后。
 func (s *Store) CreateSubtask(ctx context.Context, taskID, title, userID string) (*Subtask, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var sortOrder int
-	if err := s.pool.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		SELECT COALESCE(max(sort_order), 0) + 10 FROM task_subtask WHERE task_id = $1`,
 		taskID).Scan(&sortOrder); err != nil {
 		return nil, err
 	}
 
 	var id string
-	if err := s.pool.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO task_subtask (id, task_id, title, sort_order, created_by)
 		VALUES ($1, $2, $3, $4, NULLIF($5, ''))
 		RETURNING id`, NewID(), taskID, title, sortOrder, userID).Scan(&id); err != nil {
+		return nil, err
+	}
+	if err := s.enqueueOATaskProgressTx(ctx, tx, taskID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return s.GetSubtask(ctx, taskID, id)
@@ -97,7 +108,12 @@ func (s *Store) GetSubtask(ctx context.Context, taskID, id string) (*Subtask, er
 
 // UpdateSubtask 改标题 / 勾选；done 为 nil 时不动。
 func (s *Store) UpdateSubtask(ctx context.Context, taskID, id, title string, done *bool, userID string) (*Subtask, error) {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
 		UPDATE task_subtask SET
 			title = COALESCE(NULLIF($3, ''), title),
 			done = COALESCE($4, done),
@@ -107,8 +123,13 @@ func (s *Store) UpdateSubtask(ctx context.Context, taskID, id, title string, don
 			done_at = CASE WHEN $4 IS TRUE THEN now()
 			               WHEN $4 IS FALSE THEN NULL
 			               ELSE done_at END
-		WHERE task_id = $1 AND id = $2`, taskID, id, title, done, userID)
-	if err != nil {
+		WHERE task_id = $1 AND id = $2`, taskID, id, title, done, userID); err != nil {
+		return nil, err
+	}
+	if err := s.enqueueOATaskProgressTx(ctx, tx, taskID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return s.GetSubtask(ctx, taskID, id)
@@ -116,6 +137,16 @@ func (s *Store) UpdateSubtask(ctx context.Context, taskID, id, title string, don
 
 // DeleteSubtask 删除子任务。
 func (s *Store) DeleteSubtask(ctx context.Context, taskID, id string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM task_subtask WHERE task_id = $1 AND id = $2`, taskID, id)
-	return err
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM task_subtask WHERE task_id = $1 AND id = $2`, taskID, id); err != nil {
+		return err
+	}
+	if err := s.enqueueOATaskProgressTx(ctx, tx, taskID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

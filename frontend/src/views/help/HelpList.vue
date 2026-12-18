@@ -13,11 +13,13 @@ import {
 } from "@/@api/issues";
 import { getProject, listProjects, type Project } from "@/@api/projects";
 import Modal from "@/components/ui/Modal.vue";
+import { useCapabilities } from "@/composables/useCapabilities";
 import { useToast } from "@/composables/useToast";
 import { useAuth } from "@/store/auth";
 import { fmtDate } from "@/utils/project";
 
 const auth = useAuth();
+const { has: hasCap } = useCapabilities();
 const isBoss = computed(() => auth.user.value?.job_type === "部门经理");
 const isPm = computed(() => auth.user.value?.job_type === "项目经理");
 /** 项目经理 / 部门经理可以处理困难；部门经理不上报，所以没有「我上报的」。 */
@@ -206,7 +208,7 @@ onMounted(() => {
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <button class="btn-solid !py-1.5 text-[12px]" type="button" @click="openReport">
+                <button v-if="hasCap('help-center', 'CREATE')" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openReport">
                     + 上报困难
                 </button>
             </div>
@@ -288,7 +290,7 @@ onMounted(() => {
                             <td class="px-4 py-2 text-ink-soft">{{ fmtDate(it.reported_on) || "—" }}</td>
                             <td v-if="scope === 'todo'" class="whitespace-nowrap px-4 py-2 text-right">
                                 <template v-if="it.status === '待处理'">
-                                    <button class="btn-ghost !py-0.5 text-[11px]" type="button" @click.stop="openArchive(it)">归档</button>
+                                    <button v-if="hasCap('help-center', 'EDIT')" class="btn-ghost !py-0.5 text-[11px]" type="button" @click.stop="openArchive(it)">归档</button>
                                 </template>
                                 <span v-else class="text-[10.5px] text-ink-faint">—</span>
                             </td>

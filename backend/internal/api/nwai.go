@@ -50,7 +50,7 @@ func (a *API) nwaiAuthorizeInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeOK(w, map[string]any{
-		"user":         userView(user),
+		"user":         a.userView(user),
 		"device":       strings.TrimSpace(query.Get("device")),
 		"state":        strings.TrimSpace(query.Get("state")),
 		"redirect_uri": redirect,
@@ -150,7 +150,7 @@ func (a *API) nwaiToken(w http.ResponseWriter, r *http.Request) {
 	}
 	writeOK(w, map[string]any{
 		"token": token,
-		"user":  userView(user),
+		"user":  a.userView(user),
 	})
 }
 

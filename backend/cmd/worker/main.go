@@ -28,6 +28,9 @@ import (
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/nextcloud"
+	"nwbd-dev-workstation/internal/oa"
+	"nwbd-dev-workstation/internal/oasync"
+	"nwbd-dev-workstation/internal/oatask"
 	"nwbd-dev-workstation/internal/planapproval"
 	"nwbd-dev-workstation/internal/plandoc"
 	"nwbd-dev-workstation/internal/procurement"
@@ -44,8 +47,9 @@ func main() {
 	log := newLogger(cfg.LogLevel)
 
 	mqEnabled := cfg.MQEnabled()
-	if !cfg.AgentEnabled && !mqEnabled {
-		log.Info("智能体 worker 未启用（NWBD_WS_AGENT_ENABLED=false 且未配置 RabbitMQ），退出")
+	oaBackgroundEnabled := cfg.OATaskSyncEnabled || cfg.OAReconcileEnabled
+	if !cfg.AgentEnabled && !mqEnabled && !oaBackgroundEnabled {
+		log.Info("智能体 worker 未启用（NWBD_WS_AGENT_ENABLED=false、未配置 RabbitMQ 且未开启总体任务同步/对账），退出")
 		return
 	}
 
@@ -59,6 +63,7 @@ func main() {
 	}
 	defer pool.Close()
 	st := store.New(pool)
+	st.SetOATaskSyncEnabled(cfg.OATaskSyncEnabled)
 
 	// 轮询模式（未开 Stream）下由 worker 负责补建项目目录。
 	dav := nextcloud.New(nextcloud.Config{
@@ -76,6 +81,44 @@ func main() {
 			defer mqWG.Done()
 			preparer.RunJobs(ctx, 2*time.Second)
 		}()
+		if oaBackgroundEnabled {
+			if !cfg.OACredentialsReady() {
+				log.Warn("已开启总体任务同步/对账，但未配置 NWBD_WS_OA_APP_ID / NWBD_WS_OA_APP_SECRET，任务未启动")
+			} else {
+				oaClient := oa.NewClient(oa.Options{
+					BaseURL:        cfg.OABaseURL,
+					AppID:          cfg.OAAppID,
+					AppSecret:      cfg.OAAppSecret,
+					Workspace:      cfg.OAWorkspace,
+					ConnectTimeout: cfg.OATimeoutConnect,
+					ReadTimeout:    cfg.OATimeoutRead,
+					Log:            log,
+				})
+				if cfg.OATaskSyncEnabled {
+					syncer := &oatask.Syncer{Store: st, Client: oaClient, Log: log}
+					mqWG.Add(1)
+					go func() {
+						defer mqWG.Done()
+						syncer.Run(ctx)
+					}()
+				}
+				if cfg.OAReconcileEnabled {
+					hours := cfg.OAReconcileIntervalHours
+					if hours <= 0 {
+						hours = 24
+					}
+					reconciler := &oasync.Reconciler{
+						Store: st, Client: oaClient, Log: log,
+						Interval: time.Duration(hours) * time.Hour, RunOnBoot: true,
+					}
+					mqWG.Add(1)
+					go func() {
+						defer mqWG.Done()
+						reconciler.Run(ctx)
+					}()
+				}
+			}
+		}
 		if !mqEnabled {
 			log.Warn("未配置 RabbitMQ 密码，跨工作台消息中继与消费者未启动（仅写入发件箱）")
 			return

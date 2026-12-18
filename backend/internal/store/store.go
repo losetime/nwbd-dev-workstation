@@ -12,10 +12,19 @@ import (
 // Store 持有连接池。
 type Store struct {
 	pool *pgxpool.Pool
+	// oaTaskSyncEnabled 由进程启动时按 NWBD_WS_OA_TASK_SYNC_ENABLED 设置；
+	// 关闭时不写任务镜像/发件箱，保持原有行为。
+	oaTaskSyncEnabled bool
 }
 
 // New 包装连接池。
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+
+// SetOATaskSyncEnabled 设置是否启用总体任务镜像/发件箱写入。
+func (s *Store) SetOATaskSyncEnabled(enabled bool) { s.oaTaskSyncEnabled = enabled }
+
+// OATaskSyncEnabled 返回是否启用总体任务镜像/发件箱写入。
+func (s *Store) OATaskSyncEnabled() bool { return s.oaTaskSyncEnabled }
 
 // Pool 返回底层连接池，供健康检查使用。
 func (s *Store) Pool() *pgxpool.Pool { return s.pool }

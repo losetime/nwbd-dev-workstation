@@ -16,6 +16,7 @@ type AuthUser = Person
 type TokenInfo struct {
 	TokenID   string
 	User      Person
+	Source    string
 	ExpiresAt time.Time
 }
 
@@ -30,12 +31,20 @@ func (s *Store) UpsertUser(ctx context.Context, u Person) (Person, error) {
 	return s.SyncPersonOnLogin(ctx, u)
 }
 
-// InsertToken 写入令牌（只存哈希）。
+// InsertToken 写入令牌（只存哈希），来源默认 login。
 func (s *Store) InsertToken(ctx context.Context, id, userID, label, tokenHash string, expiresAt time.Time) error {
+	return s.InsertTokenWithSource(ctx, id, userID, label, "login", tokenHash, expiresAt)
+}
+
+// InsertTokenWithSource 写入令牌并记录会话来源（sso / dingtalk / login / switch / nwai）。
+func (s *Store) InsertTokenWithSource(ctx context.Context, id, userID, label, source, tokenHash string, expiresAt time.Time) error {
+	if source == "" {
+		source = "login"
+	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO auth_token (id, user_id, label, token_hash, expires_at)
-		VALUES ($1, $2, $3, $4, $5)`,
-		id, userID, label, tokenHash, expiresAt,
+		INSERT INTO auth_token (id, user_id, label, source, token_hash, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		id, userID, label, source, tokenHash, expiresAt,
 	)
 	return err
 }
@@ -45,22 +54,24 @@ func (s *Store) UserInfo(ctx context.Context, id string) (*Person, error) {
 	return s.GetPerson(ctx, id)
 }
 
-// FindToken 按哈希取有效令牌与用户。
+// FindToken 按哈希取有效令牌与用户（离职用户令牌立即失效）。
 func (s *Store) FindToken(ctx context.Context, tokenHash string) (*TokenInfo, error) {
 	row := s.pool.QueryRow(ctx, `
-		SELECT t.id, t.expires_at, `+personColumnListU+`
+		SELECT t.id, t.expires_at, COALESCE(t.source, 'login'), `+personColumnListU+`
 		FROM auth_token t
 		JOIN app_user u ON u.id = t.user_id
-		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()`,
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()
+		  AND u.status = '在职'`,
 		tokenHash,
 	)
 	var info TokenInfo
 	if err := row.Scan(
-		&info.TokenID, &info.ExpiresAt,
+		&info.TokenID, &info.ExpiresAt, &info.Source,
 		&info.User.ID, &info.User.DingTalkUserID, &info.User.UnionID, &info.User.Name, &info.User.Title,
 		&info.User.Dept, &info.User.Role, &info.User.JobType, &info.User.Level, &info.User.EmployeeNo,
 		&info.User.Status, &info.User.DeptID, &info.User.Avatar, &info.User.UIPerms,
 		&info.User.LastLoginAt, &info.User.CreatedAt,
+		&info.User.StaffID, &info.User.SubUnitID, &info.User.RoleIDs, &info.User.OACapabilities, &info.User.OASyncedAt,
 	); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil

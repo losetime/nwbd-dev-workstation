@@ -19,11 +19,13 @@ import { dismissTaskRestart, restartTask } from "@/@api/tasks";
 import FilePreview from "@/components/file/FilePreview.vue";
 import ProjectStartConfirmModal from "@/components/project/ProjectStartConfirmModal.vue";
 import Modal from "@/components/ui/Modal.vue";
+import { useCapabilities } from "@/composables/useCapabilities";
 import { useToast } from "@/composables/useToast";
 import { fmtDate, relativeTime } from "@/utils/project";
 
 const router = useRouter();
 const toast = useToast();
+const { has: hasCap } = useCapabilities();
 
 const loading = ref(true);
 const error = ref("");
@@ -416,6 +418,7 @@ onMounted(() => {
                             </span>
                             <template v-if="item.kind === 'decision'">
                                 <button
+                                    v-if="hasCap('todo-center', 'APPROVE')"
                                     class="btn-solid !px-2 !py-0.5 text-[10.5px]"
                                     type="button"
                                     :disabled="deciding === item.target_id"
@@ -486,12 +489,14 @@ onMounted(() => {
                                     @click.stop
                                 >下载</a>
                                 <button
+                                    v-if="hasCap('todo-center', 'APPROVE')"
                                     class="btn-solid !px-2 !py-0.5 text-[10.5px]"
                                     type="button"
                                     :disabled="confirmingNotice === item.notice_id"
                                     @click.stop="confirmNotice(item)"
                                 >通过</button>
                                 <button
+                                    v-if="hasCap('todo-center', 'APPROVE')"
                                     class="btn-quiet !px-2 !py-0.5 text-[10.5px]"
                                     type="button"
                                     :disabled="confirmingNotice === item.notice_id"
@@ -500,6 +505,7 @@ onMounted(() => {
                             </template>
                             <template v-else-if="item.kind === 'quality_review_reject'">
                                 <button
+                                    v-if="hasCap('todo-center', 'APPROVE')"
                                     class="btn-solid !px-2 !py-0.5 text-[10.5px]"
                                     type="button"
                                     :disabled="confirmingNotice === item.notice_id"

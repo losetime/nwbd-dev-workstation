@@ -418,8 +418,13 @@ func (s *Store) HasRecentAutonomyAction(ctx context.Context, projectID, action s
 
 // MarkTaskDelayed 将开放任务置为已延期（已有其它状态时不覆盖）。
 func (s *Store) MarkTaskDelayed(ctx context.Context, taskID string) (bool, string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var status string
-	if err := s.pool.QueryRow(ctx, `SELECT status FROM task WHERE id = $1`, taskID).Scan(&status); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT status FROM task WHERE id = $1 FOR UPDATE`, taskID).Scan(&status); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, "", nil
 		}
@@ -428,8 +433,14 @@ func (s *Store) MarkTaskDelayed(ctx context.Context, taskID string) (bool, strin
 	if status != "未开始" && status != "进行中" {
 		return false, status, nil
 	}
-	if _, err := s.pool.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		UPDATE task SET status = '已延期', updated_at = now() WHERE id = $1`, taskID); err != nil {
+		return false, status, err
+	}
+	if err := s.enqueueOATaskStatusTx(ctx, tx, taskID); err != nil {
+		return false, status, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return false, status, err
 	}
 	return true, status, nil
@@ -440,10 +451,23 @@ func (s *Store) RestoreTaskStatusFromDelay(ctx context.Context, taskID, status s
 	if status != "未开始" && status != "进行中" {
 		return false, errors.New("原状态不可恢复")
 	}
-	tag, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 		UPDATE task SET status = $2, updated_at = now()
 		WHERE id = $1 AND status = '已延期'`, taskID, status)
 	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() > 0 {
+		if err := s.enqueueOATaskStatusTx(ctx, tx, taskID); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
@@ -451,10 +475,15 @@ func (s *Store) RestoreTaskStatusFromDelay(ctx context.Context, taskID, status s
 
 // CancelAutoTask 回滚自动创建的任务：未开始且未被认领时取消。
 func (s *Store) CancelAutoTask(ctx context.Context, taskID string) (bool, string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var status string
 	var claimed *time.Time
-	if err := s.pool.QueryRow(ctx, `
-		SELECT status, executor_claimed_at FROM task WHERE id = $1`, taskID).Scan(&status, &claimed); err != nil {
+	if err := tx.QueryRow(ctx, `
+		SELECT status, executor_claimed_at FROM task WHERE id = $1 FOR UPDATE`, taskID).Scan(&status, &claimed); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, "", nil
 		}
@@ -463,8 +492,14 @@ func (s *Store) CancelAutoTask(ctx context.Context, taskID string) (bool, string
 	if status != "未开始" || claimed != nil {
 		return false, status, nil
 	}
-	if _, err := s.pool.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		UPDATE task SET status = '已废弃', updated_at = now() WHERE id = $1`, taskID); err != nil {
+		return false, status, err
+	}
+	if err := s.enqueueOATaskStatusTx(ctx, tx, taskID); err != nil {
+		return false, status, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return false, status, err
 	}
 	return true, status, nil

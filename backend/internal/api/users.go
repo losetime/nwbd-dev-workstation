@@ -25,13 +25,14 @@ func isBoss(u *store.Person) bool {
 	return u.JobType == "部门经理"
 }
 
-// requirePerm 校验界面权限，失败时写 403。
+// requirePerm 校验登录与界面权限。开启总体对接后 ui_perms 不再作为权限依据
+// （菜单用 capabilities 快照、写操作用 check 实时判定），只保留本地业务关系校验。
 func (a *API) requirePerm(w http.ResponseWriter, r *http.Request, key string) (*store.Person, bool) {
 	user, ok := a.requireUser(w, r)
 	if !ok {
 		return nil, false
 	}
-	if !hasPerm(user, key) {
+	if !a.cfg.OAEnabled && !hasPerm(user, key) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "没有该页面的访问权限", nil)
 		return nil, false
 	}
