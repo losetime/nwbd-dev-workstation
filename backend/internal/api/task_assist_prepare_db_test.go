@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"nwbd-dev-workstation/internal/assistprep"
 	"nwbd-dev-workstation/internal/store"
 )
 
@@ -76,15 +77,14 @@ func TestPrepareProcurementAssist(t *testing.T) {
 	}))
 	defer contractServer.Close()
 
-	a := &API{
-		store: st,
-		log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
+	preparer := assistprep.New(st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	project := &store.Project{
 		ID: projectID, Code: "ASSTEST-001", Name: "Assist Test Project",
 		ContractDraftURL: contractServer.URL,
 	}
-	a.prepareProcurementAssist(ctx, project, task, "event-integration", resultServer.URL+"/result")
+	if err := preparer.Prepare(ctx, project, task, "event-integration", resultServer.URL+"/result"); err != nil {
+		t.Fatalf("准备辅助任务失败：%v", err)
+	}
 
 	assist, err := st.GetTaskAssist(ctx, task.ID, kind)
 	if err != nil || assist == nil {

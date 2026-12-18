@@ -66,36 +66,31 @@ type Config struct {
 	ActAsEnabled bool
 	TokenTTLDays int
 	// nwai 本地执行端
-	NwaiEnabled          bool
-	NwaiModelShare       bool
-	NwaiVersion          string
-	NwaiMinOpencode      string
+	NwaiEnabled     bool
+	NwaiModelShare  bool
+	NwaiVersion     string
+	NwaiMinOpencode string
 
 	// MaxUploadMB 单文件上限
 	MaxUploadMB int
-	// QualityNoticeURL 是质量部工作台的归档通知接收地址；留空表示不推送。
-	QualityNoticeURL       string
-	QualityNoticeAppID     string
-	QualityNoticeAppSecret string
-	QualityNoticeSource    string
-	QualityNoticeTimeout   time.Duration
+	// ArchiveSource 是项目归档通知 data.source 的取值。
+	ArchiveSource string
 
-	// ProjectClosedNotify* ????????????
-	ProjectClosedNotifyURL     string
-	ProjectClosedNotifyToken   string
-	ProjectClosedNotifyTimeout time.Duration
-
-	// ????????????? / ???????????????
-	ProcurementNotifyAppID     string
-	ProcurementNotifyAppSecret string
-	QualityInboundAppID        string
-	QualityInboundAppSecret    string
-
-	// ProductionResult* 是比价结果回传生产部的地址与凭据（我方 -> 生产部，出站）。
-	// 与上面三组对端凭据完全独立、互不覆盖；留空表示不启用回传。
-	ProductionResultBaseURL   string
-	ProductionResultAppID     string
-	ProductionResultAppSecret string
+	// RabbitMQ 跨工作台消息队列（凭据只通过环境变量/未入库 .env 提供）。
+	MQURL                      string
+	MQVHost                    string
+	MQUser                     string
+	MQPassword                 string
+	MQQueueRD                  string
+	MQQueueQuality             string
+	MQQueueGMO                 string
+	MQQueueProduction          string
+	MQQueueRDDLQ               string
+	MQPrefetch                 int
+	MQOutboxMaxAttempts        int
+	MQConsumerMaxAttempts      int
+	MQOutboxIntervalSeconds    int
+	MQConsumerRetryBaseSeconds int
 
 	// Nextcloud：项目文件的唯一存储（原 nwbd-file-manage 已合并进来）
 	NextcloudBase     string
@@ -193,39 +188,36 @@ func Load() (Config, error) {
 		ProcurementFields:      env("NWBD_WS_PROCUREMENT_FIELDS", ""),
 		ContractAssignNode:     env("NWBD_WS_CONTRACT_ASSIGN_NODE", "项目部经理指派项目经理"),
 
-		PublicBaseURL:        strings.TrimRight(env("NWBD_WS_PUBLIC_BASE_URL", "http://127.0.0.1:8090"), "/"),
-		PreviewBase:          strings.TrimRight(env("NWBD_WS_PREVIEW_BASE", ""), "/"),
-		PreviewFileBase:      strings.TrimRight(env("NWBD_WS_PREVIEW_FILE_BASE", ""), "/"),
-		PreviewSecret:        env("NWBD_WS_PREVIEW_SECRET", ""),
-		PreviewTTLSeconds:    envInt("NWBD_WS_PREVIEW_TTL_SECONDS", 600),
-		LoginRedirect:        env("NWBD_WS_LOGIN_REDIRECT", ""),
-		ActAsEnabled:         envBool("NWBD_WS_ACT_AS_ENABLED", false),
-		TokenTTLDays:         envInt("NWBD_WS_TOKEN_TTL_DAYS", 30),
-		NwaiEnabled:          envBool("NWBD_WS_NWAI_ENABLED", true),
-		NwaiModelShare:       envBool("NWBD_WS_NWAI_MODEL_SHARE", false),
-		NwaiVersion:          env("NWBD_WS_NWAI_VERSION", "0.1.0"),
-		NwaiMinOpencode:      env("NWBD_WS_NWAI_MIN_OPENCODE", "2.0.30"),
+		PublicBaseURL:     strings.TrimRight(env("NWBD_WS_PUBLIC_BASE_URL", "http://127.0.0.1:8090"), "/"),
+		PreviewBase:       strings.TrimRight(env("NWBD_WS_PREVIEW_BASE", ""), "/"),
+		PreviewFileBase:   strings.TrimRight(env("NWBD_WS_PREVIEW_FILE_BASE", ""), "/"),
+		PreviewSecret:     env("NWBD_WS_PREVIEW_SECRET", ""),
+		PreviewTTLSeconds: envInt("NWBD_WS_PREVIEW_TTL_SECONDS", 600),
+		LoginRedirect:     env("NWBD_WS_LOGIN_REDIRECT", ""),
+		ActAsEnabled:      envBool("NWBD_WS_ACT_AS_ENABLED", false),
+		TokenTTLDays:      envInt("NWBD_WS_TOKEN_TTL_DAYS", 30),
+		NwaiEnabled:       envBool("NWBD_WS_NWAI_ENABLED", true),
+		NwaiModelShare:    envBool("NWBD_WS_NWAI_MODEL_SHARE", false),
+		NwaiVersion:       env("NWBD_WS_NWAI_VERSION", "0.1.0"),
+		NwaiMinOpencode:   env("NWBD_WS_NWAI_MIN_OPENCODE", "2.0.30"),
 
-		MaxUploadMB: envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
+		MaxUploadMB:   envInt("NWBD_WS_MAX_UPLOAD_MB", 100),
+		ArchiveSource: env("NWBD_WS_QUALITY_NOTICE_SOURCE", "rd-workbench"),
 
-		QualityNoticeURL:       strings.TrimRight(env("NWBD_WS_QUALITY_NOTICE_URL", ""), "/"),
-		QualityNoticeAppID:     env("NWBD_WS_QUALITY_NOTICE_APP_ID", ""),
-		QualityNoticeAppSecret: env("NWBD_WS_QUALITY_NOTICE_APP_SECRET", ""),
-		QualityNoticeSource:    env("NWBD_WS_QUALITY_NOTICE_SOURCE", "rd"),
-		QualityNoticeTimeout:   time.Duration(envInt("NWBD_WS_QUALITY_NOTICE_TIMEOUT_SECONDS", 5)) * time.Second,
-
-		ProjectClosedNotifyURL:     strings.TrimRight(env("NWBD_WS_PROJECT_CLOSED_NOTIFY_URL", "https://service-gmo.workbench.nwbd.net/api/messages/push"), "/"),
-		ProjectClosedNotifyToken:   env("NWBD_WS_PROJECT_CLOSED_NOTIFY_TOKEN", ""),
-		ProjectClosedNotifyTimeout: time.Duration(envInt("NWBD_WS_PROJECT_CLOSED_NOTIFY_TIMEOUT_SECONDS", 5)) * time.Second,
-
-		ProcurementNotifyAppID:     env("NWBD_WS_PROCUREMENT_NOTIFY_APP_ID", ""),
-		ProcurementNotifyAppSecret: env("NWBD_WS_PROCUREMENT_NOTIFY_APP_SECRET", ""),
-		QualityInboundAppID:        env("NWBD_WS_QUALITY_INBOUND_APP_ID", ""),
-		QualityInboundAppSecret:    env("NWBD_WS_QUALITY_INBOUND_APP_SECRET", ""),
-
-		ProductionResultBaseURL:   strings.TrimRight(env("NWBD_WS_PRODUCTION_RESULT_BASE_URL", ""), "/"),
-		ProductionResultAppID:     env("NWBD_WS_PRODUCTION_RESULT_APP_ID", ""),
-		ProductionResultAppSecret: env("NWBD_WS_PRODUCTION_RESULT_APP_SECRET", ""),
+		MQURL:                      env("NWBD_WS_MQ_URL", "amqp://47.95.249.44:5672/"),
+		MQVHost:                    env("NWBD_WS_MQ_VHOST", "nw-workbench-dev"),
+		MQUser:                     env("NWBD_WS_MQ_USER", "rabbitmq_admin"),
+		MQPassword:                 env("NWBD_WS_MQ_PASSWORD", ""),
+		MQQueueRD:                  env("NWBD_WS_MQ_QUEUE_RD", "nw-workbench-rd.events.queue"),
+		MQQueueQuality:             env("NWBD_WS_MQ_QUEUE_QUALITY", "nw-workbench-quality.events.queue"),
+		MQQueueGMO:                 env("NWBD_WS_MQ_QUEUE_GMO", "nw-workbench-gmo.events.queue"),
+		MQQueueProduction:          env("NWBD_WS_MQ_QUEUE_PRODUCTION", "nw-workbench-production.events.queue"),
+		MQQueueRDDLQ:               env("NWBD_WS_MQ_QUEUE_RD_DLQ", "nw-workbench-rd.events.dlq"),
+		MQPrefetch:                 envInt("NWBD_WS_MQ_PREFETCH", 3),
+		MQOutboxMaxAttempts:        envInt("NWBD_WS_MQ_OUTBOX_MAX_ATTEMPTS", 10),
+		MQConsumerMaxAttempts:      envInt("NWBD_WS_MQ_CONSUMER_MAX_ATTEMPTS", 5),
+		MQOutboxIntervalSeconds:    envInt("NWBD_WS_MQ_OUTBOX_INTERVAL_SECONDS", 2),
+		MQConsumerRetryBaseSeconds: envInt("NWBD_WS_MQ_CONSUMER_RETRY_BASE_SECONDS", 2),
 
 		NextcloudBase:      strings.TrimRight(env("NWBD_WS_NEXTCLOUD_BASE", "https://files.workbench.nwbd.net"), "/"),
 		NextcloudUser:      env("NWBD_WS_NEXTCLOUD_USER", ""),
@@ -281,6 +273,24 @@ func Load() (Config, error) {
 		return cfg, fmt.Errorf("NWBD_WS_DATABASE_URL 不能为空")
 	}
 	return cfg, nil
+}
+
+// MQEnabled 判断 RabbitMQ 连接配置是否完整（密码为空视为未启用）。
+func (c Config) MQEnabled() bool {
+	return strings.TrimSpace(c.MQURL) != "" &&
+		strings.TrimSpace(c.MQUser) != "" &&
+		strings.TrimSpace(c.MQPassword) != ""
+}
+
+// MQQueues 返回需要幂等声明的全部队列（含研发死信队列）。
+func (c Config) MQQueues() []string {
+	return []string{
+		strings.TrimSpace(c.MQQueueRD),
+		strings.TrimSpace(c.MQQueueQuality),
+		strings.TrimSpace(c.MQQueueGMO),
+		strings.TrimSpace(c.MQQueueProduction),
+		strings.TrimSpace(c.MQQueueRDDLQ),
+	}
 }
 
 // HasDingTalkCredentials 判断是否具备调用钉钉接口的最小条件。

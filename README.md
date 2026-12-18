@@ -2,7 +2,7 @@
 
 研发部（兼项目部）的内部项目管理系统，覆盖项目台账、阶段与任务、钉钉审批同步、项目策划/需求/设计/测试等技能执行、采购与质量通知协作、风险与变更管理，以及智能体流程推进。
 
-系统由 Go 后端、Vue 3 前端、PostgreSQL、Nextcloud 文件存储、技能库与一次性技能沙箱组成；本地部署在 `deploy/local/`，正式环境部署在 `deploy/prod/`。
+系统由 Go 后端、Vue 3 前端、PostgreSQL、RabbitMQ、Nextcloud 文件存储、技能库与一次性技能沙箱组成；本地部署在 `deploy/local/`，正式环境部署在 `deploy/prod/`。
 
 ## 1. 当前能力
 
@@ -41,11 +41,15 @@
 - 功能域覆盖 M0–M8：智能体基础、技能沙箱、复核/门禁/自动推进、知识/回归评测、受控自治与回滚、项目策划自动化、任务输入闭环、采购审批与通知协作
 - 项目状态按阶段/任务派生：全部阶段完成 → 已结束；有阶段/任务开始 → 进行中；暂停/取消/售后保持人工设置
 
-### 外部协作通知
-- 项目结束时并行发送：质量部归档通知（`/api/sso/notices`，UTF-8 JSON）与总经办项目结束推送（`projectnotice`）
-- 质量部审查不通过通知入站：`POST /api/public/integrations/quality/review-rejected`
-- 采购部比价通知入站：`POST /api/public/integrations/procurement/price-compare`
-- 比价结果回传生产部（出站）：由 `NWBD_WS_PRODUCTION_RESULT_*` 配置控制
+### 外部协作通知（RabbitMQ）
+- 跨工作台通知统一走 RabbitMQ 固定 JSON 消息契约，完整规范见 `docs/工作台消息队列对接规范.md`；原跨工作台 HTTP 出站客户端与 `/api/public/integrations/*` 入站接口已下线
+- 研发 → 质量：项目归档 `rd.project.archived` → `nw-workbench-quality.events.queue`
+- 研发 → 总经办：项目结束 `rd.project.closed` → `nw-workbench-gmo.events.queue`
+- 研发 → 生产：比价结果 `rd.price_compare.result` → `nw-workbench-production.events.queue`
+- 采购 → 研发：比价完成 `procurement.price_compare.completed` → `nw-workbench-rd.events.queue`（消费后创建待办并异步准备 TT34 智能核对辅助任务）
+- 质量 → 研发：审查不通过 `quality.review.rejected` → `nw-workbench-rd.events.queue`
+- 出站使用事务性发件箱（`mq_outbox`），入站消费带 `(eventType, eventKey)` 幂等与死信队列 `nw-workbench-rd.events.dlq`；发件箱中继、研发队列消费与准备作业均由 `worker` 进程执行
+- 生产 vhost `nw-workbench`，本地 vhost `nw-workbench-dev`；总入口队列 `nw-workbench.events.queue` 本系统不使用
 
 ### MCP 与本地编码（nwai）
 - 平台向 Agent 提供通用 stdio MCP 连接清单：`GET /api/mcp/manifest`（免登录）
@@ -75,8 +79,9 @@ nwbd-dev-workstation/
 │  │  ├─ sandbox/               技能沙箱控制面（Job/输入/输出/PROMPT）
 │  │  ├─ skills/                技能库客户端、清单解析、技能输入计划
 │  │  ├─ deposit/ nextcloud/ filedir/ 项目文件与 Nextcloud 归档
-│  │  ├─ projectnotice/ qualitynotice/ 项目结束通知、质量部归档通知
-│  │  ├─ procurement/ productionresult/ 采购审批、比价结果回传
+│  │  ├─ wbmq/                 跨工作台 RabbitMQ 消息契约、中继、消费者与死信
+│  │  ├─ assistprep/           采购比价智能核对辅助任务准备作业
+│  │  ├─ procurement/          采购审批
 │  │  ├─ metrics/ approvalsync/ contractsync/ planapproval/
 │  │  ├─ db/                    连接池 + 内嵌迁移（migrations/）
 │  │  ├─ taskpackage/           编码任务包拆解/导出
@@ -160,11 +165,10 @@ docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml u
 | `MODEL_BASE` / `MODEL_NAME` / `MODEL_API_KEY_FILE` | 模型网关配置 |
 | `SANDBOX_ENABLED` / `SANDBOX_IMAGE` / `SANDBOX_WORKDIR` / `SANDBOX_TIMEOUT_SECONDS` | 技能沙箱开关、镜像、工作区与超时 |
 | `NWBD_WS_PREVIEW_BASE` / `NWBD_WS_PREVIEW_FILE_BASE` / `NWBD_WS_PREVIEW_SECRET` / `NWBD_WS_PREVIEW_TTL_SECONDS` | 在线预览配置（kkFileView） |
-| `NWBD_WS_QUALITY_NOTICE_URL` / `_APP_ID` / `_APP_SECRET` / `_SOURCE` | 质量部归档通知 |
-| `NWBD_WS_PROJECT_CLOSED_NOTIFY_URL` / `_TOKEN` | 总经办项目结束推送 |
-| `NWBD_WS_PROCUREMENT_NOTIFY_APP_ID` / `_APP_SECRET` | 采购入站通知凭据 |
-| `NWBD_WS_QUALITY_INBOUND_APP_ID` / `_APP_SECRET` | 质量入站通知凭据 |
-| `NWBD_WS_PRODUCTION_RESULT_BASE_URL` / `_APP_ID` / `_APP_SECRET` | 比价结果回传生产部 |
+| `NWBD_WS_MQ_URL` / `NWBD_WS_MQ_VHOST` / `NWBD_WS_MQ_USER` / `NWBD_WS_MQ_PASSWORD` | RabbitMQ 连接（生产 vhost `nw-workbench`，本地 `nw-workbench-dev`；密码仅放未入库 `.env`） |
+| `NWBD_WS_MQ_QUEUE_RD` / `_QUALITY` / `_GMO` / `_PRODUCTION` / `_RD_DLQ` | 四个工作台事件队列与研发死信队列名覆盖（默认 `nw-workbench-*.events.queue` / `nw-workbench-rd.events.dlq`） |
+| `NWBD_WS_QUALITY_NOTICE_SOURCE` | 项目归档消息 `data.source`，默认 `rd-workbench` |
+| `NWBD_WS_MQ_PREFETCH` / `NWBD_WS_MQ_OUTBOX_MAX_ATTEMPTS` / `NWBD_WS_MQ_CONSUMER_MAX_ATTEMPTS` / `NWBD_WS_MQ_OUTBOX_INTERVAL_SECONDS` / `NWBD_WS_MQ_CONSUMER_RETRY_BASE_SECONDS` | 消费并发、发件箱与消费者重试、中继间隔等可选调优 |
 | `NWBD_WS_NWAI_ENABLED` / `_MODEL_SHARE` / `_VERSION` / `_MIN_OPENCODE` | MCP/本地执行端配置 |
 | `ACT_AS_ENABLED` | 页头切换用户（本地测试） |
 | 人员管理 → 同步通讯录 | 手动触发钉钉通讯录同步 |
@@ -201,8 +205,7 @@ docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml u
 | GET/POST | `/api/tasks/{id}/skill-inputs/...` | 技能输入轮次、上传与下载 |
 | GET/POST/PATCH/DELETE | `/api/task-types` 等 | 任务类型与依赖配置（当前 38 项任务类型） |
 | GET | `/api/skills`、`/api/skills/{name}` | 技能库代理 |
-| GET/POST | `/api/public/integrations/procurement/price-compare` | 采购比价通知入站 |
-| POST | `/api/public/integrations/quality/review-rejected` | 质量审查不通过通知入站 |
+| POST | `/api/inbound-notices/{id}/confirm` / `/reject` | 外部入站事项确认/拒绝（内部登录接口；比价结论同事务写入 MQ 发件箱） |
 | GET/POST/PATCH/DELETE | `/api/admin/...` | 智能体中心：流程、提议、知识、评测、自治、台账、合同同步 |
 
 ## 7. 相关文档
@@ -210,7 +213,8 @@ docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml u
 - `docs/P0-模型与接口.md`：数据模型、枚举、权限、接口与计算口径
 - `docs/审批模拟服务.md`：本地审批模拟服务说明
 - `docs/工时统计规则.md`、`docs/待办-技能输入契约.md`
-- `docs/采购部-比价通知对接.md`、`docs/生产部-比价结果回传对接.md`、`docs/质量部-审查不通过通知对接.md`
+- `docs/工作台消息队列对接规范.md`：跨工作台 RabbitMQ 固定消息契约、事件清单、ack/幂等/重试/DLQ 规则
+- `docs/采购部-比价通知对接.md`、`docs/生产部-比价结果回传对接.md`、`docs/质量部-审查不通过通知对接.md`（已切换为 MQ 契约）
 - `docs/首次对接技能改造.md`、`docs/缺陷记录-项目策划自动化.md`
 - `docs/skills/`：各任务技能源码与 zip 包（含 requirements-analysis、technical-proposal、project-plan-writer、hardware-procurement-list、s-development-summary 等）
 - `deploy/sandbox/README.md`、`deploy/prod/README.md`

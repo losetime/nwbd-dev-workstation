@@ -598,13 +598,6 @@ func (s *Store) MarkContractStatus(ctx context.Context, instanceID, status strin
 	return id, err
 }
 
-// UpdateProjectStatus 手动改项目状态。
-func (s *Store) UpdateProjectStatus(ctx context.Context, id, status string) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE project SET status = $2, updated_at = now() WHERE id = $1`, id, status)
-	return err
-}
-
 // UpdateRiskFlag 部门经理手工标注风险标识。
 func (s *Store) UpdateRiskFlag(ctx context.Context, id, flag string) error {
 	var value any

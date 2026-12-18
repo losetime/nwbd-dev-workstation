@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/model"
 	"nwbd-dev-workstation/internal/store"
 )
@@ -322,7 +323,7 @@ func parallelStageAllDone(tasks []store.StageTask) bool {
 // finishParallelStage 并行阶段的任务全部完成时，只更新自己的里程碑：
 // 不评估阶段门禁、不提议下一阶段、不改 current_stage。
 func finishParallelStage(
-	ctx context.Context, st *store.Store, log *slog.Logger, projectID, stage string,
+	ctx context.Context, st *store.Store, log *slog.Logger, cfg config.Config, projectID, stage string,
 ) error {
 	tasks, err := st.StageTaskStatus(ctx, projectID, stage)
 	if err != nil {
@@ -351,7 +352,7 @@ func finishParallelStage(
 			"stage": stage, "tasks": len(tasks),
 		})
 	}
-	deriveAndEmit(ctx, st, log, projectID)
+	deriveAndEmit(ctx, st, log, cfg, projectID)
 	return nil
 }
 

@@ -9,9 +9,8 @@ import (
 	"time"
 
 	"nwbd-dev-workstation/internal/domain"
-	"nwbd-dev-workstation/internal/projectnotice"
-	"nwbd-dev-workstation/internal/qualitynotice"
 	"nwbd-dev-workstation/internal/store"
+	"nwbd-dev-workstation/internal/wbmq"
 )
 
 // parseDate 解析 YYYY-MM-DD；空串返回 nil。
@@ -141,7 +140,28 @@ func (a *API) updateProjectStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := a.store.UpdateProjectStatus(r.Context(), id, payload.Status); err != nil {
+	// 状态变更与项目结束通知（质量部归档 + 总经办）在同一个数据库事务内写入发件箱，
+	// 由 worker 中继可靠投递到 RabbitMQ，接口不再同步调用外部系统。
+	err := a.store.UpdateProjectStatusWithOutbox(r.Context(), id, payload.Status,
+		func(info store.ProjectStatusInfo, changedAt time.Time) ([]store.OutboxInsert, error) {
+			if info.Status != "已结束" || info.PreviousStatus == "已结束" {
+				return nil, nil
+			}
+			return wbmq.BuildProjectEndedOutbox(wbmq.ProjectEndedOutboxInput{
+				ProjectID:     info.ID,
+				ProjectCode:   info.Code,
+				ProjectName:   info.Name,
+				DirName:       info.DirName,
+				Source:        a.archiveSource(),
+				SenderStaffID: staffIDOfUser(user),
+				NextcloudBase: a.cfg.NextcloudBase,
+				NextcloudRoot: a.cfg.NextcloudRoot,
+				QualityQueue:  a.cfg.MQQueueQuality,
+				GMOQueue:      a.cfg.MQQueueGMO,
+				Now:           changedAt,
+			})
+		})
+	if err != nil {
 		a.fail(w, "更新项目状态失败", err)
 		return
 	}
@@ -154,11 +174,6 @@ func (a *API) updateProjectStatus(w http.ResponseWriter, r *http.Request) {
 	a.emitEvent(r, "project.status_changed", "project", id, id, map[string]any{
 		"from": fromStatus, "to": payload.Status, "name": project.Name,
 	})
-	// 项目归档完成：通知质量部（异步，不影响状态修改结果）。
-	if payload.Status == "已结束" && fromStatus != "已结束" {
-		qualitynotice.NotifyArchiveAsync(id)
-		projectnotice.NotifyClosedAsync(id)
-	}
 	writeOK(w, projectView(project))
 }
 

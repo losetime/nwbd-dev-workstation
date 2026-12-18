@@ -45,6 +45,7 @@ services:
     entrypoint: ["/usr/local/bin/api"]
     environment:
       NWBD_WS_ENVIRONMENT: production
+      NWBD_WS_MQ_VHOST: nw-workbench
     ports:
       - "0.0.0.0:9021:8000"
     healthcheck:
@@ -65,6 +66,7 @@ services:
     environment:
       NWBD_WS_ENVIRONMENT: test
       NWBD_WS_APPROVAL_API_BASE: http://mock-approval:8788
+      NWBD_WS_MQ_VHOST: nw-workbench
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/health"]
       interval: 30s
@@ -85,6 +87,7 @@ services:
     environment:
       NWBD_WS_ENVIRONMENT: production
       NWBD_WS_APPROVAL_STREAM_ENABLED: "true"
+      NWBD_WS_MQ_VHOST: nw-workbench
     depends_on:
       api:
         condition: service_healthy
@@ -100,6 +103,8 @@ services:
       NWBD_WS_ENVIRONMENT: production
       NWBD_WS_AGENT_ENABLED: "true"
       NWBD_WS_NOTIFY_INTERVAL_SECONDS: "60"
+      # 生产固定使用 nw-workbench vhost；其余连接参数来自 .env
+      NWBD_WS_MQ_VHOST: nw-workbench
     depends_on:
       api:
         condition: service_healthy

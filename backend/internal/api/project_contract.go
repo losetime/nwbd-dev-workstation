@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"nwbd-dev-workstation/internal/assistprep"
 )
 
 // GET /api/projects/{id}/contract/file 下载项目配置依据的合同初稿。
@@ -33,7 +35,8 @@ func (a *API) downloadProjectContract(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	file, err := a.loadAssistContract(r.Context(), project)
+	preparer := assistprep.New(a.store, a.dav, a.log)
+	file, err := preparer.LoadContract(r.Context(), project)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "未找到可下载的合同文件："+err.Error(), nil)
 		return
