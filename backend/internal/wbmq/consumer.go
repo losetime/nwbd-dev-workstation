@@ -14,6 +14,7 @@ type Consumer struct {
 	Queue          string
 	DLQQueue       string
 	Handler        func(ctx context.Context, env Envelope) error
+	GenericHandler func(ctx context.Context, msg GenericMessage) error
 	Prefetch       int
 	MaxAttempts    int
 	RetryBase      time.Duration
@@ -110,9 +111,10 @@ func (c *Consumer) consume(ctx context.Context, deliveries <-chan amqp.Delivery)
 				return
 			}
 			res := ProcessDelivery(ctx, d.Body, DeliveryOptions{
-				Handler:     c.Handler,
-				MaxAttempts: c.MaxAttempts,
-				RetryDelay:  c.retryDelay,
+				Handler:        c.Handler,
+				GenericHandler: c.GenericHandler,
+				MaxAttempts:    c.MaxAttempts,
+				RetryDelay:     c.retryDelay,
 				PublishDLQ: func(pubCtx context.Context, letter DeadLetter) error {
 					return c.Broker.PublishDeadLetter(pubCtx, c.DLQQueue, letter)
 				},

@@ -23,7 +23,8 @@ const (
 	SenderRDName               = "研发工作台"
 	SenderProcurementWorkbench = "procurement"
 	SenderProcurementName      = "采购部工作台"
-	SenderQualityWorkbench     = "quality"
+	SenderQualityWorkbench     = "qa"
+	SenderQualityLegacy        = "quality"
 	SenderQualityName          = "质量部工作台"
 
 	DecisionAgree   = "agree"

@@ -144,12 +144,14 @@ func main() {
 			relayInterval = 2 * time.Second
 		}
 		handler := wbmq.NewInboundHandler(st, log)
+		genericHandler := wbmq.NewGenericHandler(st, log)
 		consumer := &wbmq.Consumer{
-			Broker:      broker,
-			Queue:       wbmq.QueueOrDefault(cfg.MQQueueRD, wbmq.DefaultQueueRD),
-			DLQQueue:    wbmq.QueueOrDefault(cfg.MQQueueRDDLQ, wbmq.DefaultQueueRDDLQ),
-			Handler:     handler.Handle,
-			Prefetch:    cfg.MQPrefetch,
+			Broker:         broker,
+			Queue:          wbmq.QueueOrDefault(cfg.MQQueueRD, wbmq.DefaultQueueRD),
+			DLQQueue:       wbmq.QueueOrDefault(cfg.MQQueueRDDLQ, wbmq.DefaultQueueRDDLQ),
+			Handler:        handler.Handle,
+			GenericHandler: genericHandler.Handle,
+			Prefetch:       cfg.MQPrefetch,
 			MaxAttempts: cfg.MQConsumerMaxAttempts,
 			RetryBase:   time.Duration(cfg.MQConsumerRetryBaseSeconds) * time.Second,
 			Log:         log,

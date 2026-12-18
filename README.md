@@ -48,7 +48,8 @@
 - 研发 → 生产：比价结果 `rd.price_compare.result` → `nw-workbench-production.events.queue`
 - 采购 → 研发：比价完成 `procurement.price_compare.completed` → `nw-workbench-rd.events.queue`（消费后创建待办并异步准备 TT34 智能核对辅助任务）
 - 质量 → 研发：审查不通过 `quality.review.rejected` → `nw-workbench-rd.events.queue`
-- 出站使用事务性发件箱（`mq_outbox`），入站消费带 `(eventType, eventKey)` 幂等与死信队列 `nw-workbench-rd.events.dlq`；发件箱中继、研发队列消费与准备作业均由 `worker` 进程执行
+- 质量 → 研发：通用工作台消息（审核/迎审/整改提醒/通用发送，无 `eventType`、`recipients` 非空）→ `nw-workbench-rd.events.queue`，按 `(messageId, staffId)` 幂等落 `workbench_inbox_message` 并对已绑定 `staff_id` 的本地在职账号投递站内通知（`workbench_message`）；固定契约与通用消息按报文特征分流、独立解析校验，详见 `docs/质量部-通用工作台消息接收说明.md`
+- 出站使用事务性发件箱（`mq_outbox`），入站消费带 `(eventType, eventKey)` / `(messageId, staffId)` 幂等与死信队列 `nw-workbench-rd.events.dlq`；发件箱中继、研发队列消费与准备作业均由 `worker` 进程执行
 - 生产 vhost `nw-workbench`，本地 vhost `nw-workbench-dev`；总入口队列 `nw-workbench.events.queue` 本系统不使用
 
 ### 总体工作台对接（feature flag 默认关闭）
