@@ -170,6 +170,9 @@ func (s *Store) LinkOrCreateOAUser(ctx context.Context, in OAIdentityInput) (Per
 		}
 		return Person{}, err
 	}
+	// 账号已关联 staff_id：尽力补发此前因未匹配本地账号而挂起的通用工作台消息通知；
+	// 补发失败不影响登录/关联结果，历史未通知记录可在下次登录继续重试。
+	_, _ = s.DeliverPendingWorkbenchNotificationsForStaff(ctx, staffID)
 	return p, nil
 }
 

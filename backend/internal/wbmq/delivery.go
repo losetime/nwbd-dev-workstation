@@ -30,13 +30,15 @@ type DeliveryResult struct {
 }
 
 // DeliveryOptions 描述一次消息处理的处理器、死信发布方式与重试策略。
+// Handler 处理固定契约事件，GenericHandler 独立处理通用工作台间消息。
 type DeliveryOptions struct {
-	Handler     func(ctx context.Context, env Envelope) error
-	PublishDLQ  func(ctx context.Context, letter DeadLetter) error
-	MaxAttempts int
-	RetryDelay  func(attempt int) time.Duration
-	Sleep       func(ctx context.Context, d time.Duration) error
-	Now         func() time.Time
+	Handler        func(ctx context.Context, env Envelope) error
+	GenericHandler func(ctx context.Context, msg GenericMessage) error
+	PublishDLQ     func(ctx context.Context, letter DeadLetter) error
+	MaxAttempts    int
+	RetryDelay     func(attempt int) time.Duration
+	Sleep          func(ctx context.Context, d time.Duration) error
+	Now            func() time.Time
 }
 
 func defaultConsumerRetryDelay(attempt int) time.Duration {
@@ -97,14 +99,13 @@ func ProcessDelivery(ctx context.Context, raw []byte, opts DeliveryOptions) Deli
 		sleep = sleepWithContext
 	}
 
-	env, err := ParseEnvelope(raw)
-	if err != nil {
+	malformed := func(reason string, rawBody string) DeliveryResult {
 		letter := DeadLetter{
 			FailedAt: FormatISO(opts.now()),
-			Reason:   "消息不是合法 JSON：" + err.Error(),
+			Reason:   reason,
 			Category: "malformed",
 			Attempts: 1,
-			RawBody:  string(raw),
+			RawBody:  rawBody,
 		}
 		if pubErr := opts.publishDeadLetter(ctx, letter); pubErr != nil {
 			return DeliveryResult{
@@ -115,15 +116,54 @@ func ProcessDelivery(ctx context.Context, raw []byte, opts DeliveryOptions) Deli
 		return DeliveryResult{Ack: true, Attempts: 1, DeadLettered: true, Reason: letter.Reason}
 	}
 
+	kind, err := ClassifyMessage(raw)
+	if err != nil {
+		reason := "消息不是合法 JSON：" + err.Error()
+		if errors.Is(err, ErrUnrecognizedMessage) {
+			reason = err.Error()
+		}
+		return malformed(reason, string(raw))
+	}
+
+	var (
+		runHandler func(context.Context) error
+		eventType  string
+		eventKey   string
+		messageID  string
+	)
+	switch kind {
+	case MessageKindFixed:
+		env, parseErr := ParseEnvelope(raw)
+		if parseErr != nil {
+			return malformed("消息不是合法 JSON："+parseErr.Error(), string(raw))
+		}
+		eventType, eventKey, messageID = env.EventType, env.EventKey, env.MessageID
+		runHandler = func(handlerCtx context.Context) error {
+			return opts.Handler(handlerCtx, env)
+		}
+	case MessageKindGeneric:
+		msg, parseErr := ParseGenericMessage(raw)
+		if parseErr != nil {
+			return malformed("通用工作台消息解析失败："+parseErr.Error(), string(raw))
+		}
+		eventKey, messageID = msg.EventKey, msg.MessageID
+		runHandler = func(handlerCtx context.Context) error {
+			if opts.GenericHandler == nil {
+				return Permanent("未配置通用工作台消息处理器")
+			}
+			return opts.GenericHandler(handlerCtx, msg)
+		}
+	}
+
 	dlq := func(category, reason string, attempts int) DeliveryResult {
 		letter := DeadLetter{
 			FailedAt:  FormatISO(opts.now()),
 			Reason:    reason,
 			Category:  category,
 			Attempts:  attempts,
-			EventType: env.EventType,
-			EventKey:  env.EventKey,
-			MessageID: env.MessageID,
+			EventType: eventType,
+			EventKey:  eventKey,
+			MessageID: messageID,
 			Original:  json.RawMessage(raw),
 		}
 		if pubErr := opts.publishDeadLetter(ctx, letter); pubErr != nil {
@@ -136,7 +176,7 @@ func ProcessDelivery(ctx context.Context, raw []byte, opts DeliveryOptions) Deli
 	}
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		if err := opts.Handler(ctx, env); err == nil {
+		if err := runHandler(ctx); err == nil {
 			return DeliveryResult{Ack: true, Attempts: attempt}
 		} else {
 			var permanent *PermanentError

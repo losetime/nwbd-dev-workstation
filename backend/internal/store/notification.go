@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Notification 是一条站内通知。
@@ -18,23 +19,40 @@ type Notification struct {
 	CreatedAt time.Time
 }
 
-// CreateNotification 给一个人写通知；同一 dedupe_key 只写一次。
-func (s *Store) CreateNotification(
-	ctx context.Context, userID, kind, title, body, link, dedupeKey string,
+type notificationExecer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// createNotificationExec 写入一条站内通知；同一 (user_id, dedupe_key) 只写一次。
+// createdAt 非空时作为通知业务创建时间（如通用工作台消息的 createdAt），否则取 now()。
+func createNotificationExec(
+	ctx context.Context, exec notificationExecer,
+	userID, kind, title, body, link, dedupeKey string, createdAt *time.Time,
 ) (bool, error) {
 	if userID == "" {
 		return false, nil
 	}
-	tag, err := s.pool.Exec(ctx, `
-		INSERT INTO notification (id, user_id, kind, title, body, link, dedupe_key)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	var created any
+	if createdAt != nil && !createdAt.IsZero() {
+		created = *createdAt
+	}
+	tag, err := exec.Exec(ctx, `
+		INSERT INTO notification (id, user_id, kind, title, body, link, dedupe_key, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, now()))
 		ON CONFLICT (user_id, dedupe_key) DO NOTHING`,
 		NewID(), userID, truncateText(kind, 32), truncateText(title, 255),
-		truncateText(body, 1000), truncateText(link, 255), truncateText(dedupeKey, 160))
+		truncateText(body, 1000), truncateText(link, 255), truncateText(dedupeKey, 160), created)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+// CreateNotification 给一个人写通知；同一 dedupe_key 只写一次。
+func (s *Store) CreateNotification(
+	ctx context.Context, userID, kind, title, body, link, dedupeKey string,
+) (bool, error) {
+	return createNotificationExec(ctx, s.pool, userID, kind, title, body, link, dedupeKey, nil)
 }
 
 // MarkTaskNotificationsRead 把某人与某任务相关的未读通知标记为已读（转派时用）。
