@@ -14,6 +14,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nwbd-dev-workstation/internal/approvalcache"
+	"nwbd-dev-workstation/internal/assistprep"
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/contractsync"
 	"nwbd-dev-workstation/internal/dingtalk"
@@ -29,10 +31,9 @@ import (
 	"nwbd-dev-workstation/internal/planapproval"
 	"nwbd-dev-workstation/internal/plandoc"
 	"nwbd-dev-workstation/internal/procurement"
-	"nwbd-dev-workstation/internal/projectnotice"
-	"nwbd-dev-workstation/internal/qualitynotice"
 	"nwbd-dev-workstation/internal/store"
 	"nwbd-dev-workstation/internal/taskpackage"
+	"nwbd-dev-workstation/internal/wbmq"
 )
 
 func main() {
@@ -42,8 +43,9 @@ func main() {
 	}
 	log := newLogger(cfg.LogLevel)
 
-	if !cfg.AgentEnabled {
-		log.Info("智能体 worker 未启用（NWBD_WS_AGENT_ENABLED=false），退出")
+	mqEnabled := cfg.MQEnabled()
+	if !cfg.AgentEnabled && !mqEnabled {
+		log.Info("智能体 worker 未启用（NWBD_WS_AGENT_ENABLED=false 且未配置 RabbitMQ），退出")
 		return
 	}
 
@@ -57,8 +59,82 @@ func main() {
 	}
 	defer pool.Close()
 	st := store.New(pool)
-	qualitynotice.Configure(cfg, st, log)
-	projectnotice.Configure(cfg, st, log)
+
+	// 轮询模式（未开 Stream）下由 worker 负责补建项目目录。
+	dav := nextcloud.New(nextcloud.Config{
+		BaseURL: cfg.NextcloudBase, User: cfg.NextcloudUser, Password: cfg.NextcloudPassword,
+		Root: cfg.NextcloudRoot, Timeout: cfg.NextcloudTimeout,
+	})
+
+	// 跨工作台 RabbitMQ：发件箱中继 + 研发队列消费者 + 智能核对准备作业，均在 worker 中运行。
+	var mqWG sync.WaitGroup
+	preparer := assistprep.New(st, dav, log)
+	var broker *wbmq.Broker
+	startBackground := func() {
+		mqWG.Add(1)
+		go func() {
+			defer mqWG.Done()
+			preparer.RunJobs(ctx, 2*time.Second)
+		}()
+		if !mqEnabled {
+			log.Warn("未配置 RabbitMQ 密码，跨工作台消息中继与消费者未启动（仅写入发件箱）")
+			return
+		}
+		broker = wbmq.NewBroker(wbmq.BrokerConfig{
+			URL: cfg.MQURL, VHost: cfg.MQVHost, User: cfg.MQUser, Password: cfg.MQPassword,
+			Queues: cfg.MQQueues(),
+		})
+		declareCtx, cancelDeclare := context.WithTimeout(ctx, 10*time.Second)
+		if err := broker.DeclareQueues(declareCtx); err != nil {
+			log.Warn("RabbitMQ 队列声明失败，将在重连时重试", "error", err)
+		} else {
+			log.Info("RabbitMQ 队列已就绪", "vhost", cfg.MQVHost)
+		}
+		cancelDeclare()
+
+		relay := &wbmq.Relay{
+			Repo: st, Publisher: broker, Log: log,
+			MaxAttempts: cfg.MQOutboxMaxAttempts,
+		}
+		relayInterval := time.Duration(cfg.MQOutboxIntervalSeconds) * time.Second
+		if relayInterval < time.Second {
+			relayInterval = 2 * time.Second
+		}
+		handler := wbmq.NewInboundHandler(st, log)
+		consumer := &wbmq.Consumer{
+			Broker:      broker,
+			Queue:       wbmq.QueueOrDefault(cfg.MQQueueRD, wbmq.DefaultQueueRD),
+			DLQQueue:    wbmq.QueueOrDefault(cfg.MQQueueRDDLQ, wbmq.DefaultQueueRDDLQ),
+			Handler:     handler.Handle,
+			Prefetch:    cfg.MQPrefetch,
+			MaxAttempts: cfg.MQConsumerMaxAttempts,
+			RetryBase:   time.Duration(cfg.MQConsumerRetryBaseSeconds) * time.Second,
+			Log:         log,
+		}
+		mqWG.Add(2)
+		go func() {
+			defer mqWG.Done()
+			runOutboxRelay(ctx, relay, relayInterval, log)
+		}()
+		go func() {
+			defer mqWG.Done()
+			consumer.Run(ctx)
+		}()
+	}
+	startBackground()
+	defer func() {
+		done := make(chan struct{})
+		go func() { mqWG.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			log.Warn("等待跨工作台消息任务退出超时")
+		}
+		if broker != nil {
+			_ = broker.Close()
+		}
+	}()
+
 	modelName := cfg.ModelName
 	if agent, err := st.AgentByRole(ctx, "orchestrator"); err == nil && agent != nil && strings.TrimSpace(agent.ModelName) != "" {
 		modelName = agent.ModelName
@@ -69,15 +145,17 @@ func main() {
 		log.Info("审批缓存服务已就绪", "process_code", cfg.ApprovalProcessCode)
 	}
 
-	// 轮询模式（未开 Stream）下由 worker 负责补建项目目录。
-	dav := nextcloud.New(nextcloud.Config{
-		BaseURL: cfg.NextcloudBase, User: cfg.NextcloudUser, Password: cfg.NextcloudPassword,
-		Root: cfg.NextcloudRoot, Timeout: cfg.NextcloudTimeout,
-	})
 	if dav.Enabled() {
 		contractsync.ConfigureFiles(&contractsync.FileSync{
 			Store: st, DAV: dav, Commenter: approval, Cfg: cfg, Log: log,
 		})
+	}
+
+	if !cfg.AgentEnabled {
+		log.Info("智能体 worker 未启用（NWBD_WS_AGENT_ENABLED=false），仅运行跨工作台消息任务")
+		<-ctx.Done()
+		log.Info("worker 已停止")
+		return
 	}
 
 	interval := time.Duration(cfg.AgentIntervalSeconds) * time.Second
@@ -260,7 +338,7 @@ func handleTaskCompleted(ctx context.Context, st *store.Store, log *slog.Logger,
 
 	// 并行支线阶段：不评估阶段门禁、不推进下一阶段；任务全部完成时只更新自己的里程碑。
 	if isParallelStage(book, stage) {
-		return finishParallelStage(ctx, st, log, projectID, stage)
+		return finishParallelStage(ctx, st, log, cfg, projectID, stage)
 	}
 
 	// 跨阶段下发的任务或补做的历史任务，不属于当前阶段，不评估该阶段门禁。
@@ -570,7 +648,7 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		log.Info("阶段门禁未通过", "project", projectID, "stage", stage,
 			"missing", len(missing), "waiting", len(waiting), "pending", len(pending),
 			"no_delivery", len(noDelivery), "pending_review", len(pendingReview))
-		deriveAndEmit(ctx, st, log, projectID)
+		deriveAndEmit(ctx, st, log, cfg, projectID)
 		return nil
 	}
 
@@ -618,7 +696,7 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		emit(ctx, st, log, "agent", "", "stage.completed", "project", projectID, projectID, map[string]any{
 			"stage": stage, "gate_id": gateID,
 		})
-		deriveAndEmit(ctx, st, log, projectID)
+		deriveAndEmit(ctx, st, log, cfg, projectID)
 		return nil
 	}
 
@@ -679,13 +757,13 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 		return err
 	}
 	if !inserted {
-		deriveAndEmit(ctx, st, log, projectID)
+		deriveAndEmit(ctx, st, log, cfg, projectID)
 		return nil
 	}
 	log.Info("阶段门禁通过，已生成提议", "project", project.ID, "stage", stage, "next", nextStage, "risk", risk)
 
 	if risk != "L1" {
-		deriveAndEmit(ctx, st, log, projectID)
+		deriveAndEmit(ctx, st, log, cfg, projectID)
 		return nil
 	}
 
@@ -714,9 +792,31 @@ func evaluateStageGate(ctx context.Context, st *store.Store, log *slog.Logger, c
 	return nil
 }
 
-// deriveAndEmit 派生项目状态；变化时写事件。
-func deriveAndEmit(ctx context.Context, st *store.Store, log *slog.Logger, projectID string) {
-	status, changed, err := st.DeriveProjectStatus(ctx, projectID)
+// deriveAndEmit 派生项目状态；变化时写事件，并在同一事务内为自动结项写入 RabbitMQ 发件箱。
+func deriveAndEmit(ctx context.Context, st *store.Store, log *slog.Logger, cfg config.Config, projectID string) {
+	status, changed, err := st.DeriveProjectStatusWithOutbox(ctx, projectID,
+		func(info store.ProjectStatusInfo, changedAt time.Time) ([]store.OutboxInsert, error) {
+			if info.Status != "已结束" {
+				return nil, nil
+			}
+			source := strings.TrimSpace(cfg.ArchiveSource)
+			if source == "" {
+				source = wbmq.DefaultArchiveSource
+			}
+			return wbmq.BuildProjectEndedOutbox(wbmq.ProjectEndedOutboxInput{
+				ProjectID:     info.ID,
+				ProjectCode:   info.Code,
+				ProjectName:   info.Name,
+				DirName:       info.DirName,
+				Source:        source,
+				SenderStaffID: "",
+				NextcloudBase: cfg.NextcloudBase,
+				NextcloudRoot: cfg.NextcloudRoot,
+				QualityQueue:  cfg.MQQueueQuality,
+				GMOQueue:      cfg.MQQueueGMO,
+				Now:           changedAt,
+			})
+		})
 	if err != nil {
 		log.Warn("派生项目状态失败", "project", projectID, "error", err)
 		return
@@ -727,12 +827,27 @@ func deriveAndEmit(ctx context.Context, st *store.Store, log *slog.Logger, proje
 	emit(ctx, st, log, "agent", "", "project.status_changed", "project", projectID, projectID, map[string]any{
 		"to": status, "automatic": true,
 	})
-	if status == "已结束" {
-		// 自动结项也算归档完成，通知质量部。
-		qualitynotice.NotifyArchiveAsync(projectID)
-		projectnotice.NotifyClosedAsync(projectID)
-	}
 	log.Info("项目状态自动更新", "project", projectID, "status", status)
+}
+
+// runOutboxRelay 周期中继发件箱消息到 RabbitMQ。
+func runOutboxRelay(ctx context.Context, relay *wbmq.Relay, interval time.Duration, log *slog.Logger) {
+	log.Info("RabbitMQ 发件箱中继已启动", "interval", interval)
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		if _, err := relay.ProcessOnce(ctx); err != nil && ctx.Err() == nil {
+			log.Error("处理发件箱消息失败", "error", err)
+		}
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
 }
 
 // gateRiskLevel 按 playbook 门禁策略给「开启下一阶段」定级。
@@ -1712,7 +1827,7 @@ func executeStageStart(ctx context.Context, st *store.Store, log *slog.Logger, c
 		"action": d.Action, "stage": stage, "tasks": created,
 	})
 	log.Info("已执行提议", "project", project.ID, "stage", stage, "tasks", created, "decision", d.ID)
-	deriveAndEmit(ctx, st, log, project.ID)
+	deriveAndEmit(ctx, st, log, cfg, project.ID)
 	// 一个任务都没建起来（如必需任务全部被执行配置跳过）时，不会有任务完成事件来触发
 	// 门禁评估，推进链会卡死：这里直接评估门禁，把没有可执行任务的阶段放行到下一阶段。
 	if created == 0 && len(blocked) == 0 {

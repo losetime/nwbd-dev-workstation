@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,43 +25,6 @@ type InboundNotice struct {
 	RejectReason    string     `json:"reject_reason"`
 	DecidedAt       *time.Time `json:"decided_at"`
 	CreatedAt       time.Time  `json:"created_at"`
-}
-
-type InboundNoticeInput struct {
-	Source          string
-	Kind            string
-	ExternalEventID string
-	ProjectID       string
-	TaskID          string
-	TargetUserID    string
-	Title           string
-	Content         string
-	FileURL         string
-}
-
-func (s *Store) CreateInboundNotice(ctx context.Context, in InboundNoticeInput) (*InboundNotice, bool, error) {
-	id := NewID()
-	tag, err := s.pool.Exec(ctx, `
-		INSERT INTO inbound_notice (
-			id, source, kind, external_event_id, project_id, task_id, target_user_id,
-			title, content, file_url
-		) VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),$7,$8,$9,$10)
-		ON CONFLICT (source, external_event_id) DO NOTHING`,
-		id, in.Source, in.Kind, in.ExternalEventID, in.ProjectID, in.TaskID, in.TargetUserID,
-		truncateText(in.Title, 255), truncateText(in.Content, 1000), truncateText(in.FileURL, 1024),
-	)
-	if err != nil {
-		return nil, false, err
-	}
-	if tag.RowsAffected() == 0 {
-		existing, err := s.GetInboundNoticeByEvent(ctx, in.Source, in.ExternalEventID)
-		if err != nil {
-			return nil, false, err
-		}
-		return existing, true, nil
-	}
-	n, err := s.GetInboundNotice(ctx, id)
-	return n, false, err
 }
 
 const inboundNoticeColumns = `n.id, n.source, n.kind, n.external_event_id, n.project_id,
@@ -137,66 +99,63 @@ func (s *Store) ListPendingInboundNotices(ctx context.Context, userID string) ([
 	return out, rows.Err()
 }
 
-func (s *Store) DecideInboundNotice(ctx context.Context, id, userID, status, reason string) (*InboundNotice, error) {
-	row := s.pool.QueryRow(ctx, `
-		UPDATE inbound_notice
-		SET status = $3, reject_reason = $4, decided_at = now()
-		WHERE id = $1 AND target_user_id = $2 AND status = '待处理'
-		RETURNING id`, id, userID, status, truncateText(reason, 1000))
-	var outID string
-	if err := row.Scan(&outID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return s.GetInboundNotice(ctx, outID)
+// TaskEventInput 是随入站事项处理一起写入的任务时间线记录。
+type TaskEventInput struct {
+	TaskID    string
+	Type      string
+	Message   string
+	ActorID   string
+	ActorName string
+	Level     string
+	Attempt   int
 }
 
-// FindActiveTT34Task 定位项目下的采购清单(TT34)任务。
-// 规则：排除已废弃；优先未完成；若仍有多条则返回歧义错误。
-func (s *Store) FindActiveTT34Task(ctx context.Context, projectID string) (*BoardTask, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT `+boardTaskColumns+`
-		FROM task t
-		JOIN project p ON p.id = t.project_id
-		JOIN app_user u ON u.id = t.owner_id
-		LEFT JOIN app_user cu ON cu.id = t.created_by
-		WHERE t.project_id = $1 AND t.task_type_code = 'TT34' AND t.status <> '已废弃'
-		ORDER BY (t.status = '已完成') ASC, t.created_at DESC`, projectID)
+// DecideInboundNoticeWithOutbox 在事务内处理入站事项（确认/拒绝），
+// 同时写入外发消息发件箱（可选）和任务时间线（可选），返回更新后的事项。
+// 并发/重复操作时返回 (nil, nil)，不会重复写消息。
+func (s *Store) DecideInboundNoticeWithOutbox(
+	ctx context.Context, id, userID, status, reason string,
+	outbox *OutboxInsert, taskEvent *TaskEventInput,
+) (*InboundNotice, error) {
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := make([]BoardTask, 0, 4)
-	for rows.Next() {
-		t, err := scanBoardTask(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, t)
-	}
-	if err := rows.Err(); err != nil {
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
+		UPDATE inbound_notice
+		SET status = $3, reject_reason = $4, decided_at = now()
+		WHERE id = $1 AND target_user_id = $2 AND status = '待处理'`,
+		id, userID, status, truncateText(reason, 1000))
+	if err != nil {
 		return nil, err
 	}
-	if len(items) == 0 {
+	if tag.RowsAffected() == 0 {
 		return nil, nil
 	}
-	// 优先未完成的唯一一条
-	open := make([]BoardTask, 0, len(items))
-	for i := range items {
-		if items[i].Status != "已完成" {
-			open = append(open, items[i])
+	if outbox != nil {
+		if err := insertOutboxTx(ctx, tx, *outbox); err != nil {
+			return nil, err
 		}
 	}
-	pick := items
-	if len(open) > 0 {
-		pick = open
+	if taskEvent != nil && taskEvent.TaskID != "" {
+		level := taskEvent.Level
+		if level == "" {
+			level = "info"
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO task_event (id, task_id, type, message, actor_id, actor_name, level, attempt)
+			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, $8)`,
+			NewID(), taskEvent.TaskID, taskEvent.Type, taskEvent.Message,
+			taskEvent.ActorID, taskEvent.ActorName, level, taskEvent.Attempt); err != nil {
+			return nil, err
+		}
 	}
-	if len(pick) > 1 {
-		return nil, errors.New("项目下存在多个 TT34 采购任务，无法唯一定位")
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
 	}
-	return &pick[0], nil
+	return s.GetInboundNotice(ctx, id)
 }
 
 // LatestProcurementEventID 取任务下最近一次采购比价入站事件，用于只保留最新一次辅助任务。
@@ -212,12 +171,4 @@ func (s *Store) LatestProcurementEventID(ctx context.Context, taskID string) (st
 		return "", nil
 	}
 	return eventID, err
-}
-
-func normalizeInboundText(v string, max int) string {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return ""
-	}
-	return truncateText(v, max)
 }

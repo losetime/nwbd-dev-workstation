@@ -31,6 +31,7 @@ services:
     container_name: nwbd-ws-api
     environment:
       NWBD_WS_ENVIRONMENT: production
+      NWBD_WS_MQ_VHOST: nw-workbench
     # owner 决定保持 0.0.0.0，由阿里云安全组封 9092（不要对公网开放）
     ports:
       - "0.0.0.0:9092:8000"
@@ -85,6 +86,8 @@ services:
       NWBD_WS_ENVIRONMENT: production
       NWBD_WS_AGENT_ENABLED: "true"
       NWBD_WS_NOTIFY_INTERVAL_SECONDS: "60"
+      # 生产固定使用 nw-workbench vhost；其余连接参数来自 .env.server
+      NWBD_WS_MQ_VHOST: nw-workbench
     depends_on:
       api:
         condition: service_healthy

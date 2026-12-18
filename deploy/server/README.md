@@ -17,7 +17,9 @@
   - 不要使用或修改同一实例上的其他库
 - 文件：Nextcloud `https://files.workbench.nwbd.net`，根目录 `项目`
 - 预览：kkFileView `https://preview.workbench.nwbd.net`
+- RabbitMQ：`amqp://47.95.249.44:5672`，生产 vhost 固定 `nw-workbench`，账号 `rabbitmq_admin`（密码只放 `.env.server`）
 - 沙箱：`runner` 挂载 `/var/run/docker.sock`，按任务启动一次性 `nwbd-sandbox:latest` 容器
+- 跨工作台消息由 `worker` 进程负责：发件箱中继、消费 `nw-workbench-rd.events.queue`、采购智能核对准备作业
 
 ## 1. 发布前本地准备
 
@@ -85,8 +87,9 @@ docker save -o nwbd-sandbox-<版本>.tar nwbd-sandbox:latest
   - `NWBD_WS_LOGIN_REDIRECT=https://devpm.workbench.nwbd.net/login`
   - `NWBD_WS_CORS_ORIGINS=https://devpm.workbench.nwbd.net`
   - 数据库连接指向 `postgres-dev:5433/devpm_workbench`
-  - 钉钉登录/审批、Nextcloud、技能库、模型、预览、回调通知等凭据
-- 确认只有这一套新环境在运行；不要同时启动老服务器或第二个 `consumer`。
+  - 钉钉登录/审批、Nextcloud、技能库、模型、预览等凭据
+  - RabbitMQ 配置：`NWBD_WS_MQ_URL=amqp://47.95.249.44:5672/`、`NWBD_WS_MQ_VHOST=nw-workbench`、`NWBD_WS_MQ_USER=rabbitmq_admin`、`NWBD_WS_MQ_PASSWORD=<服务器密码>`；队列名可用默认值（`nw-workbench-rd/quality/gmo/production.events.queue`、`nw-workbench-rd.events.dlq`），无需再配置旧 HTTP 通知/入站凭据
+- 确认只有这一套新环境在运行；不要同时启动老服务器或第二个 `consumer`；不要连接或发布到总入口队列 `nw-workbench.events.queue`。
 
 ## 3. 发版步骤
 
@@ -106,7 +109,7 @@ docker load -i /docker_images/nwbd-dev-workstation/nwbd-sandbox-<版本>.tar
 1. 先停止新环境应用容器，确保没有数据库连接占用；
 2. 只删除并重建 `devpm_workbench` 数据库，保留 `nwbd_devpm` 用户和密码；
 3. **不要动 `postgres-dev` 实例上的其他数据库**；
-4. 启动新版 `api`，由它自动执行 0001–当前最新（当前为 `0098_task_package_execution_status`）迁移。
+4. 启动新版 `api`，由它自动执行 0001–当前最新（当前为 `0103_mq_workbench`，新增 `mq_outbox`、`mq_processed_event`、`task_assist_prepare_job`）迁移。
 
 ### 3.3 启动服务
 
@@ -162,7 +165,7 @@ install/install-nwai.ps1
 
 ### 本次任务包与 MCP 改动
 
-- [ ] 数据库迁移到 0098；`task_package` 有 `status_description`、`status_updated_at`
+- [ ] 数据库迁移到 `0103_mq_workbench`；存在 `mq_outbox`、`mq_processed_event`、`task_assist_prepare_job`，且 `task_package` 有 `status_description`、`status_updated_at`
 - [ ] 任务包状态只有 `待执行 / 执行中 / 已完成`
 - [ ] 任务包下方显示最新状态描述、任务包名称、更新时间，更新时覆盖旧描述
 - [ ] 编码/自测试任务页面不显示待确认产出和右下角文件产出区
@@ -178,7 +181,11 @@ install/install-nwai.ps1
 - [ ] 文件预览 `/onlinePreview` 正常
 - [ ] `/mock/` 能打开，种子/清空测试数据正常
 - [ ] `consumer` 日志中 Stream 建连/重连后的审批缓存补账无报错
-- [ ] 项目结束通知、质量部通知、采购比价接口正常
+- [ ] `worker` 日志显示 RabbitMQ 队列已就绪、发件箱中继/消费者/准备作业循环已启动
+- [ ] 旧 `nw-workbench.events.queue` 未被发布或消费；生产队列 `nw-workbench-quality/gmo/production.events.queue`、`nw-workbench-rd.events.queue` 与死信队列 `nw-workbench-rd.events.dlq` 均为 durable
+- [ ] 项目结束（手动/自动）后 `mq_outbox` 先有两条 `pending` 消息，发布成功后变为 `sent`（`rd.project.archived` / `rd.project.closed`）
+- [ ] 比价确认/拒绝后接口立即返回成功，`mq_outbox` 生成 `rd.price_compare.result` 并变为 `sent`
+- [ ] 向研发队列投递测试事件后创建对应入站事项/待办与智能核对准备作业；重复投递同一 `eventKey` 不重复创建
 
 ## 5. 回滚说明
 

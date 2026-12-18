@@ -17,7 +17,6 @@ import (
 	"nwbd-dev-workstation/internal/nextcloud"
 	"nwbd-dev-workstation/internal/org"
 	"nwbd-dev-workstation/internal/preview"
-	"nwbd-dev-workstation/internal/productionresult"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
 )
@@ -32,10 +31,8 @@ type API struct {
 	skills        *skills.Client
 	approvalCache *approvalcache.Service
 	preview       *preview.Signer
-	// production 比价结果回传生产部（出站），见 docs/生产部-比价结果回传对接.md
-	production *productionresult.Client
-	log        *slog.Logger
-	startedAt  time.Time
+	log           *slog.Logger
+	startedAt     time.Time
 }
 
 // New 构造 API。
@@ -54,11 +51,6 @@ func New(
 		dav: davClient, skills: skillsClient, approvalCache: approvalCache,
 		log: log, startedAt: time.Now(),
 		preview: preview.NewSigner(cfg.PreviewSecret, time.Duration(cfg.PreviewTTLSeconds)*time.Second),
-		production: productionresult.New(productionresult.Config{
-			BaseURL:   cfg.ProductionResultBaseURL,
-			AppID:     cfg.ProductionResultAppID,
-			AppSecret: cfg.ProductionResultAppSecret,
-		}),
 	}
 }
 
@@ -95,8 +87,6 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("PATCH /api/notifications/{id}/read", a.markNotificationRead)
 	mux.HandleFunc("POST /api/notifications/read-all", a.markAllNotificationsRead)
 
-	mux.HandleFunc("POST /api/public/integrations/procurement/price-compare", a.receiveProcurementPriceCompare)
-	mux.HandleFunc("POST /api/public/integrations/quality/review-rejected", a.receiveQualityReviewRejected)
 	mux.HandleFunc("POST /api/inbound-notices/{id}/confirm", a.confirmInboundNotice)
 	mux.HandleFunc("POST /api/inbound-notices/{id}/reject", a.rejectInboundNotice)
 
