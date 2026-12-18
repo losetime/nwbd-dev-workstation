@@ -67,6 +67,7 @@ services:
       NWBD_WS_ENVIRONMENT: test
       NWBD_WS_APPROVAL_API_BASE: http://mock-approval:8788
       NWBD_WS_MQ_VHOST: nw-workbench
+      NWBD_WS_OA_ENABLED: "false"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/health"]
       interval: 30s
