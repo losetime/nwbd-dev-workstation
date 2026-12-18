@@ -16,8 +16,13 @@ func (s *Store) ClaimAgentTask(ctx context.Context, agentID string, lease time.D
 	if lease <= 0 {
 		lease = 30 * time.Minute
 	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var id string
-	err := s.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		UPDATE task SET
 			executor_claimed_at = now(),
 			executor_actor_id = $1,
@@ -42,6 +47,12 @@ func (s *Store) ClaimAgentTask(ctx context.Context, agentID string, lease time.D
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := s.enqueueOATaskStatusTx(ctx, tx, id); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return s.GetBoardTask(ctx, id)

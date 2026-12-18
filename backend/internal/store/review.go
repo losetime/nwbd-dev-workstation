@@ -101,13 +101,23 @@ func (s *Store) ApplyReviewPass(ctx context.Context, taskID string) error {
 
 // ApplyReviewRework 返工：清空复核状态、写回意见，交给执行者下一轮。
 func (s *Store) ApplyReviewRework(ctx context.Context, taskID, comments string, round int) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
 		UPDATE task SET review_status = '', review_rounds = $2, executor_feedback = $3,
 			review_claimed_at = NULL, executor_claimed_at = NULL, status = '进行中',
 			agent_state = CASE WHEN executor_actor_id IS NOT NULL THEN '待执行' ELSE '' END,
 			updated_at = now()
-		WHERE id = $1`, taskID, round, comments)
-	return err
+		WHERE id = $1`, taskID, round, comments); err != nil {
+		return err
+	}
+	if err := s.enqueueOATaskStatusTx(ctx, tx, taskID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // ApplyReviewPendingConfirm 复核通过但需要项目经理确认（高风险/升级）。

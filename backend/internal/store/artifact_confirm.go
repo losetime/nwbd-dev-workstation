@@ -206,8 +206,13 @@ func (s *Store) ClearTaskRestart(ctx context.Context, taskID string) error {
 
 // StartTaskRestart 通用任务重启：轮次 +1，重新进入执行。
 func (s *Store) StartTaskRestart(ctx context.Context, taskID string) (int, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var attempt int
-	err := s.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		UPDATE task SET
 			status = '进行中',
 			attempt_count = attempt_count + 1,
@@ -231,7 +236,16 @@ func (s *Store) StartTaskRestart(ctx context.Context, taskID string) (int, error
 			updated_at = now()
 		WHERE id = $1
 		RETURNING attempt_count`, taskID).Scan(&attempt)
-	return attempt, err
+	if err != nil {
+		return 0, err
+	}
+	if err := s.enqueueOATaskStatusTx(ctx, tx, taskID); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return attempt, nil
 }
 
 // ArtifactConfirmTaskRow 是按任务合并的产出待确认待办。

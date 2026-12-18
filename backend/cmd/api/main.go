@@ -22,6 +22,7 @@ import (
 	"nwbd-dev-workstation/internal/dingtalk"
 	"nwbd-dev-workstation/internal/logging"
 	"nwbd-dev-workstation/internal/nextcloud"
+	"nwbd-dev-workstation/internal/oa"
 	"nwbd-dev-workstation/internal/org"
 	"nwbd-dev-workstation/internal/skills"
 	"nwbd-dev-workstation/internal/store"
@@ -52,10 +53,27 @@ func main() {
 	log.Info("数据库迁移完成")
 
 	st := store.New(pool)
+	st.SetOATaskSyncEnabled(cfg.OATaskSyncEnabled)
 	client := dingtalk.NewClient(cfg)
 	approvalClient := dingtalk.NewApprovalClient(cfg)
 	approvalCache := approvalcache.New(st, approvalClient, cfg, log)
 	authService := auth.NewService(cfg, st, client, log)
+	var oaClient *oa.Client
+	if cfg.OAEnabled {
+		if !cfg.OACredentialsReady() {
+			log.Warn("NWBD_WS_OA_ENABLED=true 但未配置 NWBD_WS_OA_APP_ID / NWBD_WS_OA_APP_SECRET，总体调用将失败关闭")
+		}
+		oaClient = oa.NewClient(oa.Options{
+			BaseURL:        cfg.OABaseURL,
+			AppID:          cfg.OAAppID,
+			AppSecret:      cfg.OAAppSecret,
+			Workspace:      cfg.OAWorkspace,
+			ConnectTimeout: cfg.OATimeoutConnect,
+			ReadTimeout:    cfg.OATimeoutRead,
+			Log:            log,
+		})
+		authService.SetOAClient(oaClient)
+	}
 	skillsClient := skills.NewClient(cfg.SkillsBase, cfg.SkillsToken, cfg.SkillsTimeout)
 
 	// 手工补建/同步项目目录时也要能落到 Nextcloud。
@@ -71,7 +89,11 @@ func main() {
 
 	orgService := org.NewService(st, client, log)
 
-	handler := api.New(cfg, st, authService, orgService, dav, skillsClient, approvalCache, log).Router()
+	apiHandler := api.New(cfg, st, authService, orgService, dav, skillsClient, approvalCache, log)
+	if oaClient != nil {
+		apiHandler.SetOAClient(oaClient)
+	}
+	handler := apiHandler.Router()
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           handler,

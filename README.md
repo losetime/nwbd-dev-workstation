@@ -51,6 +51,21 @@
 - 出站使用事务性发件箱（`mq_outbox`），入站消费带 `(eventType, eventKey)` 幂等与死信队列 `nw-workbench-rd.events.dlq`；发件箱中继、研发队列消费与准备作业均由 `worker` 进程执行
 - 生产 vhost `nw-workbench`，本地 vhost `nw-workbench-dev`；总入口队列 `nw-workbench.events.queue` 本系统不使用
 
+### 总体工作台对接（feature flag 默认关闭）
+- 对接总体工作台（`$OA=https://workbench.nwbd.net`，工作台 code `rd`）：正向 SSO 入口 `/sso-entry`、钉钉扫码经总体 `identity/resolve`、反向「回到总体」`tickets/issue`、能力快照与写操作实时 `check`、任务镜像 `tasks/create` + `tasks/report`（含 409 日志排查）、每日账号对账
+- 开关与配置全部通过环境变量控制，默认关闭时保持原有本地钉钉登录/UI 权限/任务行为：
+  - `NWBD_WS_OA_ENABLED`（默认 `false`）开启总体身份/SSO/钉钉 resolve/写操作 check/回到总体
+  - `NWBD_WS_OA_TASK_SYNC_ENABLED`（默认 `false`）开启 worker 任务镜像 outbox 发送（任务写入钩子只在该开关打开时写 `oa_task_mirror`/`oa_outbox`）
+  - `NWBD_WS_OA_RECONCILE_ENABLED`（默认 `false`）开启 worker 每日账号对账（`NWBD_WS_OA_RECONCILE_INTERVAL_HOURS` 默认 24）
+  - `NWBD_WS_OA_APP_ID` / `NWBD_WS_OA_APP_SECRET` 只放服务器/本地 `.env`，不入库、不打印日志、不进前端
+- 能力注册表固定 9 项（`project-board` / `task-board` / `todo-center` / `resource-view` / `risk-board` / `change-board` / `help-center` / `admin-console` / `agent-center`，version 1）；`oa-report` CLI 全量上报 `POST /api/sso/capabilities/report`（不传 `workspace`），上报后需总体管理员裁决授权后生效
+- 会话来源记录在 `auth_token.source`：SSO `2h`（`NWBD_WS_OA_SSO_SESSION_HOURS`）、钉钉扫码 `30d`（`NWBD_WS_OA_DINGTALK_SESSION_DAYS`）；退出仅清本地会话
+- 本地账号按 `staff_id` 关联：`name`/`dept`/`sub_unit_id`/`role_ids`/`oa_capabilities`/`oa_synced_at` 每次登录覆盖，`job_type`/`level`/`title` 保留本地；`dingtalk_userid` 可回填；`staffId` 与 `dingtalkUserId` 命中不同本地账号或 `staffId` 冲突时拒绝登录/SSO 并提示管理员人工处理，不自动合并
+- 写操作 `check` 失败关闭：`allowed=false` 返回 403 并展示总体 `reason`；网络/超时/5xx/响应异常返回 503「权限校验服务暂不可用，请稍后重试」；不缓存、不校验 GET；项目新建/编辑与合同同步等客户/合同金额敏感操作按 `CONFIDENTIAL` 校验，其余默认 `INTERNAL`
+- 任务登记范围：`task_type_code` 为 `TT01–TT34` 且全部参与人（负责人/创建人/项目参与中成员）为研发部在职人员；跳过 DT01–DT04、非研发部参与人与非 TT 类型（04 审批走钉钉，不是任务类型）；`requestId` 确定性生成并复用；409 不重试并调用 `tasks/logs` 记录诊断
+- 数据库迁移 `0104_oa_integration`：`app_user` 扩展（`staff_id` 部分唯一索引、`sub_unit_id`、`role_ids`、`oa_capabilities`、`oa_synced_at`、`dingtalk_userid` 允许 NULL）、`auth_token.source`、`oa_task_mirror`、`oa_outbox`
+- 相关接口：`POST /api/auth/sso/exchange`（公开，票据换本地会话）、`POST /api/auth/dingtalk/exchange`（开启 OA 后走 resolve）、`POST /api/auth/oa-return`（已登录，返回 `targetUrl` 原样跳转）、`GET /api/auth/me`（含 `staffId`/`subUnitId`/`roleIds`/`capabilities`/`oaEnabled`）、`GET /api/auth/config`（公开 `oaEnabled`/`oaBaseUrl`）
+
 ### MCP 与本地编码（nwai）
 - 平台向 Agent 提供通用 stdio MCP 连接清单：`GET /api/mcp/manifest`（免登录）
 - 编码/自测试任务（TT18/TT19）详情页展示「安装与配置 MCP」步骤：复制清单、注册 `nwbd` MCP、`auth_start`/`auth_status` 授权、`project_repo_bind` 绑定仓库、`task_list`/`task_packages`/`task_pull` 拉取任务包
@@ -68,6 +83,7 @@ nwbd-dev-workstation/
 │  ├─ cmd/runner/               平台任务执行器、技能沙箱调度、MCP/nwai 接口
 │  ├─ cmd/consumer/             钉钉审批事件流消费者
 │  ├─ cmd/reconcile/            手动审批缓存补账 CLI
+│  ├─ cmd/oa-report/            总体能力清单全量上报 CLI
 │  ├─ cmd/mock-approval/        本地 mock 审批服务
 │  ├─ cmd/rebuild/             基于审批缓存的合同项目重建 CLI
 │  ├─ internal/
@@ -80,6 +96,7 @@ nwbd-dev-workstation/
 │  │  ├─ skills/                技能库客户端、清单解析、技能输入计划
 │  │  ├─ deposit/ nextcloud/ filedir/ 项目文件与 Nextcloud 归档
 │  │  ├─ wbmq/                 跨工作台 RabbitMQ 消息契约、中继、消费者与死信
+│  │  ├─ oa/  oatask/  oasync/ 总体工作台客户端/能力注册表、任务镜像 outbox、每日账号对账
 │  │  ├─ assistprep/           采购比价智能核对辅助任务准备作业
 │  │  ├─ procurement/          采购审批
 │  │  ├─ metrics/ approvalsync/ contractsync/ planapproval/
@@ -168,6 +185,15 @@ docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml u
 | `NWBD_WS_MQ_URL` / `NWBD_WS_MQ_VHOST` / `NWBD_WS_MQ_USER` / `NWBD_WS_MQ_PASSWORD` | RabbitMQ 连接（生产 vhost `nw-workbench`，本地 `nw-workbench-dev`；密码仅放未入库 `.env`） |
 | `NWBD_WS_MQ_QUEUE_RD` / `_QUALITY` / `_GMO` / `_PRODUCTION` / `_RD_DLQ` | 四个工作台事件队列与研发死信队列名覆盖（默认 `nw-workbench-*.events.queue` / `nw-workbench-rd.events.dlq`） |
 | `NWBD_WS_QUALITY_NOTICE_SOURCE` | 项目归档消息 `data.source`，默认 `rd-workbench` |
+| `NWBD_WS_OA_ENABLED` | 总体身份/权限总开关（默认 `false`；开启后走总体 SSO、钉钉 resolve、写操作 check、回到总体） |
+| `NWBD_WS_OA_BASE_URL` | 总体工作台基址，默认 `https://workbench.nwbd.net` |
+| `NWBD_WS_OA_APP_ID` / `NWBD_WS_OA_APP_SECRET` | 总体签发的应用凭据（线下获取，只放未入库 `.env`） |
+| `NWBD_WS_OA_WORKSPACE` | 工作台 code，默认 `rd` |
+| `NWBD_WS_OA_TIMEOUT_CONNECT_SECONDS` / `NWBD_WS_OA_TIMEOUT_READ_SECONDS` | 总体连接/读取超时，默认 `5` / `10` 秒 |
+| `NWBD_WS_OA_TASK_SYNC_ENABLED` / `NWBD_WS_OA_RECONCILE_ENABLED` | 任务镜像 outbox 发送与每日账号对账开关（默认 `false`；需 `worker` 进程） |
+| `NWBD_WS_OA_RECONCILE_INTERVAL_HOURS` | 账号对账间隔小时，默认 `24` |
+| `NWBD_WS_OA_SSO_SESSION_HOURS` / `NWBD_WS_OA_DINGTALK_SESSION_DAYS` | SSO 会话 2 小时 / 钉钉扫码会话 30 天 |
+| `NWBD_WS_OA_CAPABILITY_REPORT_ENABLED` | 可选：管理端能力上报开关占位（CLI `oa-report` 可直接执行） |
 | `NWBD_WS_MQ_PREFETCH` / `NWBD_WS_MQ_OUTBOX_MAX_ATTEMPTS` / `NWBD_WS_MQ_CONSUMER_MAX_ATTEMPTS` / `NWBD_WS_MQ_OUTBOX_INTERVAL_SECONDS` / `NWBD_WS_MQ_CONSUMER_RETRY_BASE_SECONDS` | 消费并发、发件箱与消费者重试、中继间隔等可选调优 |
 | `NWBD_WS_NWAI_ENABLED` / `_MODEL_SHARE` / `_VERSION` / `_MIN_OPENCODE` | MCP/本地执行端配置 |
 | `ACT_AS_ENABLED` | 页头切换用户（本地测试） |
@@ -183,7 +209,9 @@ docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml u
 |---|---|---|
 | GET | `/api/health` / `/api/ready` | 健康检查 |
 | GET | `/api/mcp/manifest` | MCP 连接清单（免登录） |
-| GET | `/api/auth/config` / `/api/auth/me` | 登录配置、当前用户 |
+| GET | `/api/auth/config` / `/api/auth/me` | 登录配置、当前用户（含总体 `capabilities` 快照） |
+| POST | `/api/auth/sso/exchange` | 总体正向票据换本地 SSO 会话（公开；错误原样展示总体 message） |
+| POST | `/api/auth/oa-return` | 领取回跳总体一次性票据，返回 `targetUrl`/`workspace`/`expiresAt` |
 | POST | `/api/auth/device` / `/api/auth/device/poll` | 设备码授权登录 |
 | GET | `/api/nwai/authorize/info` / `/api/nwai/model` / `/api/nwai/version` | nwai 授权与模型配置 |
 | GET/POST | `/api/projects`、`/api/projects/{id}` | 项目列表/创建/详情 |
@@ -211,6 +239,7 @@ docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml u
 ## 7. 相关文档
 
 - `docs/P0-模型与接口.md`：数据模型、枚举、权限、接口与计算口径
+- `docs/部门工作台对接-总体实施方案.md`、`docs/部门工作台对接-实施口径与待办.md`、`docs/部门工作台对接-研发侧答复回执.md`：总体工作台对接方案、口径与回执
 - `docs/审批模拟服务.md`：本地审批模拟服务说明
 - `docs/工时统计规则.md`、`docs/待办-技能输入契约.md`
 - `docs/工作台消息队列对接规范.md`：跨工作台 RabbitMQ 固定消息契约、事件清单、ack/幂等/重试/DLQ 规则

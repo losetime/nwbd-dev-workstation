@@ -87,7 +87,10 @@ docker compose logs --tail=100 consumer
 注意：
 
 - `api`、`consumer` 各只能有一个；
-- 首次启动空库会自动执行全部迁移（当前最新 `0103_mq_workbench`，新建 `mq_outbox`、`mq_processed_event`、`task_assist_prepare_job`）；
+- 首次启动空库会自动执行全部迁移（当前最新 `0104_oa_integration`，新增总体对接用户字段/会话来源/`oa_task_mirror`/`oa_outbox`；`0103` 为 MQ 发件箱相关表）；
+- 总体工作台对接默认关闭；拿到总体线下签发的 `NWBD_WS_OA_APP_ID` / `NWBD_WS_OA_APP_SECRET` 并在总体登记 `url_base=https://rd.workbench.nwbd.net` 后，按顺序在 `.env` 打开：先 `NWBD_WS_OA_ENABLED=true`（SSO/钉钉 resolve/写操作 check/回到总体），联调通过后再开 `NWBD_WS_OA_TASK_SYNC_ENABLED=true` 与 `NWBD_WS_OA_RECONCILE_ENABLED=true`（需重启 `api` 与 `worker`）；凭据只放服务器 `.env`，不要提交到仓库；
+- 执行 `docker compose exec api /usr/local/bin/oa-report` 可全量上报 9 项能力清单（不传 workspace），上报后需总体管理员裁决授权后菜单/写操作才生效；
+- `/sso-entry` 位于前端 nginx 根路径，现有 `try_files $uri $uri/ /index.html` SPA fallback 已覆盖；确认 `worker` 启用了总体任务同步/对账开关后再发布；
 - 当前生产环境 `NWBD_WS_ACT_AS_ENABLED=true`（页头切换用户）；如不需要可改为 `false` 后重启 `api`；
 - 钉钉登录回调已登记为 `https://rd.workbench.nwbd.net/login`；
 - `.env` 需配置 RabbitMQ 连接：`NWBD_WS_MQ_URL=amqp://47.95.249.44:5672/`、`NWBD_WS_MQ_VHOST=nw-workbench`、`NWBD_WS_MQ_USER=rabbitmq_admin`、`NWBD_WS_MQ_PASSWORD=<服务器密码>`；队列名可用默认值（`nw-workbench-rd/quality/gmo/production.events.queue`、`nw-workbench-rd.events.dlq`），无需再配置旧 HTTP 通知/入站凭据；
@@ -107,7 +110,8 @@ docker compose logs --tail=100 consumer
 - [ ] 模型任务可执行，runner 能启动 `nw-workbench-rd-sandbox:latest`
 - [ ] `https://rd.workbench.nwbd.net/mock/` 需要 Basic Auth 且可正常打开
 - [ ] 人员管理页“同步通讯录”正常
-- [ ] 数据库迁移到 `0103_mq_workbench`；存在 `mq_outbox`、`mq_processed_event`、`task_assist_prepare_job`
+- [ ] 数据库迁移到 `0104_oa_integration`；存在 `mq_outbox`、`mq_processed_event`、`task_assist_prepare_job`、`oa_task_mirror`、`oa_outbox` 与 `app_user.staff_id` 唯一索引
+- [ ] 开启 `NWBD_WS_OA_ENABLED` 后「回到总体」可用、写操作 check 生效；关闭时保持旧登录与 ui_perms 行为
 - [ ] `worker` 日志显示 RabbitMQ 队列已就绪、发件箱中继/消费者/准备作业循环已启动
 - [ ] 不向 `nw-workbench.events.queue` 发布或消费；生产队列 `nw-workbench-quality/gmo/production.events.queue`、`nw-workbench-rd.events.queue` 与死信队列 `nw-workbench-rd.events.dlq` 均为 durable
 - [ ] 项目结束（手动/自动）后 `mq_outbox` 先有两条 `pending` 消息，发布成功后变为 `sent`（`rd.project.archived` / `rd.project.closed`）

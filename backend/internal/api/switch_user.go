@@ -69,5 +69,5 @@ func (a *API) switchUser(w http.ResponseWriter, r *http.Request) {
 		Secure:   a.cookieSecure(),
 		SameSite: http.SameSiteLaxMode,
 	})
-	writeOK(w, map[string]any{"ok": true, "user": userView(user), "token": token})
+	writeOK(w, map[string]any{"ok": true, "user": a.userView(user), "token": token})
 }

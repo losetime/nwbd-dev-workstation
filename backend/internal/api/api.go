@@ -15,6 +15,7 @@ import (
 	"nwbd-dev-workstation/internal/auth"
 	"nwbd-dev-workstation/internal/config"
 	"nwbd-dev-workstation/internal/nextcloud"
+	"nwbd-dev-workstation/internal/oa"
 	"nwbd-dev-workstation/internal/org"
 	"nwbd-dev-workstation/internal/preview"
 	"nwbd-dev-workstation/internal/skills"
@@ -27,6 +28,7 @@ type API struct {
 	store         *store.Store
 	auth          *auth.Service
 	org           *org.Service
+	oa            *oa.Client
 	dav           *nextcloud.Client
 	skills        *skills.Client
 	approvalCache *approvalcache.Service
@@ -34,6 +36,9 @@ type API struct {
 	log           *slog.Logger
 	startedAt     time.Time
 }
+
+// SetOAClient 注入总体工作台客户端（NWBD_WS_OA_ENABLED=true 时用于写操作 check）。
+func (a *API) SetOAClient(client *oa.Client) { a.oa = client }
 
 // New 构造 API。
 func New(
@@ -74,6 +79,8 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("POST /api/auth/device", a.startDevice)
 	mux.HandleFunc("POST /api/auth/device/poll", a.pollDevice)
 	mux.HandleFunc("POST /api/auth/dingtalk/exchange", a.exchangeLogin)
+	mux.HandleFunc("POST /api/auth/sso/exchange", a.ssoExchange)
+	mux.HandleFunc("POST /api/auth/oa-return", a.oaReturn)
 	mux.HandleFunc("GET /api/auth/me", a.me)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	// nwai 本地执行端：浏览器授权 + 模型配置 + 版本
@@ -225,7 +232,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/personnel-candidates", a.listPersonnelCandidates)
 	mux.HandleFunc("PUT /api/projects/{id}/personnel", a.saveProjectPersonnel)
 
-	return a.withRecover(a.withCORS(a.withLogging(a.withAuth(mux))))
+	return a.withRecover(a.withCORS(a.withLogging(a.withAuth(a.withOACheck(mux)))))
 }
 
 // cookieSecure 决定 Cookie 是否带 Secure：本地 http 访问时不能带，否则浏览器直接丢弃。

@@ -8,10 +8,12 @@ import RiskCreateModal from "@/components/risk/RiskCreateModal.vue";
 import type { RiskProjectOption } from "@/components/risk/types";
 import Modal from "@/components/ui/Modal.vue";
 import StatCard from "@/components/ui/StatCard.vue";
+import { useCapabilities } from "@/composables/useCapabilities";
 import { useToast } from "@/composables/useToast";
 import { fmtDate } from "@/utils/project";
 
 const router = useRouter();
+const { has: hasCap } = useCapabilities();
 
 const loading = ref(true);
 const error = ref("");
@@ -110,7 +112,7 @@ onMounted(() => {
                     @keyup.enter="load"
                 />
                 <button class="btn-quiet !py-1 text-[12px]" type="button" @click="load">查询</button>
-                <button v-if="canCreate" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openCreate">+ 登记风险</button>
+                <button v-if="canCreate && hasCap('risk-board', 'CREATE')" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openCreate">+ 登记风险</button>
             </div>
         </header>
 

@@ -500,6 +500,9 @@ func (s *Store) StartAttempt(ctx context.Context, taskID string) (int, bool, err
 		WHERE id = $1`, taskID, attempt); err != nil {
 		return 0, false, err
 	}
+	if err := s.enqueueOATaskStatusTx(ctx, tx, taskID); err != nil {
+		return 0, false, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, false, err
 	}
@@ -601,7 +604,12 @@ func (s *Store) UpdateTaskContent(ctx context.Context, id string, in TaskEditInp
 // 产出由服务端按执行轮次选取：只收「本次执行」（attempt = attempt_count）上传的产出，
 // 历史轮次或任务建立时留下的文件不会串进本次结果。
 func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor string) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 		UPDATE task SET status = $2,
 			result_summary = NULLIF($3, ''),
 			result_artifacts = COALESCE((
@@ -620,11 +628,20 @@ func (s *Store) CompleteTask(ctx context.Context, id, status, summary, actor str
 			updated_at = now()
 		WHERE id = $1 AND status <> '已废弃'`,
 		id, status, summary, actor)
-	if err == nil {
-		_ = s.CleanupSkillInputs(ctx, id)
-		_ = s.AutoSettleLaborOnComplete(ctx, id, "", actor)
+	if err != nil {
+		return err
 	}
-	return err
+	if tag.RowsAffected() > 0 {
+		if err := s.enqueueOATaskStatusTx(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	_ = s.CleanupSkillInputs(ctx, id)
+	_ = s.AutoSettleLaborOnComplete(ctx, id, "", actor)
+	return nil
 }
 
 // TaskArtifact 是任务产出物，文件本体在 nwbd-file-manage。

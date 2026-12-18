@@ -8,9 +8,11 @@ import ChangeCreateModal from "@/components/change/ChangeCreateModal.vue";
 import ChangeDetailModal from "@/components/change/ChangeDetailModal.vue";
 import type { ProjectOption } from "@/components/change/types";
 import StatCard from "@/components/ui/StatCard.vue";
+import { useCapabilities } from "@/composables/useCapabilities";
 import { useToast } from "@/composables/useToast";
 import { fmtDate } from "@/utils/project";
 
+const { has: hasCap } = useCapabilities();
 const loading = ref(true);
 const error = ref("");
 const items = ref<ChangeRecord[]>([]);
@@ -89,7 +91,7 @@ onMounted(() => {
                     <option value="已否决">已否决</option>
                     <option value="已撤销">已撤销</option>
                 </select>
-                <button v-if="canCreate" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openCreate">+ 发起变更</button>
+                <button v-if="canCreate && hasCap('change-board', 'CREATE')" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openCreate">+ 发起变更</button>
             </div>
         </header>
 

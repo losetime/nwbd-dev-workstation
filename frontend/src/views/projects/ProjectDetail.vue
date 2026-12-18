@@ -51,6 +51,7 @@ import FilePreview from "@/components/file/FilePreview.vue";
 import { PROJECT_PLAN_CODE, emptyTaskForm, type TaskFormModel } from "@/components/task/types";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import Modal from "@/components/ui/Modal.vue";
+import { useCapabilities } from "@/composables/useCapabilities";
 import { useToast } from "@/composables/useToast";
 import { useAuth } from "@/store/auth";
 import { PROJECT_ROLES, PROJECT_STATUSES, RISK_FLAGS, fmtDate, fmtWan, riskTone, statusTone } from "@/utils/project";
@@ -76,6 +77,7 @@ const rebuildingDir = ref(false);
 
 const project = computed(() => detail.value?.project ?? null);
 const canManage = computed(() => detail.value?.can_manage === true);
+const { has: hasCap } = useCapabilities();
 const hasPendingStart = computed(
     () => (detail.value?.pending_decisions ?? []).some((d) => d.action === "project.start"),
 );
@@ -1094,7 +1096,7 @@ onUnmounted(() => {
                 </div>
 
                 <div v-if="canManage || isBoss" class="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-                    <button v-if="canManage" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
+                    <button v-if="canManage && hasCap('task-board', 'CREATE')" class="btn-solid !py-1.5 text-[12px]" type="button" @click="openTask">+ 下发任务</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openInfo">编辑信息</button>
                     <button v-if="isBoss" class="btn-quiet !py-1.5 text-[12px]" type="button" @click="openStatus">
                         状态：{{ project.status }}
@@ -1458,7 +1460,7 @@ onUnmounted(() => {
                             <template v-if="riskSummary.high"> · <span class="text-danger">高等级 {{ riskSummary.high }} 项</span></template>
                         </p>
                     </div>
-                    <button v-if="canManage" class="btn-quiet !py-1 text-[11.5px]" type="button" @click="openRiskCreate">
+                    <button v-if="canManage && hasCap('risk-board', 'CREATE')" class="btn-quiet !py-1 text-[11.5px]" type="button" @click="openRiskCreate">
                         + 登记风险
                     </button>
                 </header>
@@ -1497,7 +1499,7 @@ onUnmounted(() => {
                         <h3 class="font-display text-[15px] text-ink">⑤ 项目变更</h3>
                         <p class="text-[11px] text-ink-faint">共 {{ changes.length }} 条</p>
                     </div>
-                    <button v-if="canManage" class="btn-quiet !py-1 text-[11.5px]" type="button" @click="changeOpen = true">
+                    <button v-if="canManage && hasCap('change-board', 'CREATE')" class="btn-quiet !py-1 text-[11.5px]" type="button" @click="changeOpen = true">
                         + 发起变更
                     </button>
                 </header>
