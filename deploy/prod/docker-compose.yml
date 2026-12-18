@@ -1,22 +1,16 @@
-# 新服务器（47.95.249.44）部署用 compose
-#
-# 约定（与阿福确认过）：
-# - 前端走共享 nginx 静态目录，不起 web 容器
-# - 数据库用 postgres-dev（宿主 5433），api 发布宿主 9092
-# - 同一个镜像跑 api / consumer / worker / runner
-# - 测试环境额外跑 api-mock + mock-approval，提供种子项目/清空数据；
-#   主 api 仍走真实钉钉审批，api-mock 只给 mock 控制台用
-#
-# 用法：
-#   docker compose -f docker-compose.server.yml up -d
+# 正式环境（47.95.249.44）
+# 工程名：nw-workbench-rd
+# 前端：nw-workbench-rd-web（宿主 9020）
+# 后端：nw-workbench-rd-api（宿主 9021）
+# 说明：本文件只用于正式环境；启动前需准备好同目录 .env 与 model.env。
+# 运行目录：/docker_images/nw-workbench-rd/prod
 
-name: nwbd-dev-workstation
+name: nw-workbench-rd
 
 x-service-defaults: &defaults
-  image: nwbd-dev-workstation-api:latest
   restart: unless-stopped
   env_file:
-    - .env.server
+    - .env
   extra_hosts:
     - "host.docker.internal:host-gateway"
   logging:
@@ -26,14 +20,33 @@ x-service-defaults: &defaults
       max-file: "3"
 
 services:
+  web:
+    <<: *defaults
+    image: nw-workbench-rd-web:latest
+    container_name: nw-workbench-rd-web
+    ports:
+      - "0.0.0.0:9020:80"
+    volumes:
+      - ./web-nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      api:
+        condition: service_healthy
+
   api:
     <<: *defaults
-    container_name: nwbd-ws-api
+    image: nw-workbench-rd-api:latest
+    container_name: nw-workbench-rd-api
+    entrypoint: ["/usr/local/bin/api"]
     environment:
       NWBD_WS_ENVIRONMENT: production
-    # owner 决定保持 0.0.0.0，由阿里云安全组封 9092（不要对公网开放）
     ports:
-      - "0.0.0.0:9092:8000"
+      - "0.0.0.0:9021:8000"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/api/health"]
       interval: 30s
@@ -43,11 +56,11 @@ services:
     volumes:
       - ./model.env:/run/secrets/model.env:ro
 
-  # 只给 mock 控制台用的 API：审批客户端指向 mock-approval，
-  # 这样种子合同能直接建出项目，又不影响主 api 的真实钉钉审批。
+  # 正式环境保留 mock 控制台：仅 api-mock 指向 mock-approval，主 api 仍走真实钉钉。
   api-mock:
     <<: *defaults
-    container_name: nwbd-ws-api-mock
+    image: nw-workbench-rd-api:latest
+    container_name: nw-workbench-rd-api-mock
     entrypoint: ["/usr/local/bin/api"]
     environment:
       NWBD_WS_ENVIRONMENT: test
@@ -64,7 +77,8 @@ services:
 
   consumer:
     <<: *defaults
-    container_name: nwbd-ws-consumer
+    image: nw-workbench-rd-api:latest
+    container_name: nw-workbench-rd-consumer
     entrypoint: ["/usr/local/bin/consumer"]
     healthcheck:
       disable: true
@@ -77,7 +91,8 @@ services:
 
   worker:
     <<: *defaults
-    container_name: nwbd-ws-worker
+    image: nw-workbench-rd-api:latest
+    container_name: nw-workbench-rd-worker
     entrypoint: ["/usr/local/bin/worker"]
     healthcheck:
       disable: true
@@ -91,7 +106,8 @@ services:
 
   runner:
     <<: *defaults
-    container_name: nwbd-ws-runner
+    image: nw-workbench-rd-api:latest
+    container_name: nw-workbench-rd-runner
     entrypoint: ["/usr/local/bin/runner"]
     healthcheck:
       disable: true
@@ -109,11 +125,10 @@ services:
       api:
         condition: service_healthy
 
-  # 审批模拟控制台：https://devpm.workbench.nwbd.net/mock/
-  # 只通过 nginx + Basic Auth 暴露，不直接发布宿主端口
   mock-approval:
     <<: *defaults
-    container_name: nwbd-ws-mock-approval
+    image: nw-workbench-rd-api:latest
+    container_name: nw-workbench-rd-mock-approval
     entrypoint: ["/usr/local/bin/mock-approval"]
     healthcheck:
       disable: true
@@ -126,16 +141,17 @@ services:
       api-mock:
         condition: service_healthy
     networks:
-      - default
-      - mm-net
+      default:
+      mm-net:
 
 volumes:
   workspace_data:
-    name: nwbd-ws-workspaces
+    name: nw-workbench-rd-workspaces
   skill_cache:
-    name: nwbd-ws-skill-cache
+    name: nw-workbench-rd-skill-cache
 
 networks:
-  # nginx 所在的共享网络，用于把 /mock/ 反代到控制台
+  default:
+    name: nw-workbench-rd-net
   mm-net:
     external: true

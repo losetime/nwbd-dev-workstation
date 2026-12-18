@@ -2,7 +2,7 @@
 
 研发部（兼项目部）的内部项目管理系统，覆盖项目台账、阶段与任务、钉钉审批同步、项目策划/需求/设计/测试等技能执行、采购与质量通知协作、风险与变更管理，以及智能体流程推进。
 
-系统由 Go 后端、Vue 3 前端、PostgreSQL、Nextcloud 文件存储、技能库与一次性技能沙箱组成；本地提供 Docker Compose 联调环境，生产另有 `deploy/docker-compose.prod.yml` 与 `deploy/server/` 部署配置。
+系统由 Go 后端、Vue 3 前端、PostgreSQL、Nextcloud 文件存储、技能库与一次性技能沙箱组成；本地部署在 `deploy/local/`，正式环境部署在 `deploy/prod/`。
 
 ## 1. 当前能力
 
@@ -89,14 +89,14 @@ nwbd-dev-workstation/
 │     └─ store/ composables/    登录态、Toast、对话坞等
 ├─ docs/                        接口/模型文档与各技能源码、zip 包
 ├─ tools/nwai/                  本地执行端（MCP 安装脚本与兼容 CLI）
-├─ deploy/                      docker-compose、nginx、生产部署、sandbox 镜像
+├─ deploy/                      local/、prod/ 部署配置与共用 sandbox 镜像
 └─ README.md
 ```
 
 ## 3. 本地启动
 
 ```bash
-cd deploy
+cd deploy/local
 cp .env.example .env      # 填数据库口令、钉钉/审批凭据、Nextcloud 等配置
 docker compose up -d --build
 ```
@@ -104,14 +104,14 @@ docker compose up -d --build
 也可以用仓库根目录方式：
 
 ```bash
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
+docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml up -d --build
 ```
 
 | 入口 | 地址 |
 |---|---|
 | 前端 | http://127.0.0.1:8090 |
 | API | http://127.0.0.1:8092/api/health |
-| PostgreSQL | 127.0.0.1:5434（库/用户见 `deploy/.env`） |
+| PostgreSQL | 127.0.0.1:5434（库/用户见 `deploy/local/.env`） |
 | Nextcloud | http://127.0.0.1:8081 |
 | mock-approval | http://127.0.0.1:8788 |
 | kkFileView（preview profile） | http://127.0.0.1:8012 |
@@ -121,25 +121,30 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 改代码后只重建对应镜像：
 
 ```bash
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build api worker runner consumer mock-approval
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build web
+docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml up -d --build api worker runner consumer mock-approval
+docker compose --env-file deploy/local/.env -f deploy/local/docker-compose.yml up -d --build web
 ```
 
-## 4. 生产部署
+## 4. 正式环境部署
 
-生产使用 `deploy/server/docker-compose.server.yml`（服务器 `47.95.249.44`，域名 `devpm.workbench.nwbd.net`）：
+正式环境使用 `deploy/prod/docker-compose.yml`（服务器 `47.95.249.44`，工程名 `nw-workbench-rd`）：
 
-- 不自带 PostgreSQL 和 Nextcloud：数据库复用 `postgres-dev`（5433）上的 `devpm_workbench` 库，文件走 `https://files.workbench.nwbd.net`
-- 后端使用同一个 `nwbd-dev-workstation-api:latest` 镜像运行 `api / consumer / worker / runner`，测试环境额外运行 `api-mock + mock-approval`；`reconcile` 仅作为手动补账 CLI 保留
-- 前端不单独起 web 容器：`frontend/dist` 静态文件放到共享 nginx 的 `/docker_data/nginx/html/nwbd-dev-workstation/`，共享 nginx 对外提供 HTTPS，并把 `/api/` 反代到宿主 `9092`
-- 沙箱使用独立的 `nwbd-sandbox:latest` 镜像，`runner` 挂载宿主机 `docker.sock` 按任务启动一次性容器
-- 钉钉审批事件流只能有一个 `consumer` 实例在运行；测试环境 `/mock/` 由 nginx Basic Auth 保护
+- 域名：
+  - 前端：`https://rd.workbench.nwbd.net`
+  - 后端：`https://service-rd.workbench.nwbd.net`
+- 端口：前端 `nw-workbench-rd-web` 宿主 `9020`，后端 `nw-workbench-rd-api` 宿主 `9021`
+- 数据库：`47.95.249.44:5432` 上的独立库 `nw_workbench_rd`（独立用户 `nw_workbench_rd`）
+- Nextcloud：`https://files.workbench.nwbd.net`；预览：`https://preview.workbench.nwbd.net`，回源 `https://service-rd.workbench.nwbd.net`
+- 技能库：`https://skills.nwbd.net`
+- 镜像：`nw-workbench-rd-api:latest`、`nw-workbench-rd-web:latest`、`nw-workbench-rd-sandbox:latest`
+- 服务：`web / api / api-mock / consumer / worker / runner / mock-approval`（正式环境保留 mock 控制台，`/mock/` 由 Basic Auth 保护；主 `api` 仍走真实钉钉）
+- 钉钉审批事件流只能有一个 `consumer` 实例；`NWBD_WS_ACT_AS_ENABLED=false`
 
-旧的生产配置 `deploy/docker-compose.prod.yml` 已删除。完整构建、发版、清空测试库、验证与回滚步骤见 `deploy/server/README.md`。
+完整构建、发版、验证步骤见 `deploy/prod/README.md`。
 
 ## 5. 关键配置
 
-常用环境变量（默认值以 `backend/internal/config/config.go` 与 `deploy/docker-compose.yml` 为准）：
+常用环境变量（默认值以 `backend/internal/config/config.go` 与 `deploy/local/docker-compose.yml` 为准）：
 
 | 变量 | 说明 |
 |---|---|
@@ -150,7 +155,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 | `APPROVAL_PROCESS_CODE` / `CONTRACT_PROCESS_CODE` / `CHANGE_PROCESS_CODE` / `PROCUREMENT_PROCESS_CODE` | 04 项目策划、合同、变更、采购审批流程编码 |
 | `NWBD_WS_PROCUREMENT_TYPE` / `_COMPANY` / `_PROJECT_NO` / `_FIELDS` | 采购审批表单控件值 |
 | `NEXTCLOUD_BASE` / `NEXTCLOUD_USER` / `NEXTCLOUD_PASSWORD` / `NEXTCLOUD_ROOT` | Nextcloud 文件存储服务账号与项目根目录 |
-| `SKILLS_BASE` | 线上技能库地址，默认 `http://8.160.178.247:18138` |
+| `SKILLS_BASE` | 线上技能库地址，默认 `https://skills.nwbd.net` |
 | `SKILLS_TOKEN` | 技能库访问令牌（按技能库要求配置） |
 | `MODEL_BASE` / `MODEL_NAME` / `MODEL_API_KEY_FILE` | 模型网关配置 |
 | `SANDBOX_ENABLED` / `SANDBOX_IMAGE` / `SANDBOX_WORKDIR` / `SANDBOX_TIMEOUT_SECONDS` | 技能沙箱开关、镜像、工作区与超时 |
@@ -164,7 +169,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 | `ACT_AS_ENABLED` | 页头切换用户（本地测试） |
 | 人员管理 → 同步通讯录 | 手动触发钉钉通讯录同步 |
 
-本地 `deploy/.env` 的 `MODEL_ENV_FILE` 指向用户目录密钥文件；不要把真实密钥提交到仓库。
+本地 `deploy/local/.env` 的 `MODEL_ENV_FILE` 指向用户目录密钥文件；不要把真实密钥提交到仓库。
 
 ## 6. 关键接口
 
@@ -208,7 +213,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 - `docs/采购部-比价通知对接.md`、`docs/生产部-比价结果回传对接.md`、`docs/质量部-审查不通过通知对接.md`
 - `docs/首次对接技能改造.md`、`docs/缺陷记录-项目策划自动化.md`
 - `docs/skills/`：各任务技能源码与 zip 包（含 requirements-analysis、technical-proposal、project-plan-writer、hardware-procurement-list、s-development-summary 等）
-- `deploy/sandbox/README.md`、`deploy/server/README.md`
+- `deploy/sandbox/README.md`、`deploy/prod/README.md`
 
 ## 8. 排查
 
